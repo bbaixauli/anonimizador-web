@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.env
+
+# Corpus generado: se regenera con `uv run python -m evaluacion.corpus`
+/evaluacion/corpus/salida/
