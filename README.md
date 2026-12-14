@@ -54,7 +54,7 @@ DEPURACION=1 CLAVE_SECRETA=desarrollo POSTGRES_PASSWORD=desarrollo uv run python
 | `evaluacion/` | Pruebas técnicas: [corpus](evaluacion/corpus/README.md), [detección](evaluacion/deteccion/README.md), [limpieza de PDF](evaluacion/limpieza/README.md) y [OCR](evaluacion/ocr/README.md) |
 | `auditoria/` | Registro de auditoría |
 | `parametros/` | Configuración general y comprobación de conexiones |
-| `docs/` | Resultados de las pruebas técnicas |
+| `docs/` | Resultados de las pruebas técnicas y [ENS y protección de datos](docs/ens-proteccion-datos.md) |
 
 ## Servidor
 

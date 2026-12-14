@@ -1,0 +1,146 @@
+# ENS y protección de datos
+
+Propuesta para que la revisen el responsable de seguridad y el delegado de protección de datos (DPD). **No sustituye a la categorización, al análisis de riesgos ni a la evaluación de impacto (EIPD)**, que corresponde hacer y aprobar a la organización.
+
+Aplica el Real Decreto 311/2022 (ENS), el Reglamento (UE) 2016/679 (RGPD) y la Ley Orgánica 3/2018.
+
+## Decisiones que se piden
+
+1. Categoría del sistema. Se propone **MEDIA**.
+2. Si el tratamiento necesita una EIPD. Se propone **hacerla**.
+3. Si se admite LDAP sin cifrar. Se recomienda **no admitirlo en producción**.
+4. Si basta con usuario y contraseña o se exige un segundo factor.
+5. Plazos de conservación. Los valores por defecto están en la tabla de [datos](#datos-que-se-conservan).
+6. Quién comprueba y con qué frecuencia que LiteLLM [no guarda los textos](#litellm).
+
+## Qué hace el sistema
+
+Los empleados envían textos o documentos. La aplicación localiza los datos personales con reglas y con un modelo de lenguaje privado, y devuelve una copia con esos datos eliminados o sustituidos.
+
+Los documentos pueden contener **cualquier dato personal**, incluidas las categorías especiales del artículo 9 del RGPD, como la salud, y datos de personas sin relación con la aplicación.
+
+El resultado reduce el riesgo, pero **no garantiza la anonimización**:
+
+- La detección puede omitir datos. La verificación solo garantiza que no quedan los datos *detectados*.
+- Aunque no queden identificadores, alguien puede ser reconocible por el contexto.
+- Un resultado pseudonimizado sigue siendo un dato personal (artículo 4.5 y considerando 26 del RGPD).
+
+Por eso una persona debe revisar cada resultado antes de difundirlo.
+
+## Flujo de datos
+
+```mermaid
+flowchart LR
+    U[Navegador] -->|HTTPS| P[Proxy de la organización]
+    P -->|HTTP, red local| W[Web]
+    W -->|LDAPS o StartTLS| L[Directorio LDAP]
+    W -->|contenido cifrado| B[(PostgreSQL)]
+    W -->|solo identificadores| R[(Redis)]
+    R --> T[Worker]
+    T -->|contenido cifrado| B
+    T -->|texto y, opcionalmente, imágenes| M[LiteLLM]
+    M --> S[Modelo privado]
+    T -->|avisos sin datos| C[Correo]
+```
+
+Las líneas hacia LiteLLM son las únicas por las que salen de la aplicación textos sin anonimizar.
+
+### Datos que se conservan
+
+| Dato | Dónde | Protección | Plazo por defecto | Issue |
+| --- | --- | --- | --- | --- |
+| Original | PostgreSQL o ficheros | Cifrado | Hasta terminar el proceso | #12, #22, #36 |
+| Detecciones | PostgreSQL | Cifrado | Hasta terminar el proceso | #12, #36 |
+| Resultado | PostgreSQL o ficheros | Cifrado | 24 horas | #12, #36 |
+| Tabla de correspondencias | PostgreSQL | Cifrado y permiso específico | 30 días | #17, #36 |
+| Cuenta: nombre, usuario, correo y roles | PostgreSQL | Acceso restringido | Mientras exista la cuenta | #6, #36 |
+| Auditoría: usuario, IP y operación | PostgreSQL | Solo inserción | 2 años | #8 |
+| Intentos de acceso | Redis | Resumen criptográfico | 15 minutos | #6 |
+
+### LiteLLM
+
+LiteLLM es un servicio independiente de esta aplicación y no se ha podido comprobar su configuración. Quien lo administre debe confirmar que:
+
+- [ ] No guarda mensajes ni respuestas en su base de datos (`store_prompts_in_spend_logs` desactivado).
+- [ ] No los envía a herramientas de observación, o tiene `turn_off_message_logging: true`.
+- [ ] No usa una caché de respuestas para esta clave.
+- [ ] No está activo el registro detallado (`set_verbose`, `--detailed_debug`).
+- [ ] El servidor del modelo tampoco registra las peticiones.
+- [ ] La conexión usa HTTPS si atraviesa una red que no sea de confianza.
+- [ ] La clave de la aplicación solo da acceso a los modelos que necesita.
+
+**Cómo comprobarlo:** procesar un texto con una palabra inventada y buscarla después en la base de datos, los logs y las herramientas conectadas a LiteLLM y al servidor del modelo. Conviene repetirlo tras cada actualización.
+
+## Propuesta de categoría
+
+| Dimensión | Nivel | Motivo |
+| --- | --- | --- |
+| Confidencialidad | Medio | Trata datos personales de terceros en claro, aunque durante poco tiempo. Puede ser **alto** si se van a procesar datos de salud, menores o violencia de género de forma habitual |
+| Integridad | Medio | Un resultado alterado o incompleto puede llevar a publicar datos personales |
+| Trazabilidad | Medio | Hay que poder saber quién procesó y descargó cada documento |
+| Autenticidad | Medio | El acceso a los documentos depende de identificar bien a cada persona |
+| Disponibilidad | Bajo | Una parada retrasa el trabajo, pero no impide prestar servicios |
+
+La categoría es la de la dimensión con mayor nivel: **MEDIA**.
+
+## Medidas del ENS
+
+Solo se incluyen las medidas del anexo II en las que interviene la aplicación. Las organizativas, de personal e instalaciones corresponden a la organización.
+
+| Medida | Cómo se cubre | Issue | Estado |
+| --- | --- | --- | --- |
+| op.pl.2 Arquitectura de seguridad | Este documento y los `compose.yaml` | #5, #11 | Hecho |
+| op.acc.1 Identificación | Cuentas personales del directorio | #6 | Hecho |
+| op.acc.2 Requisitos de acceso | Permisos por rol. Todo es privado salvo el acceso, la accesibilidad y el estado | #7 | Hecho |
+| op.acc.3 Segregación de funciones | Usuario, administrador y auditor son independientes | #7 | Hecho |
+| op.acc.4 Gestión de derechos de acceso | Los da la pertenencia a grupos del directorio | #7 | Hecho |
+| op.acc.6 Mecanismo de autenticación | Contraseña del directorio y límite de intentos. **Sin segundo factor** | #6 | A decidir |
+| op.exp.2 Configuración de seguridad | Valores seguros por defecto. No arranca sin los secretos | #5, #9 | Hecho |
+| op.exp.4 Mantenimiento y actualizaciones | Dependabot y revisión semanal de vulnerabilidades | #5 | Hecho |
+| op.exp.5 Gestión de cambios | Cambios por *pull request* con comprobaciones automáticas | #5 | Hecho |
+| op.exp.6 Protección frente a código dañino | Análisis de los ficheros recibidos | #22 | Pendiente |
+| op.exp.8 Registro de la actividad | Auditoría de solo inserción | #8 | Hecho |
+| op.exp.10 Protección de claves criptográficas | Claves fuera de la base de datos y con posibilidad de renovarlas | #12 | Pendiente |
+| op.mon.3 Vigilancia | Estado, métricas y alertas | #37 | Pendiente |
+| mp.com.2 Confidencialidad de las comunicaciones | HTTPS obligatorio. LDAP cifrado, con un aviso si no lo está | #5, #6 | A decidir |
+| mp.com.3 Integridad y autenticidad | Se comprueban los certificados | #6 | Hecho |
+| mp.com.4 Separación de flujos en la red | La base de datos y Redis están en una red sin salida | #5 | Hecho |
+| mp.sw.1 Desarrollo de aplicaciones | Tests y datos de prueba sintéticos | #1, #5 | Hecho |
+| mp.sw.2 Aceptación y puesta en servicio | Revisión de seguridad y accesibilidad | #37 | Pendiente |
+| mp.info.1 Datos personales | Este documento, la retención y la minimización | #11, #36 | Pendiente |
+| mp.info.5 Limpieza de documentos | Se eliminan metadatos y elementos ocultos, y se comprueba | #3, #27, #29 | Pendiente |
+| mp.info.6 Copias de seguridad | Criterio de copia y restauración probada | #36, #37 | Pendiente |
+| mp.s.2 Protección de servicios web | Política de contenido, protección CSRF y validación de entradas | #5, #10 | Hecho |
+| mp.s.4 Protección frente a denegación de servicio | Límites de tamaño, uso y tiempo de proceso | #22, #34 | Pendiente |
+
+«Hecho» indica que la función existe y tiene tests. La eficacia de la medida la valora la auditoría.
+
+## Riesgos para las personas
+
+| Riesgo | Consecuencia | Medidas | Riesgo que queda |
+| --- | --- | --- | --- |
+| No se detecta un dato | Se difunde un documento con datos personales | Reglas y modelo combinados, umbral configurable, revisión del resultado y aviso de escaneados dudosos | **El principal.** Depende de la revisión humana |
+| El dato se tapa, pero sigue en el fichero | Cualquiera puede recuperarlo | Eliminación real, limpieza de elementos ocultos, verificación independiente y modo seguro | Bajo |
+| La persona es reconocible por el contexto | Reidentificación | Ninguna técnica: exige valoración humana | **Medio.** Hay que formar a los usuarios |
+| Se cruzan resultado y correspondencias | Se revierte la pseudonimización | Cifrado, permiso específico, caducidad y auditoría de cada descarga | Bajo |
+| Acceso a la base de datos o a una copia | Exposición de documentos | Cifrado con una clave externa y retención breve | Bajo, si la clave no se guarda con las copias |
+| El modelo o LiteLLM conservan textos | Copia fuera de control | Lista de comprobación de este documento | Depende de la organización |
+| Un documento contiene instrucciones para el modelo | El modelo omite datos | Las reglas no dependen del modelo. Una respuesta no válida detiene el proceso | Medio para nombres y direcciones |
+| Un empleado usa la aplicación para fines ajenos | Tratamiento ilícito | Auditoría y límites de uso | Bajo |
+| La auditoría permite vigilar a los empleados | Afecta a sus derechos | Solo la consulta el auditor, sin contenidos y con plazo | Bajo. Hay que informar a los usuarios |
+
+## Apoyo a la EIPD
+
+Se propone hacerla porque el tratamiento puede reunir varios de los criterios de la lista de la AEPD: categorías especiales de datos, personas vulnerables y uso de tecnologías nuevas.
+
+| Apartado | Propuesta |
+| --- | --- |
+| Finalidad | Reducir los datos personales de un documento antes de difundirlo o reutilizarlo |
+| Responsable | La organización |
+| Encargados | Ninguno si LiteLLM y el modelo están en infraestructura propia. Si no, hace falta un contrato (artículo 28) |
+| Base jurídica | La del tratamiento al que pertenece el documento. Debe confirmarla el DPD |
+| Interesados | Las personas citadas en los documentos y los empleados que usan la aplicación |
+| Decisiones automatizadas | No se toman decisiones sobre las personas |
+| Transferencias internacionales | Ninguna prevista. Depende de dónde esté el modelo |
+| Minimización | Cada modelo recibe solo el contenido que debe analizar. No se conserva el original |
+| Información a los empleados | Pendiente: aviso sobre el registro de su actividad |
