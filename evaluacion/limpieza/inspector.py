@@ -14,7 +14,7 @@ import pymupdf
 import zxingcpp
 from PIL import Image
 
-from .buscar import contiene, normalizar, ocr
+from .buscar import Unidad, buscar_aproximado, contiene, normalizar, ocr
 
 FIN = b"%%EOF"
 TODO = pymupdf.INFINITE_RECT()  # sin esto no se extrae el texto situado fuera de la hoja
@@ -148,7 +148,10 @@ def _imagenes(datos: bytes):
 def _leer_imagen(img: Image.Image, lugar: str):
     if min(img.size) < 12:
         return
-    yield lugar, " ".join(u.texto for u in ocr(img, 11))
+    palabras = ocr(img, 11)
+    yield lugar, " ".join(u.texto for u in palabras)
+    if lugar == "imágenes":  # en el aspecto, un dato legítimo muy parecido (otra fecha) daría una falsa fuga
+        yield lugar, palabras
     for c in codigos(img):
         yield "códigos", c.text + "\n" + _url(c.text)
 
@@ -164,10 +167,14 @@ def inspeccionar(datos: bytes, valores: list[str], *, visual: bool = True) -> di
     """Lugares del PDF en los que sigue apareciendo algún valor."""
     fugas: dict[str, set[str]] = {}
 
-    def anotar(lugar: str, texto: str) -> None:
-        if hallados := contiene(
-            texto, valores, binario=lugar in ("flujos", "fichero", "versiones anteriores")
-        ):
+    def anotar(lugar: str, texto: str | list[Unidad]) -> None:
+        if isinstance(texto, list):  # palabras de OCR: se admiten erratas
+            hallados = {v for v in valores if buscar_aproximado(texto, v)}
+        else:
+            hallados = contiene(
+                texto, valores, binario=lugar in ("flujos", "fichero", "versiones anteriores")
+            )
+        if hallados:
             fugas.setdefault(lugar, set()).update(hallados)
 
     lectores = [_estructura, _texto] + ([_imagenes, _aspecto] if visual else [])

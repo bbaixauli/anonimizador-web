@@ -18,7 +18,7 @@ import pymupdf
 from pikepdf import Array, Dictionary, Name
 from PIL import Image, ImageDraw
 
-from .buscar import Unidad, buscar, buscar_en_columnas, normalizar, ocr
+from .buscar import Unidad, buscar, buscar_aproximado, buscar_en_columnas, normalizar, ocr
 from .inspector import abrir_entero, codigos, imagen
 
 CATALOGO = {"/Type", "/Pages", "/Lang", "/OCProperties"}
@@ -365,6 +365,8 @@ def _tratar_imagenes(
                     [p for u in h for p in u.cuad]
                     for h in buscar(palabras, d.valor) + buscar_en_columnas(palabras, d.valor)
                 ]
+                # El OCR puede cambiar o perder una letra, que entonces quizá quede fuera de su caja.
+                formas += [_ensanchar(h) for h in buscar_aproximado(palabras, d.valor)]
             for c in codigos(img):
                 p = c.position
                 formas.append([(q.x, q.y) for q in (p.top_left, p.top_right, p.bottom_right, p.bottom_left)])
@@ -381,6 +383,12 @@ def _tratar_imagenes(
                     lienzo.rectangle((min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2), fill=negro)
         salida[xref] = (img, mascara)
     return salida
+
+
+def _ensanchar(unidades: list[Unidad]) -> list[tuple]:
+    """Puntos de las palabras con un margen lateral de una letra."""
+    letra = max(abs(u.cuad[3][1] - u.cuad[0][1]) for u in unidades)
+    return [(x + dx, y) for u in unidades for x, y in u.cuad for dx in (-letra, letra)]
 
 
 def _escribir_imagen(obj, img: Image.Image, con_perdida: bool) -> None:

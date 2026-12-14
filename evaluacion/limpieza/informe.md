@@ -66,7 +66,7 @@ Los dos primeros casos no se detectan todavía de forma automática. Deben resol
 - **Extracción (#23):** debe respetar las columnas. Si el texto de las celdas llega intercalado al modelo, tampoco podrá reconocer los nombres partidos.
 - **Verificación (#29):** no debe usar el mismo método que la limpieza. En esta prueba, el inspector dio por buenos documentos con nombres partidos porque buscaba del mismo modo. Solo se descubrió al comparar con las posiciones anotadas.
 - **Valores cortos (#29):** al buscarlos en datos binarios sin tener en cuenta los signos, aparecen por azar.
-- **OCR (#24):** Tesseract necesita los datos de español. Al probar solo con los de inglés, leyó mal los nombres y **el dato se quedó en la imagen**. El proceso ahora se niega a continuar sin ellos. Aun así, un error de lectura deja el dato sin borrar, por lo que las páginas con baja confianza necesitan revisión.
+- **OCR (#24):** Tesseract necesita los datos de español. Al probar solo con los de inglés, leyó mal los nombres y **el dato se quedó en la imagen**. El proceso ahora se niega a continuar sin ellos. Con ellos, llegó a perder la letra de un DNI. Por eso, dentro de las imágenes, el borrado y la verificación **admiten una letra distinta**, o dos en los valores de 16 o más. Con más erratas el dato sigue sin borrarse: las páginas escaneadas necesitan revisión.
 
 ## Límites
 
