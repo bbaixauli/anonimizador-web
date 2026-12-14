@@ -10,13 +10,13 @@ Requiere Docker con Compose 2.24 o posterior.
 docker compose up --build
 ```
 
-La aplicación queda en <http://localhost:8000>, y <http://localhost:8000/salud/> indica si tiene acceso a PostgreSQL y Redis. Si algún puerto está ocupado, copia `.env.example` como `.env` y cámbialo.
+La aplicación queda en <http://localhost:8000>; puedes entrar con `usuario` y `desarrollo`. La página <http://localhost:8000/salud/> indica si tiene acceso a PostgreSQL y Redis. Si algún puerto está ocupado, copia `.env.example` como `.env` y cámbialo.
 
 Los cambios en el código se aplican al guardar, salvo en las tareas: `docker compose restart worker`.
 
 ### LDAP de prueba
 
-Escucha en `ldap://localhost:1389` (`ldap://ldap` desde los contenedores), con la base `dc=ejemplo,dc=test`. Todas las contraseñas son `desarrollo`.
+Escucha en `ldaps://127.0.0.1:1636` y en `ldap://127.0.0.1:1389` con StartTLS, con la base `dc=ejemplo,dc=test`. Rechaza las contraseñas sin cifrar. Todas las contraseñas son `desarrollo`.
 
 | Usuario | Grupo |
 | --- | --- |
@@ -25,15 +25,15 @@ Escucha en `ldap://localhost:1389` (`ldap://ldap` desde los contenedores), con l
 | `auditor` | `anonimizador-auditores` |
 | `ajeno` | Ninguno: no debe poder entrar |
 
-La cuenta para buscar usuarios es `cn=consulta,dc=ejemplo,dc=test`.
+La cuenta para buscar usuarios es `cn=consulta,dc=ejemplo,dc=test`, y la de administración, `cn=admin,dc=ejemplo,dc=test`. Al recrear el contenedor se pierden los cambios.
 
 ## Desarrollo
 
-Requiere [uv](https://docs.astral.sh/uv/) y Tesseract con los datos de español.
+Requiere [uv](https://docs.astral.sh/uv/), Tesseract con los datos de español y, para compilar `python-ldap`, un compilador de C y las cabeceras de OpenLDAP y SASL (en Debian, `gcc libldap-dev libsasl2-dev`).
 
 ```sh
 uv sync
-docker compose up --detach --wait postgres
+docker compose up --detach --wait postgres ldap
 uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
@@ -47,8 +47,8 @@ DEPURACION=1 CLAVE_SECRETA=desarrollo POSTGRES_PASSWORD=desarrollo uv run python
 | Directorio | Contenido |
 | --- | --- |
 | `configuracion/` | Ajustes de Django y Celery |
-| `nucleo/` | Página de inicio y estado del servicio |
-| `usuarios/` | Modelo de usuario |
+| `nucleo/` | Página de inicio, plantilla común y estado del servicio |
+| `usuarios/` | Acceso con LDAP, límite de intentos y duración de la sesión |
 | `evaluacion/` | Pruebas técnicas: [corpus](evaluacion/corpus/README.md), [detección](evaluacion/deteccion/README.md), [limpieza de PDF](evaluacion/limpieza/README.md) y [OCR](evaluacion/ocr/README.md) |
 | `docs/` | Resultados de las pruebas técnicas |
 
@@ -60,7 +60,22 @@ La guía de despliegue está pendiente ([#37](https://github.com/bbaixauli/anoni
 docker compose -f compose.yaml up --build --detach --wait
 ```
 
-Sin `-f compose.yaml` se aplicaría la configuración de desarrollo, que no es segura. La aplicación solo escucha en `127.0.0.1` y exige HTTPS: necesita delante un proxy que termine TLS y que **siempre sobrescriba** la cabecera `X-Forwarded-Proto`.
+Sin `-f compose.yaml` se aplicaría la configuración de desarrollo, que no es segura. La aplicación solo escucha en `127.0.0.1` y exige HTTPS: necesita delante un proxy que termine TLS y que **siempre sobrescriba** la cabecera `X-Forwarded-Proto` y añada `X-Forwarded-For`.
+
+### Acceso
+
+- **Directorio:** se configura con las variables `LDAP_*`. Solo entran los miembros de `LDAP_GRUPOS_PERMITIDOS`. La conexión debe ir cifrada y el certificado se comprueba siempre.
+- **Active Directory:** usa `LDAP_ATRIBUTO_USUARIO=sAMAccountName`. Para excluir las cuentas que no son de personas, ajusta `LDAP_FILTRO_USUARIOS`.
+- **Intentos fallidos:** 5 por cuenta o 50 por dirección IP obligan a esperar 15 minutos. Configura en el directorio un límite mayor que 5 para que sus cuentas no lleguen a bloquearse desde aquí.
+- **Sesión:** caduca a los 30 minutos sin actividad y, en todo caso, a las 8 horas. Una baja en el directorio impide entrar de nuevo, pero no cierra la sesión abierta.
+
+#### Cuenta de emergencia
+
+Permite entrar si falla el directorio. Está desactivada por defecto.
+
+1. Pon `ACCESO_LOCAL=1` en `.env` y aplica el cambio con `docker compose -f compose.yaml up --detach`.
+2. La primera vez, crea la cuenta con un nombre que no exista en el directorio: `docker compose -f compose.yaml exec web python manage.py createsuperuser`.
+3. Al terminar, vacía `ACCESO_LOCAL` y vuelve a aplicar el cambio. Las sesiones de esa cuenta dejan de valer.
 
 ## Licencia
 

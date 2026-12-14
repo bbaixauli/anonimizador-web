@@ -9,8 +9,8 @@ from django.core.management import call_command
 from configuracion.celery import app
 
 
-def test_inicio(client):
-    r = client.get("/", secure=True)
+def test_pagina_de_acceso(client):
+    r = client.get("/acceso/", secure=True)
     assert r.status_code == 200
     assert '<html lang="es">' in r.content.decode()
 

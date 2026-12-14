@@ -2,6 +2,7 @@ import logging
 
 import redis
 from django.conf import settings
+from django.contrib.auth.decorators import login_not_required
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -16,6 +17,7 @@ def inicio(request):
     return render(request, "inicio.html")
 
 
+@login_not_required
 @never_cache
 @require_safe
 def salud(request):

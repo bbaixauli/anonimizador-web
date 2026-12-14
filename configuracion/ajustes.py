@@ -3,7 +3,9 @@
 import os
 from pathlib import Path
 
+import ldap
 from django.core.exceptions import ImproperlyConfigured
+from django_auth_ldap.config import LDAPSearch, MemberDNGroupType, NestedMemberDNGroupType
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -38,6 +40,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "usuarios.sesion.DuracionMaxima",
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",  # todo es privado salvo lo que se marque
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -72,7 +76,94 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# --- Acceso
+
 AUTH_USER_MODEL = "usuarios.Usuario"
+LOGIN_URL = "acceso"
+LOGIN_REDIRECT_URL = "inicio"
+LOGOUT_REDIRECT_URL = "acceso"
+AUTHENTICATION_BACKENDS = []
+
+# Cuenta de emergencia, por si falla el directorio. Va primero para no depender de él.
+if os.environ.get("ACCESO_LOCAL", "") == "1":
+    AUTHENTICATION_BACKENDS.append("django.contrib.auth.backends.ModelBackend")
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 16},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+]
+
+if servidor := os.environ.get("LDAP_SERVIDOR", ""):
+
+    def obligatoria(variable: str) -> str:
+        if not (valor := os.environ.get(variable, "").strip()):
+            raise ImproperlyConfigured(f"falta la variable de entorno {variable}")
+        return valor
+
+    AUTHENTICATION_BACKENDS.append("usuarios.ldap.AccesoLDAP")
+    AUTH_LDAP_SERVER_URI = servidor
+    AUTH_LDAP_START_TLS = os.environ.get("LDAP_STARTTLS", "") == "1"
+    esquema = "ldap://" if AUTH_LDAP_START_TLS else "ldaps://"
+    if not all(uri.startswith(esquema) for uri in servidor.split()):
+        raise ImproperlyConfigured("LDAP_SERVIDOR debe usar ldaps://, o ldap:// con LDAP_STARTTLS=1")
+    AUTH_LDAP_BIND_DN = obligatoria("LDAP_USUARIO")
+    AUTH_LDAP_BIND_PASSWORD = obligatoria("LDAP_CLAVE")
+    AUTH_LDAP_CONNECTION_OPTIONS = {
+        ldap.OPT_REFERRALS: 0,
+        ldap.OPT_NETWORK_TIMEOUT: 5,
+        ldap.OPT_TIMEOUT: 10,
+        ldap.OPT_X_TLS_REQUIRE_CERT: ldap.OPT_X_TLS_DEMAND,
+        ldap.OPT_X_TLS_PROTOCOL_MIN: ldap.OPT_X_TLS_PROTOCOL_TLS1_2,
+    }
+    if autoridad := os.environ.get("LDAP_CERTIFICADO_CA", ""):
+        AUTH_LDAP_CONNECTION_OPTIONS[ldap.OPT_X_TLS_CACERTFILE] = autoridad
+    AUTH_LDAP_CONNECTION_OPTIONS[ldap.OPT_X_TLS_NEWCTX] = 0  # aplica las opciones TLS: debe ir al final
+
+    AUTH_LDAP_ATRIBUTO_USUARIO = os.environ.get("LDAP_ATRIBUTO_USUARIO", "") or "uid"
+    AUTH_LDAP_USER_SEARCH = LDAPSearch(
+        obligatoria("LDAP_BASE_USUARIOS"),
+        ldap.SCOPE_SUBTREE,
+        os.environ.get("LDAP_FILTRO_USUARIOS", "") or f"({AUTH_LDAP_ATRIBUTO_USUARIO}=%(user)s)",
+    )
+    AUTH_LDAP_USER_ATTR_MAP = {
+        "first_name": os.environ.get("LDAP_ATRIBUTO_NOMBRE", "") or "givenName",
+        "last_name": os.environ.get("LDAP_ATRIBUTO_APELLIDOS", "") or "sn",
+        "email": os.environ.get("LDAP_ATRIBUTO_CORREO", "") or "mail",
+    }
+    AUTH_LDAP_GROUP_SEARCH = LDAPSearch(
+        obligatoria("LDAP_BASE_GRUPOS"),
+        ldap.SCOPE_SUBTREE,
+        os.environ.get("LDAP_FILTRO_GRUPOS", "") or "(|(objectClass=groupOfNames)(objectClass=group))",
+    )
+    anidados = os.environ.get("LDAP_GRUPOS_ANIDADOS", "") == "1"
+    AUTH_LDAP_GROUP_TYPE = (NestedMemberDNGroupType if anidados else MemberDNGroupType)("member")
+    # Los DN contienen comas: se separan con punto y coma. Se guarda el nombre (primer componente) de cada uno.
+    try:
+        AUTH_LDAP_GRUPOS_PERMITIDOS = {
+            ldap.dn.dn2str(ldap.dn.str2dn(dn)).lower(): ldap.dn.str2dn(dn)[0][0][1]
+            for dn in map(str.strip, obligatoria("LDAP_GRUPOS_PERMITIDOS").split(";"))
+            if dn
+        }
+    except ldap.DECODING_ERROR as e:
+        raise ImproperlyConfigured("LDAP_GRUPOS_PERMITIDOS contiene un DN incorrecto") from e
+    if len(set(AUTH_LDAP_GRUPOS_PERMITIDOS.values())) < len(AUTH_LDAP_GRUPOS_PERMITIDOS):
+        raise ImproperlyConfigured("LDAP_GRUPOS_PERMITIDOS contiene dos grupos con el mismo nombre")
+
+INTENTOS_POR_USUARIO = 5
+INTENTOS_POR_DIRECCION = 50  # varias personas pueden compartir dirección
+ESPERA_INTENTOS = 15 * 60
+
+# La sesión caduca tras 30 minutos sin actividad, al cerrar el navegador y, en todo caso, a las 8 horas.
+SESSION_COOKIE_AGE = 30 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+DURACION_MAXIMA_SESION = 8 * 3600
+
+# Proxies propios que hay delante de la aplicación: ver `nucleo.peticiones.direccion`.
+PROXIES = int(os.environ.get("PROXIES", "") or (0 if DEBUG else 1))
 
 LANGUAGE_CODE = "es"
 TIME_ZONE = "Europe/Madrid"
@@ -87,9 +178,17 @@ if not DEBUG:
         "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
     }
 
-# --- Celery
+# --- Redis y Celery
 
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+        "KEY_PREFIX": "cache",
+        "OPTIONS": {"socket_timeout": 5, "socket_connect_timeout": 5},
+    }
+}
 CELERY_BROKER_URL = REDIS_URL
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # Por Redis solo pasan identificadores: los resultados de las tareas se guardan en la base de datos.

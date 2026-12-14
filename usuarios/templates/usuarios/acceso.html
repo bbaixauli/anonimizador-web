@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}{% if form.errors %}Error: {% endif %}Acceso{% endblock %}
+{% block contenido %}
+<h1>Acceso</h1>
+{% if form.non_field_errors %}<div role="alert">{{ form.non_field_errors }}</div>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {{ form.username.as_field_group }}
+  {{ form.password.as_field_group }}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button>Entrar</button>
+</form>
+{% endblock %}
