@@ -106,9 +106,10 @@ if servidor := os.environ.get("LDAP_SERVIDOR", ""):
     AUTHENTICATION_BACKENDS.append("usuarios.ldap.AccesoLDAP")
     AUTH_LDAP_SERVER_URI = servidor
     AUTH_LDAP_START_TLS = os.environ.get("LDAP_STARTTLS", "") == "1"
-    esquema = "ldap://" if AUTH_LDAP_START_TLS else "ldaps://"
-    if not all(uri.startswith(esquema) for uri in servidor.split()):
-        raise ImproperlyConfigured("LDAP_SERVIDOR debe usar ldaps://, o ldap:// con LDAP_STARTTLS=1")
+    if not all(uri.startswith(("ldap://", "ldaps://")) for uri in servidor.split()):
+        raise ImproperlyConfigured("LDAP_SERVIDOR debe empezar por ldaps:// o ldap://")
+    if AUTH_LDAP_START_TLS and "ldaps://" in servidor:
+        raise ImproperlyConfigured("LDAP_STARTTLS=1 solo se puede usar con ldap://")
     AUTH_LDAP_BIND_DN = obligatoria("LDAP_USUARIO")
     AUTH_LDAP_BIND_PASSWORD = obligatoria("LDAP_CLAVE")
     AUTH_LDAP_CONNECTION_OPTIONS = {

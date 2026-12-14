@@ -22,6 +22,7 @@ from usuarios.sesion import CLAVE
 
 pytestmark = pytest.mark.django_db
 PUERTO = int(os.environ.get("PUERTO_LDAPS", "1636"))
+SIN_TLS = f"ldap://127.0.0.1:{os.environ.get('PUERTO_LDAP', '1389')}"
 BASE = "dc=ejemplo,dc=test"
 NO_VALIDO = "no son correctos"
 SIN_PERMISO = "no tiene permiso"
@@ -110,14 +111,19 @@ def test_entra_y_se_copian_nombre_correo_y_grupos(client):
     assert client.get("/").status_code == 302
 
 
-def test_starttls(client, settings):
-    settings.AUTH_LDAP_SERVER_URI = f"ldap://127.0.0.1:{os.environ.get('PUERTO_LDAP', '1389')}"
-    settings.AUTH_LDAP_START_TLS = True
+@pytest.mark.parametrize("starttls", [True, False])
+def test_puerto_sin_tls(client, settings, starttls):
+    settings.AUTH_LDAP_SERVER_URI = SIN_TLS
+    settings.AUTH_LDAP_START_TLS = starttls
     entrar(client, "usuario")
     assert dentro(client)
 
 
-def test_un_certificado_desconocido_impide_el_acceso(client, settings, tmp_path):
+@pytest.mark.parametrize("starttls", [True, False])
+def test_un_certificado_desconocido_impide_el_acceso(client, settings, tmp_path, starttls):
+    if starttls:
+        settings.AUTH_LDAP_SERVER_URI = SIN_TLS
+        settings.AUTH_LDAP_START_TLS = True
     otro = tmp_path / "otro.crt"
     orden = "openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=otro -keyout /dev/null -out"
     subprocess.run([*orden.split(), str(otro)], check=True, capture_output=True)
@@ -355,14 +361,14 @@ def test_las_contrasenas_no_se_guardan_ni_se_registran(client, caplog, directori
 @pytest.mark.parametrize(
     ("cambios", "mensaje"),
     [
-        ({"LDAP_SERVIDOR": "ldap://ldap"}, "LDAP_STARTTLS"),
-        ({"LDAP_SERVIDOR": "ldaps://uno ldap://dos"}, "LDAP_STARTTLS"),
+        ({"LDAP_SERVIDOR": "ldap.ejemplo.test"}, "LDAP_SERVIDOR"),
+        ({"LDAP_SERVIDOR": "ldaps://uno ldap://dos", "LDAP_STARTTLS": "1"}, "LDAP_STARTTLS"),
         ({"LDAP_GRUPOS_PERMITIDOS": ""}, "falta la variable de entorno LDAP_GRUPOS_PERMITIDOS"),
         ({"LDAP_GRUPOS_PERMITIDOS": "usuarios"}, "DN incorrecto"),
         ({"LDAP_GRUPOS_PERMITIDOS": "cn=a,ou=x;cn=a,ou=y"}, "mismo nombre"),
     ],
 )
-def test_no_arranca_con_una_configuracion_insegura(cambios, mensaje):
+def test_no_arranca_con_una_configuracion_incorrecta(cambios, mensaje):
     r = subprocess.run(
         [sys.executable, "-c", "import configuracion.ajustes"],
         env=os.environ | cambios,
@@ -371,6 +377,32 @@ def test_no_arranca_con_una_configuracion_insegura(cambios, mensaje):
         check=False,
     )
     assert r.returncode and mensaje in r.stderr
+
+
+@pytest.mark.parametrize(
+    ("servidor", "starttls", "avisa"),
+    [
+        ("ldap://ldap", "0", True),
+        ("ldaps://uno ldap://dos", "0", True),
+        ("ldap://ldap", "1", False),
+        ("ldaps://ldap", "0", False),
+        ("", "0", False),
+    ],
+)
+def test_avisa_si_la_conexion_no_va_cifrada(servidor, starttls, avisa):
+    r = subprocess.run(
+        [sys.executable, "-c", "import configuracion.wsgi"],
+        env=os.environ
+        | {
+            "LDAP_SERVIDOR": servidor,
+            "LDAP_STARTTLS": starttls,
+            "DJANGO_SETTINGS_MODULE": "configuracion.ajustes",
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ("NO ESTÁ CIFRADA" in r.stderr) == avisa
 
 
 def test_solo_se_usa_el_acceso_propio(settings):

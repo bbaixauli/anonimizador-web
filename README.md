@@ -16,7 +16,7 @@ Los cambios en el código se aplican al guardar, salvo en las tareas: `docker co
 
 ### LDAP de prueba
 
-Escucha en `ldaps://127.0.0.1:1636` y en `ldap://127.0.0.1:1389` con StartTLS, con la base `dc=ejemplo,dc=test`. Rechaza las contraseñas sin cifrar. Todas las contraseñas son `desarrollo`.
+Escucha en `ldaps://127.0.0.1:1636` y en `ldap://127.0.0.1:1389`, con o sin StartTLS, con la base `dc=ejemplo,dc=test`. Todas las contraseñas son `desarrollo`.
 
 | Usuario | Grupo |
 | --- | --- |
@@ -64,7 +64,8 @@ Sin `-f compose.yaml` se aplicaría la configuración de desarrollo, que no es s
 
 ### Acceso
 
-- **Directorio:** se configura con las variables `LDAP_*`. Solo entran los miembros de `LDAP_GRUPOS_PERMITIDOS`. La conexión debe ir cifrada y el certificado se comprueba siempre.
+- **Directorio:** se configura con las variables `LDAP_*`. Solo entran los miembros de `LDAP_GRUPOS_PERMITIDOS`. Usa `ldaps://`, o `ldap://` con `LDAP_STARTTLS=1`; el certificado se comprueba siempre.
+- **LDAP sin cifrar:** `ldap://` sin StartTLS funciona, pero **las contraseñas corporativas viajan en claro por la red**. La aplicación lo avisa en el log cada vez que arranca.
 - **Active Directory:** usa `LDAP_ATRIBUTO_USUARIO=sAMAccountName`. Para excluir las cuentas que no son de personas, ajusta `LDAP_FILTRO_USUARIOS`.
 - **Intentos fallidos:** 5 por cuenta o 50 por dirección IP obligan a esperar 15 minutos. Configura en el directorio un límite mayor que 5 para que sus cuentas no lleguen a bloquearse desde aquí.
 - **Sesión:** caduca a los 30 minutos sin actividad y, en todo caso, a las 8 horas. Una baja en el directorio impide entrar de nuevo, pero no cierra la sesión abierta.
