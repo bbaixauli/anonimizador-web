@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import httpx
 from PIL import Image
 
-from evaluacion.deteccion.llm import ErrorLLM
+from motor.llm import ErrorLLM
 
 INSTRUCCIONES = """Transcribe todo el texto de la imagen, que es una página de un documento administrativo español.
 

@@ -8,13 +8,13 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from evaluacion.corpus.__main__ import generar
-from evaluacion.deteccion.llm import ErrorLLM
 from evaluacion.limpieza.buscar import buscar, buscar_aproximado, comprobar_ocr
 from evaluacion.ocr import __main__ as programa
 from evaluacion.ocr.combinar import combinar, en_lineas
 from evaluacion.ocr.medidas import CUBIERTO, cubierta, mascara
 from evaluacion.ocr.pagina import Palabra, corregir, leer, llevar_al_original
 from evaluacion.ocr.vision import CONVENCIONES, LectorVision, Linea, interpretar, preparar
+from motor.llm import ErrorLLM
 
 
 def sin_ocr() -> str:
