@@ -1,0 +1,21 @@
+[project]
+name = "anonimizador-web"
+version = "0.1.0"
+description = "Aplicación web de anonimización y pseudonimización"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+# Generación y comprobación del corpus sintético de evaluación
+corpus = ["pymupdf", "pillow", "numpy", "pyhanko", "zxing-cpp"]
+dev = [{ include-group = "corpus" }, "pytest", "python-stdnum", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
