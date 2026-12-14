@@ -8,7 +8,9 @@ dependencies = []
 [dependency-groups]
 # Generación y comprobación del corpus sintético de evaluación
 corpus = ["pymupdf", "pillow", "numpy", "pyhanko", "zxing-cpp"]
-dev = [{ include-group = "corpus" }, "pytest", "python-stdnum", "ruff"]
+# Evaluación de la detección con reglas y LLM
+deteccion = ["httpx"]
+dev = [{ include-group = "corpus" }, { include-group = "deteccion" }, "pytest", "python-stdnum", "ruff"]
 
 [tool.uv]
 package = false

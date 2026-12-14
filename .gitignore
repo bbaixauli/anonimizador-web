@@ -6,3 +6,6 @@ __pycache__/
 
 # Corpus generado: se regenera con `uv run python -m evaluacion.corpus`
 /evaluacion/corpus/salida/
+
+# Resultados en bruto de la evaluación
+/evaluacion/deteccion/resultados/
