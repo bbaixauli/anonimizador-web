@@ -8,7 +8,7 @@ import pytest
 from ayuda_ldap import entrar
 from django.contrib.auth import get_user_model
 from django.urls import reverse
-from playwright.sync_api import expect
+from playwright.sync_api import expect, sync_playwright
 
 from parametros.secciones import SECCIONES
 
@@ -21,20 +21,26 @@ pytestmark = [
 ]
 
 
-@pytest.fixture(scope="session", autouse=True)
-def _playwright_usa_un_bucle_de_eventos():
+@pytest.fixture(scope="module")
+def navegador():
+    """Se cierra al acabar el módulo: su bucle de eventos impediría usar otro en los demás tests."""
     os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+    with sync_playwright() as p:
+        yield p.chromium.launch()
+    del os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"]
 
 
 @pytest.fixture
-def web(page, live_server, settings):
+def web(navegador, live_server, settings):
     settings.SESSION_COOKIE_SECURE = settings.CSRF_COOKIE_SECURE = False
+    page = navegador.new_context(locale="es-ES").new_page()
     page.set_default_timeout(5000)
     errores = []
     page.on("pageerror", errores.append)
     page.on("console", lambda m: errores.append(m.text) if "Content Security" in m.text else None)
     page.ir = lambda ruta: page.goto(live_server.url + ruta)
     yield page
+    page.context.close()
     assert not errores
 
 
