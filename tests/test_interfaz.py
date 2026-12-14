@@ -44,13 +44,17 @@ def web(navegador, live_server, settings):
     assert not errores
 
 
-@pytest.fixture
-def dentro(web):
+def entrar_en(web, usuario):
     web.ir("/acceso/")
-    web.get_by_label("Nombre de usuario").fill("usuario")
+    web.get_by_label("Nombre de usuario").fill(usuario)
     web.get_by_label("Contraseña").fill("desarrollo")
     web.keyboard.press("Enter")
     expect(web.get_by_role("heading", level=1)).to_have_text("Anonimizador")
+
+
+@pytest.fixture
+def dentro(web):
+    entrar_en(web, "usuario")
     return web
 
 
@@ -88,10 +92,7 @@ def test_paginas_con_sesion(dentro, ancho):
 
 
 def test_configuracion(web):
-    web.ir("/acceso/?next=/administracion/configuracion/")
-    web.get_by_label("Nombre de usuario").fill("admin")
-    web.get_by_label("Contraseña").fill("desarrollo")
-    web.keyboard.press("Enter")
+    entrar_en(web, "admin")
     for ancho in (1280, 320):
         web.set_viewport_size({"width": ancho, "height": 800})
         for nombre in SECCIONES:
