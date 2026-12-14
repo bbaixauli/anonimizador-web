@@ -21,6 +21,7 @@ Escucha en `ldaps://127.0.0.1:1636` y en `ldap://127.0.0.1:1389`, con o sin Star
 | Usuario | Grupo |
 | --- | --- |
 | `usuario` | `anonimizador-usuarios` |
+| `gestor` | `anonimizador-usuarios` y `anonimizador-correspondencias` |
 | `admin` | `anonimizador-administradores` |
 | `auditor` | `anonimizador-auditores` |
 | `ajeno` | Ninguno: no debe poder entrar |
@@ -48,7 +49,7 @@ DEPURACION=1 CLAVE_SECRETA=desarrollo POSTGRES_PASSWORD=desarrollo uv run python
 | --- | --- |
 | `configuracion/` | Ajustes de Django y Celery |
 | `nucleo/` | Página de inicio, plantilla común y estado del servicio |
-| `usuarios/` | Acceso con LDAP, límite de intentos y duración de la sesión |
+| `usuarios/` | Acceso con LDAP, roles, límite de intentos y duración de la sesión |
 | `evaluacion/` | Pruebas técnicas: [corpus](evaluacion/corpus/README.md), [detección](evaluacion/deteccion/README.md), [limpieza de PDF](evaluacion/limpieza/README.md) y [OCR](evaluacion/ocr/README.md) |
 | `docs/` | Resultados de las pruebas técnicas |
 
@@ -64,15 +65,28 @@ Sin `-f compose.yaml` se aplicaría la configuración de desarrollo, que no es s
 
 ### Acceso
 
-- **Directorio:** se configura con las variables `LDAP_*`. Solo entran los miembros de `LDAP_GRUPOS_PERMITIDOS`. Usa `ldaps://`, o `ldap://` con `LDAP_STARTTLS=1`; el certificado se comprueba siempre.
+- **Directorio:** se configura con las variables `LDAP_*`. Usa `ldaps://`, o `ldap://` con `LDAP_STARTTLS=1`; el certificado se comprueba siempre.
 - **LDAP sin cifrar:** `ldap://` sin StartTLS funciona, pero **las contraseñas corporativas viajan en claro por la red**. La aplicación lo avisa en el log cada vez que arranca.
 - **Active Directory:** usa `LDAP_ATRIBUTO_USUARIO=sAMAccountName`. Para excluir las cuentas que no son de personas, ajusta `LDAP_FILTRO_USUARIOS`.
 - **Intentos fallidos:** 5 por cuenta o 50 por dirección IP obligan a esperar 15 minutos. Configura en el directorio un límite mayor que 5 para que sus cuentas no lleguen a bloquearse desde aquí.
 - **Sesión:** caduca a los 30 minutos sin actividad y, en todo caso, a las 8 horas. Una baja en el directorio impide entrar de nuevo, pero no cierra la sesión abierta.
 
+#### Roles
+
+Cada rol se asigna a los miembros de uno o varios grupos del directorio. Quien no tenga ninguno de los tres primeros no puede entrar.
+
+| Variable | Permite |
+| --- | --- |
+| `LDAP_GRUPOS_USUARIO` | Crear trabajos y ver los propios |
+| `LDAP_GRUPOS_ADMINISTRADOR` | Configurar la aplicación |
+| `LDAP_GRUPOS_AUDITOR` | Consultar la auditoría |
+| `LDAP_GRUPOS_CORRESPONDENCIAS` | Además, descargar la tabla de correspondencias de los trabajos propios |
+
+Los roles no se incluyen unos a otros: un administrador que también anonimice documentos debe estar en los dos grupos. Los cambios de grupo se aplican la próxima vez que la persona entre.
+
 #### Cuenta de emergencia
 
-Permite entrar si falla el directorio. Está desactivada por defecto.
+Permite entrar si falla el directorio. Está desactivada por defecto y tiene todos los permisos.
 
 1. Pon `ACCESO_LOCAL=1` en `.env` y aplica el cambio con `docker compose -f compose.yaml up --detach`.
 2. La primera vez, crea la cuenta con un nombre que no exista en el directorio: `docker compose -f compose.yaml exec web python manage.py createsuperuser`.

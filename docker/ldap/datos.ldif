@@ -58,9 +58,21 @@ sn: de Prueba
 mail: ajeno@ejemplo.test
 userPassword: desarrollo
 
+dn: uid=gestor,ou=personas,dc=ejemplo,dc=test
+objectClass: inetOrgPerson
+uid: gestor
+cn: Gestor de Prueba
+givenName: Gestor
+sn: de Prueba
+mail: gestor@ejemplo.test
+userPassword: desarrollo
+memberOf: cn=anonimizador-usuarios,ou=grupos,dc=ejemplo,dc=test
+memberOf: cn=anonimizador-correspondencias,ou=grupos,dc=ejemplo,dc=test
+
 dn: cn=anonimizador-usuarios,ou=grupos,dc=ejemplo,dc=test
 objectClass: groupOfNames
 cn: anonimizador-usuarios
+member: uid=gestor,ou=personas,dc=ejemplo,dc=test
 member: uid=usuario,ou=personas,dc=ejemplo,dc=test
 
 dn: cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test
@@ -72,3 +84,8 @@ dn: cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test
 objectClass: groupOfNames
 cn: anonimizador-auditores
 member: uid=auditor,ou=personas,dc=ejemplo,dc=test
+
+dn: cn=anonimizador-correspondencias,ou=grupos,dc=ejemplo,dc=test
+objectClass: groupOfNames
+cn: anonimizador-correspondencias
+member: uid=gestor,ou=personas,dc=ejemplo,dc=test

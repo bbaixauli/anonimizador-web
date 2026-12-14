@@ -4,9 +4,9 @@ from django.contrib.auth.models import Group
 from django.db import transaction
 from django.dispatch import receiver
 from django_auth_ldap.backend import LDAPBackend, ldap_error
-from ldap.dn import dn2str, str2dn
 
 from .models import Usuario
+from .roles import DAN_ACCESO, PERMISOS, Rol, normalizar_dn
 
 
 class SinPermiso(Exception):
@@ -17,14 +17,10 @@ class ServicioNoDisponible(Exception):
     """No se han podido comprobar las credenciales."""
 
 
-def normalizar_dn(dn: str) -> str:
-    return dn2str(str2dn(dn)).lower()
-
-
 class AccesoLDAP(LDAPBackend):
     def get_or_build_user(self, username, ldap_user):
         """Se llama con la contraseña ya comprobada y antes de guardar nada."""
-        if not self._grupos(ldap_user):
+        if not DAN_ACCESO.intersection(self._roles(ldap_user)):
             raise SinPermiso
         # El directorio puede ignorar mayúsculas, tildes o espacios: se usa el nombre que tiene guardado,
         # para que cada persona tenga una sola cuenta.
@@ -42,22 +38,29 @@ class AccesoLDAP(LDAPBackend):
         with transaction.atomic():
             usuario = super().authenticate_ldap_user(ldap_user, password)
             if usuario:
-                usuario.groups.set(
-                    Group.objects.get_or_create(name=nombre)[0] for nombre in self._grupos(ldap_user)
-                )
+                usuario.groups.set(Group.objects.get_or_create(name=rol)[0] for rol in self._roles(ldap_user))
         return usuario
 
-    def _grupos(self, ldap_user) -> list[str]:
-        """Nombres de los grupos permitidos a los que pertenece. Se comparan por DN, que es único."""
+    def _roles(self, ldap_user) -> list[Rol]:
+        """Los grupos se comparan por DN: el nombre se puede repetir en otra rama del directorio."""
         suyos = {normalizar_dn(dn) for dn in ldap_user.group_dns}
-        return [nombre for dn, nombre in self.settings.GRUPOS_PERMITIDOS.items() if dn in suyos]
+        return [rol for rol, grupos in self.settings.GRUPOS_POR_ROL.items() if grupos & suyos]
+
+    def get_all_permissions(self, user, obj=None):
+        """Los de los roles que tenía al entrar. Salen del código, no de las tablas de permisos de Django."""
+        if not user.is_active or user.is_anonymous or obj is not None:
+            return set()
+        if not hasattr(user, "_permisos_por_rol"):
+            nombres = user.groups.values_list("name", flat=True)
+            user._permisos_por_rol = {str(p) for n in nombres if n in PERMISOS for p in PERMISOS[n]}
+        return user._permisos_por_rol
 
     def get_user(self, user_id):
         return Usuario.objects.filter(pk=user_id, is_active=True).first()
 
 
 # Opciones propias, que se leen como AUTH_LDAP_*
-AccesoLDAP.default_settings = {"ATRIBUTO_USUARIO": "uid", "GRUPOS_PERMITIDOS": {}}
+AccesoLDAP.default_settings = {"ATRIBUTO_USUARIO": "uid", "GRUPOS_POR_ROL": {}}
 
 
 @receiver(ldap_error, sender=AccesoLDAP)

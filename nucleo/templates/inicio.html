@@ -3,4 +3,11 @@
 {% block contenido %}
 <h1>Anonimizador</h1>
 <p>La aplicación está en desarrollo.</p>
+<h2>Qué puedes hacer</h2>
+<ul>
+  {% if perms.usuarios.crear_trabajos %}<li>Anonimizar textos y documentos</li>{% endif %}
+  {% if perms.usuarios.descargar_correspondencias %}<li>Descargar la tabla de correspondencias de tus trabajos</li>{% endif %}
+  {% if perms.usuarios.administrar %}<li>Administrar la aplicación</li>{% endif %}
+  {% if perms.usuarios.consultar_auditoria %}<li>Consultar la auditoría</li>{% endif %}
+</ul>
 {% endblock %}

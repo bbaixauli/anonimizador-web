@@ -14,10 +14,10 @@ os.environ |= {
     "LDAP_CLAVE": "desarrollo",
     "LDAP_BASE_USUARIOS": "ou=personas,dc=ejemplo,dc=test",
     "LDAP_BASE_GRUPOS": "ou=grupos,dc=ejemplo,dc=test",
-    "LDAP_GRUPOS_PERMITIDOS": ";".join(
-        f"cn=anonimizador-{g},ou=grupos,dc=ejemplo,dc=test"
-        for g in ("usuarios", "administradores", "auditores")
-    ),
+    "LDAP_GRUPOS_USUARIO": "cn=anonimizador-usuarios,ou=grupos,dc=ejemplo,dc=test",
+    "LDAP_GRUPOS_ADMINISTRADOR": "cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test",
+    "LDAP_GRUPOS_AUDITOR": "cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test",
+    "LDAP_GRUPOS_CORRESPONDENCIAS": "cn=anonimizador-correspondencias,ou=grupos,dc=ejemplo,dc=test",
 }
 
 from .ajustes import *
