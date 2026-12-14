@@ -7,6 +7,8 @@ import ldap
 from django.core.exceptions import ImproperlyConfigured
 from django_auth_ldap.config import LDAPSearch, MemberDNGroupType, NestedMemberDNGroupType
 
+from usuarios.roles import DAN_ACCESO, Rol, normalizar_dn
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -141,17 +143,18 @@ if servidor := os.environ.get("LDAP_SERVIDOR", ""):
     )
     anidados = os.environ.get("LDAP_GRUPOS_ANIDADOS", "") == "1"
     AUTH_LDAP_GROUP_TYPE = (NestedMemberDNGroupType if anidados else MemberDNGroupType)("member")
-    # Los DN contienen comas: se separan con punto y coma. Se guarda el nombre (primer componente) de cada uno.
-    try:
-        AUTH_LDAP_GRUPOS_PERMITIDOS = {
-            ldap.dn.dn2str(ldap.dn.str2dn(dn)).lower(): ldap.dn.str2dn(dn)[0][0][1]
-            for dn in map(str.strip, obligatoria("LDAP_GRUPOS_PERMITIDOS").split(";"))
-            if dn
-        }
-    except ldap.DECODING_ERROR as e:
-        raise ImproperlyConfigured("LDAP_GRUPOS_PERMITIDOS contiene un DN incorrecto") from e
-    if len(set(AUTH_LDAP_GRUPOS_PERMITIDOS.values())) < len(AUTH_LDAP_GRUPOS_PERMITIDOS):
-        raise ImproperlyConfigured("LDAP_GRUPOS_PERMITIDOS contiene dos grupos con el mismo nombre")
+    AUTH_LDAP_GRUPOS_POR_ROL = {}
+    for rol in Rol:
+        variable = f"LDAP_GRUPOS_{rol.name}"
+        try:
+            # Los DN contienen comas: se separan con punto y coma.
+            AUTH_LDAP_GRUPOS_POR_ROL[rol] = {
+                normalizar_dn(dn) for dn in os.environ.get(variable, "").split(";") if dn.strip()
+            }
+        except ldap.DECODING_ERROR as e:
+            raise ImproperlyConfigured(f"{variable} contiene un DN incorrecto") from e
+    if not any(AUTH_LDAP_GRUPOS_POR_ROL[rol] for rol in DAN_ACCESO):
+        raise ImproperlyConfigured("falta indicar qué grupos pueden entrar: LDAP_GRUPOS_USUARIO")
 
 INTENTOS_POR_USUARIO = 5
 INTENTOS_POR_DIRECCION = 50  # varias personas pueden compartir dirección

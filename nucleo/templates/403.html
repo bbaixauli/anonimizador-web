@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block titulo %}Sin permiso{% endblock %}
+{% block contenido %}
+<h1>No tienes permiso</h1>
+<p>Tu cuenta no puede usar esta parte de la aplicación. Si la necesitas, solicítalo al servicio de soporte.</p>
+<p><a href="{% url 'inicio' %}">Volver al inicio</a></p>
+{% endblock %}

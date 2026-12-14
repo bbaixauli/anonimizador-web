@@ -2,7 +2,6 @@
 
 import logging
 import os
-import ssl
 import subprocess
 import sys
 import time
@@ -10,6 +9,7 @@ import time
 import ldap
 import pytest
 import redis
+from ayuda_ldap import BASE, SIN_PERMISO, entrar
 from django.contrib.auth import SESSION_KEY, get_user_model
 from django.core.cache import cache
 from django.test import RequestFactory
@@ -20,73 +20,10 @@ from ldap.modlist import addModlist
 from nucleo.peticiones import direccion
 from usuarios.sesion import CLAVE
 
-pytestmark = pytest.mark.django_db
-PUERTO = int(os.environ.get("PUERTO_LDAPS", "1636"))
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("ldap_de_prueba")]
 SIN_TLS = f"ldap://127.0.0.1:{os.environ.get('PUERTO_LDAP', '1389')}"
-BASE = "dc=ejemplo,dc=test"
 NO_VALIDO = "no son correctos"
-SIN_PERMISO = "no tiene permiso"
 NO_DISPONIBLE = "no se puede comprobar"
-
-
-@pytest.fixture(scope="session")
-def certificado(tmp_path_factory):
-    ruta = tmp_path_factory.mktemp("ldap") / "ca.crt"
-    ruta.write_text(ssl.get_server_certificate(("127.0.0.1", PUERTO)))
-    return str(ruta)
-
-
-@pytest.fixture(autouse=True)
-def preparar(settings, certificado):
-    opciones = dict(settings.AUTH_LDAP_CONNECTION_OPTIONS)
-    del opciones[ldap.OPT_X_TLS_NEWCTX]
-    settings.AUTH_LDAP_CONNECTION_OPTIONS = opciones | {
-        ldap.OPT_X_TLS_CACERTFILE: certificado,
-        ldap.OPT_X_TLS_NEWCTX: 0,
-    }
-    settings.SECURE_SSL_REDIRECT = False
-    cache.clear()
-
-
-@pytest.fixture
-def directorio(certificado):
-    """Conexión de administración al LDAP de prueba, con una persona temporal."""
-    c = ldap.initialize(f"ldaps://127.0.0.1:{PUERTO}")
-    c.set_option(ldap.OPT_X_TLS_CACERTFILE, certificado)
-    c.set_option(ldap.OPT_X_TLS_NEWCTX, 0)
-    c.simple_bind_s(f"cn=admin,{BASE}", "desarrollo")
-    c.persona = f"uid=temporal,ou=personas,{BASE}"
-    c.grupo = f"cn=anonimizador-usuarios,ou=grupos,{BASE}"
-    datos = {
-        "objectClass": ["inetOrgPerson"],
-        "uid": ["temporal"],
-        "cn": ["Temporal"],
-        "givenName": ["Temporal"],
-        "sn": ["Inicial"],
-        "mail": ["temporal@ejemplo.test"],
-        "userPassword": ["desarrollo"],
-    }
-
-    def borrar():
-        try:
-            c.modify_s(c.grupo, [(ldap.MOD_DELETE, "member", [c.persona.encode()])])
-        except (ldap.NO_SUCH_ATTRIBUTE, ldap.NO_SUCH_OBJECT):
-            pass
-        try:
-            c.delete_s(c.persona)
-        except ldap.NO_SUCH_OBJECT:
-            pass
-
-    borrar()
-    c.add_s(c.persona, addModlist({k: [v.encode() for v in vs] for k, vs in datos.items()}))
-    c.modify_s(c.grupo, [(ldap.MOD_ADD, "member", [c.persona.encode()])])
-    yield c
-    borrar()
-    c.unbind_s()
-
-
-def entrar(client, usuario, clave="desarrollo", **kw):
-    return client.post("/acceso/", {"username": usuario, "password": clave}, **kw)
 
 
 def dentro(client) -> bool:
@@ -104,7 +41,7 @@ def test_entra_y_se_copian_nombre_correo_y_grupos(client):
         "de Prueba",
         "auditor@ejemplo.test",
     )
-    assert [g.name for g in u.groups.all()] == ["anonimizador-auditores"]
+    assert [g.name for g in u.groups.all()] == ["auditor"]
     assert not u.is_staff and not u.is_superuser and not u.has_usable_password()
     assert "Auditor de Prueba" in client.get("/").content.decode()
     client.post("/salir/")
@@ -185,7 +122,7 @@ def test_cada_acceso_actualiza_los_datos(client, directorio):
         directorio.modify_s(otro, [(ldap.MOD_DELETE, "member", [directorio.persona.encode()])])
     u.refresh_from_db()
     assert u.last_name == "Cambiado"
-    assert [g.name for g in u.groups.all()] == ["anonimizador-auditores"]
+    assert [g.name for g in u.groups.all()] == ["auditor"]
 
 
 def test_sin_grupo_o_de_baja_ya_no_entra(client, directorio):
@@ -363,9 +300,12 @@ def test_las_contrasenas_no_se_guardan_ni_se_registran(client, caplog, directori
     [
         ({"LDAP_SERVIDOR": "ldap.ejemplo.test"}, "LDAP_SERVIDOR"),
         ({"LDAP_SERVIDOR": "ldaps://uno ldap://dos", "LDAP_STARTTLS": "1"}, "LDAP_STARTTLS"),
-        ({"LDAP_GRUPOS_PERMITIDOS": ""}, "falta la variable de entorno LDAP_GRUPOS_PERMITIDOS"),
-        ({"LDAP_GRUPOS_PERMITIDOS": "usuarios"}, "DN incorrecto"),
-        ({"LDAP_GRUPOS_PERMITIDOS": "cn=a,ou=x;cn=a,ou=y"}, "mismo nombre"),
+        ({"LDAP_BASE_GRUPOS": ""}, "falta la variable de entorno LDAP_BASE_GRUPOS"),
+        ({"LDAP_GRUPOS_AUDITOR": "auditores"}, "LDAP_GRUPOS_AUDITOR contiene un DN incorrecto"),
+        (
+            {f"LDAP_GRUPOS_{r}": "" for r in ("USUARIO", "ADMINISTRADOR", "AUDITOR")},
+            "qué grupos pueden entrar",
+        ),
     ],
 )
 def test_no_arranca_con_una_configuracion_incorrecta(cambios, mensaje):
