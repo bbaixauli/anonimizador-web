@@ -22,7 +22,6 @@ def ldap_de_prueba(settings, certificado):
         ldap.OPT_X_TLS_CACERTFILE: certificado,
         ldap.OPT_X_TLS_NEWCTX: 0,
     }
-    settings.SECURE_SSL_REDIRECT = False
     cache.clear()
 
 

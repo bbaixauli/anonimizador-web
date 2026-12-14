@@ -7,6 +7,7 @@ from usuarios.formularios import FormularioAcceso
 urlpatterns = [
     path("", vistas.inicio, name="inicio"),
     path("salud/", vistas.salud, name="salud"),
+    path("accesibilidad/", vistas.accesibilidad, name="accesibilidad"),
     path(
         "acceso/",
         LoginView.as_view(

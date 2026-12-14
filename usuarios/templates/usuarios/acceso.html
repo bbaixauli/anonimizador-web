@@ -1,13 +1,14 @@
-{% extends "base.html" %}
-{% block titulo %}{% if form.errors %}Error: {% endif %}Acceso{% endblock %}
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Acceso" %}{% endblock %}
 {% block contenido %}
-<h1>Acceso</h1>
-{% if form.non_field_errors %}<div role="alert">{{ form.non_field_errors }}</div>{% endif %}
-<form method="post">
+<h1>{% translate "Acceso" %}</h1>
+<p>{% translate "Usa el usuario y la contraseña de tu organización." %}</p>
+{% include "errores_formulario.html" %}
+<form method="post" novalidate>
   {% csrf_token %}
   {{ form.username.as_field_group }}
   {{ form.password.as_field_group }}
   <input type="hidden" name="next" value="{{ next }}">
-  <button>Entrar</button>
+  <div class="acciones"><button>{% translate "Entrar" %}</button></div>
 </form>
 {% endblock %}

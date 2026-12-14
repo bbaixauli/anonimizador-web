@@ -1,0 +1,3 @@
+{% load i18n %}{% with vista=request.resolver_match.url_name %}
+<li><a href="{% url 'inicio' %}"{% if vista == "inicio" %} aria-current="page"{% endif %}>{% translate "Inicio" %}</a></li>
+{% endwith %}

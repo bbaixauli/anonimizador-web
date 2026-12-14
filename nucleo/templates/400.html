@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "La petición no es válida" %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "La petición no es válida" %}</h1>
+<p>{% translate "Vuelve a la página anterior e inténtalo de nuevo." %}</p>
+<p><a href="{% url 'inicio' %}">{% translate "Ir al inicio" %}</a></p>
+{% endblock %}

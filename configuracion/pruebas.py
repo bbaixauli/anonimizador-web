@@ -1,4 +1,4 @@
-"""Ajustes de los tests: los mismos que en producción, salvo una clave sin valor."""
+"""Ajustes de los tests: los de producción, salvo lo que se sustituye al final."""
 
 import os
 
@@ -28,4 +28,5 @@ STORAGES = {
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 
+SECURE_SSL_REDIRECT = False  # el servidor de los tests con navegador no usa HTTPS
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

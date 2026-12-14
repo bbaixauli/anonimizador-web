@@ -1,0 +1,7 @@
+{% load i18n %}{% include "errores_formulario.html" %}
+<form method="post" novalidate{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}>
+  {% csrf_token %}
+  {% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
+  {% for campo in form.visible_fields %}{{ campo.as_field_group }}{% endfor %}
+  <div class="acciones"><button>{{ boton }}</button></div>
+</form>

@@ -34,10 +34,12 @@ INSTALLED_APPS = [
     "nucleo",
     "usuarios",
     "auditoria",
+    "django.forms",  # detrás de las propias, para poder sustituir sus plantillas
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "nucleo.seguridad.politica_de_contenido",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -51,6 +53,7 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "configuracion.urls"
+FORM_RENDERER = "django.forms.renderers.TemplatesSetting"  # usa nucleo/templates/django/forms
 WSGI_APPLICATION = "configuracion.wsgi.application"
 
 TEMPLATES = [

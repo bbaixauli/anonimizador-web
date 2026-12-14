@@ -1,0 +1,9 @@
+{% load i18n %}
+<ol class="pasos" aria-label="{% translate 'Pasos' %}">
+  {% for p in pasos %}
+  <li data-estado="{{ p.estado }}"{% if p.estado == "actual" %} aria-current="step"{% endif %}>
+    <span>{% blocktranslate with n=forloop.counter total=pasos|length %}Paso {{ n }} de {{ total }}{% endblocktranslate %}{% if p.estado == "hecho" %} ({% translate "completado" %}){% endif %}</span>
+    {{ p.titulo }}
+  </li>
+  {% endfor %}
+</ol>

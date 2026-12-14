@@ -34,6 +34,7 @@ Requiere [uv](https://docs.astral.sh/uv/), Tesseract con los datos de español y
 
 ```sh
 uv sync
+uv run playwright install chromium  # para los tests de la interfaz
 docker compose up --detach --wait postgres ldap
 uv run pytest
 uv run ruff check . && uv run ruff format .
@@ -48,7 +49,7 @@ DEPURACION=1 CLAVE_SECRETA=desarrollo POSTGRES_PASSWORD=desarrollo uv run python
 | Directorio | Contenido |
 | --- | --- |
 | `configuracion/` | Ajustes de Django y Celery |
-| `nucleo/` | Página de inicio, plantilla común y estado del servicio |
+| `nucleo/` | Interfaz común, componente de asistente por pasos, logs y estado del servicio |
 | `usuarios/` | Acceso con LDAP, roles, límite de intentos y duración de la sesión |
 | `evaluacion/` | Pruebas técnicas: [corpus](evaluacion/corpus/README.md), [detección](evaluacion/deteccion/README.md), [limpieza de PDF](evaluacion/limpieza/README.md) y [OCR](evaluacion/ocr/README.md) |
 | `auditoria/` | Registro de auditoría |

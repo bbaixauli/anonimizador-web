@@ -1,18 +1,19 @@
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
 
 class Operacion(models.TextChoices):
-    ENTRAR = "entrar", "Entrar"
-    SALIR = "salir", "Salir"
-    ACCESO_DENEGADO = "acceso_denegado", "Acceso denegado"
-    CAMBIAR_CONFIGURACION = "cambiar_configuracion", "Cambiar la configuración"
-    CADUCAR_AUDITORIA = "caducar_auditoria", "Eliminar la auditoría caducada"
+    ENTRAR = "entrar", _("Entrar")
+    SALIR = "salir", _("Salir")
+    ACCESO_DENEGADO = "acceso_denegado", _("Acceso denegado")
+    CAMBIAR_CONFIGURACION = "cambiar_configuracion", _("Cambiar la configuración")
+    CADUCAR_AUDITORIA = "caducar_auditoria", _("Eliminar la auditoría caducada")
 
 
 class Resultado(models.TextChoices):
-    CORRECTO = "correcto", "Correcto"
-    RECHAZADO = "rechazado", "Rechazado"
-    ERROR = "error", "Error"
+    CORRECTO = "correcto", _("Correcto")
+    RECHAZADO = "rechazado", _("Rechazado")
+    ERROR = "error", _("Error")
 
 
 class Registro(models.Model):

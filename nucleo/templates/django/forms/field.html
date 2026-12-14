@@ -1,0 +1,9 @@
+{% load campos %}{% with casilla=field|es_casilla %}
+{% if field.use_fieldset %}<fieldset class="campo{% if field.errors %} campo-error{% endif %}" id="{{ field.auto_id }}"{% if field.aria_describedby %} aria-describedby="{{ field.aria_describedby }}"{% endif %}>
+{{ field.legend_tag }}{% else %}<div class="campo{% if field.errors %} campo-error{% endif %}{% if casilla %} campo-si{% endif %}">
+{% if casilla %}{{ field }}{% endif %}{{ field.label_tag }}{% endif %}
+{% if field.help_text %}<div class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
+{{ field.errors }}
+{% if not casilla %}{{ field }}{% endif %}
+{% if field.use_fieldset %}</fieldset>{% else %}</div>{% endif %}
+{% endwith %}

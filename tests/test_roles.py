@@ -45,7 +45,7 @@ def test_permisos_por_rol(client, usuario, esperados):
     entrar(client, usuario)
     assert permitidos(client) == esperados
     r = client.get("/")
-    assert r.content.decode().count("<li>") == len(esperados)
+    assert r.content.decode().split("Qué puedes hacer")[1].count("<li>") == len(esperados)
 
 
 @pytest.mark.urls(__name__)

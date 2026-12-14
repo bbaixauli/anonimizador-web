@@ -1,7 +1,7 @@
-{% extends "base.html" %}
-{% block titulo %}Sin permiso{% endblock %}
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "No tienes permiso" %}{% endblock %}
 {% block contenido %}
-<h1>No tienes permiso</h1>
-<p>Tu cuenta no puede usar esta parte de la aplicación. Si la necesitas, solicítalo al servicio de soporte.</p>
-<p><a href="{% url 'inicio' %}">Volver al inicio</a></p>
+<h1>{% translate "No tienes permiso" %}</h1>
+<p>{% translate "Tu cuenta no puede usar esta parte de la aplicación. Si la necesitas, solicítalo al servicio de soporte." %}</p>
+<p><a href="{% url 'inicio' %}">{% translate "Ir al inicio" %}</a></p>
 {% endblock %}
