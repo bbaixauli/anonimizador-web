@@ -7,6 +7,7 @@ x-app: &app
   image: anonimizador-web
   environment: &entorno
     CLAVE_SECRETA: ${CLAVE_SECRETA:-}
+    CLAVES_CIFRADO: ${CLAVES_CIFRADO:-}
     HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}
     POSTGRES_HOST: postgres
     POSTGRES_DB: anonimizador
@@ -86,6 +87,12 @@ services:
       timeout: 15s
       retries: 3
       start_period: 20s
+
+  # Lanza las tareas periódicas. Solo debe haber uno.
+  planificador:
+    <<: *app
+    command: celery -A configuracion beat --loglevel=info --schedule=/tmp/planificador --pidfile=
+    depends_on: *preparado
 
   postgres:
     image: postgres:18-alpine

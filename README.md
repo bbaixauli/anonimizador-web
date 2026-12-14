@@ -12,7 +12,7 @@ docker compose up --build
 
 La aplicación queda en <http://localhost:8000>; puedes entrar con `usuario` y `desarrollo`. La página <http://localhost:8000/salud/> indica si tiene acceso a PostgreSQL y Redis. Si algún puerto está ocupado, copia `.env.example` como `.env` y cámbialo.
 
-Los cambios en el código se aplican al guardar, salvo en las tareas: `docker compose restart worker`.
+Los cambios en el código se aplican al guardar, salvo en las tareas: `docker compose restart worker planificador`.
 
 ### LDAP de prueba
 
@@ -54,6 +54,7 @@ DEPURACION=1 CLAVE_SECRETA=desarrollo POSTGRES_PASSWORD=desarrollo uv run python
 | `evaluacion/` | Pruebas técnicas: [corpus](evaluacion/corpus/README.md), [detección](evaluacion/deteccion/README.md), [limpieza de PDF](evaluacion/limpieza/README.md) y [OCR](evaluacion/ocr/README.md) |
 | `auditoria/` | Registro de auditoría |
 | `parametros/` | Configuración general y comprobación de conexiones |
+| `trabajos/` | Trabajos, contenido cifrado y ejecución en segundo plano |
 | `docs/` | Resultados de las pruebas técnicas y [ENS y protección de datos](docs/ens-proteccion-datos.md) |
 
 ## Servidor

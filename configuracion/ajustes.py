@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "usuarios",
     "auditoria",
     "parametros",
+    "trabajos",
     "django.forms",  # detrás de las propias, para poder sustituir sus plantillas
 ]
 
@@ -183,6 +184,9 @@ if not DEBUG:
         "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
     }
 
+# Cifran el contenido de los trabajos. La primera es la vigente; las demás solo descifran lo anterior.
+CLAVES_CIFRADO = lista("CLAVES_CIFRADO")
+
 # --- Servicios externos
 
 LITELLM_BASE_URL = os.environ.get("LITELLM_BASE_URL", "").rstrip("/")
@@ -217,6 +221,11 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False  # usa LOGGING, que oculta los datos personales
 CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_TIME_LIMIT = 2 * 3600
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1  # las tareas son largas: cada proceso toma solo la que va a hacer
+CELERY_WORKER_MAX_TASKS_PER_CHILD = 50
+CELERY_IMPORTS = ["trabajos.tareas"]
+CELERY_BEAT_SCHEDULE = {"recuperar": {"task": "trabajos.tareas.recuperar", "schedule": 60}}
 
 # --- Seguridad: fuera de desarrollo se exige HTTPS, que termina en el proxy de la organización
 

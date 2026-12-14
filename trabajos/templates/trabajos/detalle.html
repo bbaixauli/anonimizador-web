@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{{ trabajo.get_tipo_display }} · {{ trabajo.get_estado_display }}{% endblock %}
+{% block contenido %}
+<h1>{{ trabajo.get_tipo_display }} {% blocktranslate with fecha=trabajo.creado|date:"j \d\e F, H:i" %}del {{ fecha }}{% endblocktranslate %}</h1>
+<p role="status"><strong>{{ trabajo.get_estado_display }}</strong>{% if trabajo.activo %} · {{ trabajo.progreso }} %{% endif %}</p>
+{% for d in documentos %}{% if d.error %}
+<div class="aviso aviso-error"><p class="aviso-titulo">{% blocktranslate with n=d.orden %}Documento {{ n }}{% endblocktranslate %}</p><p>{{ d.mensaje_error }}</p></div>
+{% endif %}{% endfor %}
+{% if trabajo.activo %}
+<form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro">{% translate "Cancelar el trabajo" %}</button></form>
+{% endif %}
+{% endblock %}

@@ -10,6 +10,10 @@ CLAVES = {
     "motivo",  # código fijo definido en la aplicación
     "vista",  # nombre interno de la página
     "parametros",  # claves de configuración modificadas
+    "tipo",  # de trabajo
+    "documentos",  # número
+    "fallidos",  # número
+    "errores",  # códigos de `trabajos.errores`
     "detecciones",  # número por infotipo
     "registros",  # número de registros afectados
     "hasta",  # fecha

@@ -49,9 +49,9 @@ Las líneas hacia LiteLLM son las únicas por las que salen de la aplicación te
 
 | Dato | Dónde | Protección | Plazo por defecto | Issue |
 | --- | --- | --- | --- | --- |
-| Original | PostgreSQL o ficheros | Cifrado | Hasta terminar el proceso | #12, #22, #36 |
+| Original | PostgreSQL | Cifrado | Hasta terminar el proceso | #12, #22, #36 |
 | Detecciones | PostgreSQL | Cifrado | Hasta terminar el proceso | #12, #36 |
-| Resultado | PostgreSQL o ficheros | Cifrado | 24 horas | #12, #36 |
+| Resultado | PostgreSQL | Cifrado | 24 horas | #12, #36 |
 | Tabla de correspondencias | PostgreSQL | Cifrado y permiso específico | 30 días | #17, #36 |
 | Cuenta: nombre, usuario, correo y roles | PostgreSQL | Acceso restringido | Mientras exista la cuenta | #6, #36 |
 | Auditoría: usuario, IP y operación | PostgreSQL | Solo inserción | 2 años | #8 |
@@ -100,7 +100,7 @@ Solo se incluyen las medidas del anexo II en las que interviene la aplicación. 
 | op.exp.5 Gestión de cambios | Cambios por *pull request* con comprobaciones automáticas | #5 | Hecho |
 | op.exp.6 Protección frente a código dañino | Análisis de los ficheros recibidos | #22 | Pendiente |
 | op.exp.8 Registro de la actividad | Auditoría de solo inserción | #8 | Hecho |
-| op.exp.10 Protección de claves criptográficas | Claves fuera de la base de datos y con posibilidad de renovarlas | #12 | Pendiente |
+| op.exp.10 Protección de claves criptográficas | AES-256-GCM. Claves fuera de la base de datos y con posibilidad de renovarlas | #12 | Hecho |
 | op.mon.3 Vigilancia | Estado, métricas y alertas | #37 | Pendiente |
 | mp.com.2 Confidencialidad de las comunicaciones | HTTPS obligatorio. LDAP cifrado, con un aviso si no lo está | #5, #6 | A decidir |
 | mp.com.3 Integridad y autenticidad | Se comprueban los certificados | #6 | Hecho |

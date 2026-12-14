@@ -66,6 +66,7 @@ jobs:
           docker compose down --volumes
       - name: Servidor
         run: |
+          export CLAVES_CIFRADO=$(openssl rand -hex 32)
           export CLAVE_SECRETA=$(openssl rand -base64 48) POSTGRES_PASSWORD=$(openssl rand -hex 24) POSTGRES_CLAVE_APP=$(openssl rand -hex 24)
           docker compose -f compose.yaml up --detach --wait --wait-timeout 180
           curl --fail --silent --show-error -H "X-Forwarded-Proto: https" http://localhost:8000/acceso/
