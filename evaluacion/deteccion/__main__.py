@@ -13,10 +13,11 @@ from pathlib import Path
 import httpx
 
 from evaluacion.corpus.__main__ import SALIDA as CORPUS
+from motor import reglas
+from motor.deteccion import combinar
+from motor.infotipos import CONTEXTUALES, INFOTIPOS
 
-from . import informe, reglas
-from .deteccion import combinar
-from .infotipos import CONTEXTUALES, INFOTIPOS
+from . import informe
 from .llm import FORMATOS, DetectorLLM, ErrorLLM, Uso
 from .metricas import Resultado
 

@@ -3,11 +3,12 @@ import json
 import httpx
 import pytest
 
-from evaluacion.deteccion import llm, reglas
-from evaluacion.deteccion.deteccion import Deteccion, combinar, fusionar
-from evaluacion.deteccion.infotipos import INFOTIPOS
+from evaluacion.deteccion import llm
 from evaluacion.deteccion.llm import DetectorLLM, ErrorLLM, fragmentar, interpretar, localizar
 from evaluacion.deteccion.metricas import Resultado
+from motor import reglas
+from motor.deteccion import Deteccion, combinar, fusionar
+from motor.infotipos import INFOTIPOS
 
 
 def hallados(texto, **kw):

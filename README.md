@@ -51,6 +51,7 @@ DEPURACION=1 CLAVE_SECRETA=desarrollo POSTGRES_PASSWORD=desarrollo uv run python
 | `configuracion/` | Ajustes de Django y Celery |
 | `nucleo/` | Interfaz común, componente de asistente por pasos, logs y estado del servicio |
 | `usuarios/` | Acceso con LDAP, roles, límite de intentos y duración de la sesión |
+| `motor/` | Detección y sustitución de datos. No depende de Django |
 | `evaluacion/` | Pruebas técnicas: [corpus](evaluacion/corpus/README.md), [detección](evaluacion/deteccion/README.md), [limpieza de PDF](evaluacion/limpieza/README.md) y [OCR](evaluacion/ocr/README.md) |
 | `auditoria/` | Registro de auditoría |
 | `parametros/` | Configuración general y comprobación de conexiones |

@@ -9,7 +9,7 @@
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .deteccion import Deteccion
+from motor.deteccion import Deteccion
 
 
 @dataclass

@@ -4,7 +4,7 @@ import json
 import statistics
 from pathlib import Path
 
-from .infotipos import INFOTIPOS
+from motor.infotipos import INFOTIPOS
 
 
 def _pct(v: float | None) -> str:
