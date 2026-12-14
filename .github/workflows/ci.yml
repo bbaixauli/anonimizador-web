@@ -19,20 +19,13 @@ jobs:
     name: Linter y tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: anonimizador
-          POSTGRES_PASSWORD: desarrollo
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U anonimizador" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-osd
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-osd libldap-dev libsasl2-dev
+      - run: docker compose up --build --detach --wait --wait-timeout 120 postgres ldap
       - run: uv sync --locked --python 3.13
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -64,14 +57,16 @@ jobs:
         run: |
           docker compose up --build --detach --wait --wait-timeout 180
           curl --fail --silent --show-error http://localhost:8000/salud/
-          docker compose exec -T ldap ldapsearch -x -LLL -H ldap://localhost -w desarrollo \
-            -D uid=admin,ou=personas,dc=ejemplo,dc=test -b dc=ejemplo,dc=test uid=admin memberOf \
-            | grep anonimizador-administradores
+          curl --silent --show-error --cookie-jar galletas http://localhost:8000/acceso/ > acceso.html
+          ficha=$(grep -oP 'csrfmiddlewaretoken" value="\K[^"]+' acceso.html)
+          curl --fail --silent --show-error --location --cookie galletas --cookie-jar galletas \
+            --data "csrfmiddlewaretoken=$ficha&username=usuario&password=desarrollo" \
+            http://localhost:8000/acceso/ | grep "Usuario de Prueba"
           docker compose down --volumes
       - name: Servidor
         run: |
           export CLAVE_SECRETA=$(openssl rand -base64 48) POSTGRES_PASSWORD=$(openssl rand -hex 24)
           docker compose -f compose.yaml up --detach --wait --wait-timeout 180
-          curl --fail --silent --show-error -H "X-Forwarded-Proto: https" http://localhost:8000/
+          curl --fail --silent --show-error -H "X-Forwarded-Proto: https" http://localhost:8000/acceso/
       - if: failure()
         run: docker compose logs

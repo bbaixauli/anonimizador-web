@@ -1,7 +1,7 @@
 # Solo desarrollo: `docker compose up` lo aplica automáticamente. No lo uses en un servidor.
 
 x-desarrollo: &desarrollo
-  environment:
+  environment: &entorno
     DEPURACION: "1"
     CLAVE_SECRETA: ${CLAVE_SECRETA:-solo-desarrollo}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-desarrollo}
@@ -13,6 +13,21 @@ services:
 
   web:
     <<: *desarrollo
+    environment:
+      <<: *entorno
+      LDAP_SERVIDOR: ldaps://ldap
+      LDAP_CERTIFICADO_CA: /certificados/ldap.crt
+      LDAP_USUARIO: cn=consulta,dc=ejemplo,dc=test
+      LDAP_CLAVE: desarrollo
+      LDAP_BASE_USUARIOS: ou=personas,dc=ejemplo,dc=test
+      LDAP_BASE_GRUPOS: ou=grupos,dc=ejemplo,dc=test
+      LDAP_GRUPOS_PERMITIDOS: >-
+        cn=anonimizador-usuarios,ou=grupos,dc=ejemplo,dc=test;
+        cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test;
+        cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test
+    volumes: [".:/app:ro", "ldap:/certificados:ro"]
+    depends_on:
+      ldap: { condition: service_healthy }
     command: python manage.py runserver 0.0.0.0:8000
 
   worker:
@@ -32,10 +47,14 @@ services:
   ldap:
     build: docker/ldap
     image: anonimizador-web-ldap
-    ports: ["127.0.0.1:${PUERTO_LDAP:-1389}:389"]
+    ports: ["127.0.0.1:${PUERTO_LDAP:-1389}:389", "127.0.0.1:${PUERTO_LDAPS:-1636}:636"]
+    volumes: ["ldap:/certificados"]
     networks: [datos, exterior]
     healthcheck:
       test: ["CMD", "ldapwhoami", "-x", "-H", "ldap://localhost"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+volumes:
+  ldap:

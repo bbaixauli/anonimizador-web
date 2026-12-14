@@ -30,6 +30,26 @@ services:
 
   web:
     <<: *app
+    environment:
+      <<: *entorno
+      PROXIES: ${PROXIES:-}
+      ACCESO_LOCAL: ${ACCESO_LOCAL:-}
+      LDAP_SERVIDOR: ${LDAP_SERVIDOR:-}
+      LDAP_STARTTLS: ${LDAP_STARTTLS:-}
+      LDAP_CERTIFICADO_CA: ${LDAP_CERTIFICADO_CA:+/etc/ldap-ca.crt}
+      LDAP_USUARIO: ${LDAP_USUARIO:-}
+      LDAP_CLAVE: ${LDAP_CLAVE:-}
+      LDAP_BASE_USUARIOS: ${LDAP_BASE_USUARIOS:-}
+      LDAP_FILTRO_USUARIOS: ${LDAP_FILTRO_USUARIOS:-}
+      LDAP_ATRIBUTO_USUARIO: ${LDAP_ATRIBUTO_USUARIO:-}
+      LDAP_ATRIBUTO_NOMBRE: ${LDAP_ATRIBUTO_NOMBRE:-}
+      LDAP_ATRIBUTO_APELLIDOS: ${LDAP_ATRIBUTO_APELLIDOS:-}
+      LDAP_ATRIBUTO_CORREO: ${LDAP_ATRIBUTO_CORREO:-}
+      LDAP_BASE_GRUPOS: ${LDAP_BASE_GRUPOS:-}
+      LDAP_FILTRO_GRUPOS: ${LDAP_FILTRO_GRUPOS:-}
+      LDAP_GRUPOS_ANIDADOS: ${LDAP_GRUPOS_ANIDADOS:-}
+      LDAP_GRUPOS_PERMITIDOS: ${LDAP_GRUPOS_PERMITIDOS:-}
+    volumes: ["${LDAP_CERTIFICADO_CA:-/dev/null}:/etc/ldap-ca.crt:ro"]
     ports: ["127.0.0.1:${PUERTO:-8000}:8000"]
     depends_on: &preparado
       migrar: { condition: service_completed_successfully }

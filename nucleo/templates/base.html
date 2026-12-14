@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}{% endblock %} · Anonimizador</title>
+</head>
+<body>
+  {% if user.is_authenticated %}
+  <header>
+    <p>{{ user.get_full_name|default:user.username }}</p>
+    <form method="post" action="{% url 'salir' %}">{% csrf_token %}<button>Cerrar sesión</button></form>
+  </header>
+  {% endif %}
+  <main>{% block contenido %}{% endblock %}</main>
+</body>
+</html>

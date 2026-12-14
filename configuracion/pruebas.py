@@ -5,6 +5,20 @@ import os
 os.environ["DEPURACION"] = "0"
 os.environ["CLAVE_SECRETA"] = "solo-para-los-tests"
 os.environ.setdefault("POSTGRES_PASSWORD", "desarrollo")
+os.environ["ACCESO_LOCAL"] = "0"
+# LDAP de prueba de compose.override.yaml
+os.environ |= {
+    "LDAP_SERVIDOR": f"ldaps://127.0.0.1:{os.environ.get('PUERTO_LDAPS', '1636')}",
+    "LDAP_STARTTLS": "0",
+    "LDAP_USUARIO": "cn=consulta,dc=ejemplo,dc=test",
+    "LDAP_CLAVE": "desarrollo",
+    "LDAP_BASE_USUARIOS": "ou=personas,dc=ejemplo,dc=test",
+    "LDAP_BASE_GRUPOS": "ou=grupos,dc=ejemplo,dc=test",
+    "LDAP_GRUPOS_PERMITIDOS": ";".join(
+        f"cn=anonimizador-{g},ou=grupos,dc=ejemplo,dc=test"
+        for g in ("usuarios", "administradores", "auditores")
+    ),
+}
 
 from .ajustes import *
 
@@ -13,3 +27,5 @@ STORAGES = {
     # Los tests no ejecutan collectstatic.
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
+
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

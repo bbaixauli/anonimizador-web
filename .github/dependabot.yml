@@ -17,6 +17,14 @@ updates:
   - package-ecosystem: docker
     directories: [/, /docker/ldap]
     schedule: { interval: weekly }
+    ignore:
+      # Django 5.2 no admite todas las versiones de Python: se cambia a mano
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # Cambiar de versión principal exige migrar los datos existentes
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
