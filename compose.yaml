@@ -53,7 +53,7 @@ services:
       start_period: 20s
 
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: anonimizador
       POSTGRES_USER: anonimizador
