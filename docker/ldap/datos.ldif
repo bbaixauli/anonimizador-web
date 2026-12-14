@@ -1,0 +1,74 @@
+dn: dc=ejemplo,dc=test
+objectClass: dcObject
+objectClass: organization
+dc: ejemplo
+o: Organismo de ejemplo
+
+dn: ou=personas,dc=ejemplo,dc=test
+objectClass: organizationalUnit
+ou: personas
+
+dn: ou=grupos,dc=ejemplo,dc=test
+objectClass: organizationalUnit
+ou: grupos
+
+dn: cn=consulta,dc=ejemplo,dc=test
+objectClass: organizationalRole
+objectClass: simpleSecurityObject
+cn: consulta
+description: Cuenta con la que la aplicacion busca usuarios
+userPassword: desarrollo
+
+dn: uid=usuario,ou=personas,dc=ejemplo,dc=test
+objectClass: inetOrgPerson
+uid: usuario
+cn: Usuario de Prueba
+givenName: Usuario
+sn: de Prueba
+mail: usuario@ejemplo.test
+userPassword: desarrollo
+memberOf: cn=anonimizador-usuarios,ou=grupos,dc=ejemplo,dc=test
+
+dn: uid=admin,ou=personas,dc=ejemplo,dc=test
+objectClass: inetOrgPerson
+uid: admin
+cn: Admin de Prueba
+givenName: Admin
+sn: de Prueba
+mail: admin@ejemplo.test
+userPassword: desarrollo
+memberOf: cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test
+
+dn: uid=auditor,ou=personas,dc=ejemplo,dc=test
+objectClass: inetOrgPerson
+uid: auditor
+cn: Auditor de Prueba
+givenName: Auditor
+sn: de Prueba
+mail: auditor@ejemplo.test
+userPassword: desarrollo
+memberOf: cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test
+
+dn: uid=ajeno,ou=personas,dc=ejemplo,dc=test
+objectClass: inetOrgPerson
+uid: ajeno
+cn: Ajeno de Prueba
+givenName: Ajeno
+sn: de Prueba
+mail: ajeno@ejemplo.test
+userPassword: desarrollo
+
+dn: cn=anonimizador-usuarios,ou=grupos,dc=ejemplo,dc=test
+objectClass: groupOfNames
+cn: anonimizador-usuarios
+member: uid=usuario,ou=personas,dc=ejemplo,dc=test
+
+dn: cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test
+objectClass: groupOfNames
+cn: anonimizador-administradores
+member: uid=admin,ou=personas,dc=ejemplo,dc=test
+
+dn: cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test
+objectClass: groupOfNames
+cn: anonimizador-auditores
+member: uid=auditor,ou=personas,dc=ejemplo,dc=test

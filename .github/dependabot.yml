@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      python: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # Versión LTS de Django; PyMuPDF 2 desplaza texto al limpiar (docs/evaluacion-limpieza.md)
+      - dependency-name: django
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: pymupdf
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directories: [/, /docker/ldap]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }

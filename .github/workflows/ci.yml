@@ -1,0 +1,77 @@
+name: Integración continua
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 5 * * 1" # revisa las dependencias aunque no haya cambios
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: Linter y tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: anonimizador
+          POSTGRES_PASSWORD: desarrollo
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U anonimizador" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-osd
+      - run: uv sync --locked --python 3.13
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - name: Comprobaciones de seguridad de Django
+        run: CLAVE_SECRETA=$(openssl rand -base64 48) uv run python manage.py check --deploy --fail-level WARNING
+      - run: uv run pytest -rs
+
+  dependencias:
+    name: Vulnerabilidades conocidas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv export --locked --all-groups --no-emit-project --output-file requisitos.txt --quiet
+      - run: uvx pip-audit --requirement requisitos.txt --require-hashes --disable-pip
+
+  contenedores:
+    name: Arranque con Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Desarrollo
+        run: |
+          docker compose up --build --detach --wait --wait-timeout 180
+          curl --fail --silent --show-error http://localhost:8000/salud/
+          docker compose exec -T ldap ldapsearch -x -LLL -H ldap://localhost -w desarrollo \
+            -D uid=admin,ou=personas,dc=ejemplo,dc=test -b dc=ejemplo,dc=test uid=admin memberOf \
+            | grep anonimizador-administradores
+          docker compose down --volumes
+      - name: Servidor
+        run: |
+          export CLAVE_SECRETA=$(openssl rand -base64 48) POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          docker compose -f compose.yaml up --detach --wait --wait-timeout 180
+          curl --fail --silent --show-error -H "X-Forwarded-Proto: https" http://localhost:8000/
+      - if: failure()
+        run: docker compose logs

@@ -1,0 +1,9 @@
+*
+!pyproject.toml
+!uv.lock
+!manage.py
+!LICENSE
+!configuracion
+!nucleo
+!usuarios
+**/__pycache__
