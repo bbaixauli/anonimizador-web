@@ -146,9 +146,13 @@ def _tinta(pix, desde=0.0):
     return px[int(gris.height * desde) :].min()
 
 
+def _octal(texto):
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), texto)
+
+
 def _literal(pdf):
     """Cadenas del PDF decodificadas, incluidas las hexadecimales UTF-16."""
-    texto = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), _objetos(pdf))
+    texto = _octal(_objetos(pdf))
     for h in re.findall(r"<([0-9A-Fa-f\s]{4,})>", texto):
         b = bytes.fromhex(re.sub(r"\s", "", h))
         texto += "\n" + (b.decode("utf-16") if b[:2] in (b"\xfe\xff", b"\xff\xfe") else b.decode("latin-1"))
@@ -163,6 +167,7 @@ EXTRAER = {
     "adjunto": lambda pdf, _: pdf.embfile_get(0).decode(),
     "enlaces": lambda pdf, _: "".join(e["uri"] for e in pdf[0].get_links()).replace("%20", " "),
     "texto_alternativo": lambda pdf, _: _literal(pdf),
+    "texto_real": lambda pdf, _: _octal("".join(pdf.xref_stream(c).decode("latin-1") for c in pdf[0].get_contents())),
     "javascript": lambda pdf, _: _literal(pdf),
     "imagen_exif": lambda pdf, _: "".join(
         b.decode("latin-1") + b.decode("utf-16-le", "ignore") + b[1:].decode("utf-16-le", "ignore")
@@ -173,8 +178,8 @@ EXTRAER = {
     "csv_original": lambda pdf, _: _codigos(pdf),
     "texto_fuera": lambda pdf, _: (pdf[0].set_cropbox(pdf[0].mediabox), pdf[0].get_text())[1],
 }  # fmt: skip
-POR_PAGINA = ("texto_invisible", "texto_blanco", "texto_tapado", "capa_oculta")
-EN_PIXELES = ("imagen_pixeles", "imagen_recortada", "miniatura")
+POR_PAGINA = ("objeto_reutilizable", "texto_invisible", "texto_blanco", "texto_tapado", "capa_oculta")
+EN_PIXELES = ("imagen_en_linea", "imagen_pixeles", "imagen_recortada", "miniatura")
 
 
 def _trampas(corpus):
@@ -216,7 +221,10 @@ def test_trampa_de_texto_repite_el_dato_en_la_pagina(corpus, id):
 def test_trampas_en_pixeles(corpus):
     for id in EN_PIXELES:
         with pymupdf.open(corpus[0] / _trampas(corpus)[id]["pdf"]) as pdf:
-            if id == "miniatura":
+            if id == "imagen_en_linea":
+                assert not pdf[0].get_images()
+                assert _tinta(pdf[0].get_pixmap(clip=(56, 532, 506, 592))) < 60
+            elif id == "miniatura":
                 xref = int(pdf.xref_get_key(pdf[0].xref, "Thumb")[1].split()[0])
                 assert min(pdf.xref_stream(xref)) < 60
             else:

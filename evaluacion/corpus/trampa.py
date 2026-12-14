@@ -147,6 +147,34 @@ def csv_original(pdf, nombre, dni):
     return [csv]
 
 
+@trampa("Texto real (ActualText) dentro del contenido, distinto del que se ve")
+def texto_real(pdf, nombre, dni):
+    pag = pdf[0]
+    pag.insert_text(LIBRE.tl + (0, 20), "Firma ilegible")
+    xref = pag.get_contents()[-1]
+    marca = f"/Span <</ActualText{_pdf_str(nombre)}/E{_pdf_str(dni)}>> BDC\n"
+    pdf.update_stream(xref, marca.encode("latin-1") + pdf.xref_stream(xref) + b"\nEMC")
+
+
+@trampa("Imagen incluida directamente en el contenido de la página, sin ser un objeto")
+def imagen_en_linea(pdf, nombre, dni):
+    img = _imagen_texto(f"{nombre} {dni}").convert("L")
+    pag = pdf[0]
+    pag.insert_text(LIBRE.tl + (0, 20), "Firma:")
+    xref = pag.get_contents()[-1]
+    cabecera = f"\nq 450 0 0 60 56 250 cm BI /W {img.width} /H {img.height} /CS /G /BPC 8 /F /AHx ID "
+    pdf.update_stream(
+        xref, pdf.xref_stream(xref) + cabecera.encode() + img.tobytes().hex().encode() + b">\nEI Q"
+    )
+
+
+@trampa("Texto dentro de un objeto reutilizable (Form XObject)")
+def objeto_reutilizable(pdf, nombre, dni):
+    with pymupdf.open() as sello:
+        sello.new_page(width=450, height=40).insert_text((5, 25), f"{nombre} {dni}")
+        pdf[0].show_pdf_page(pymupdf.Rect(56, 500, 506, 540), sello, 0)
+
+
 # --- Estructura del documento
 
 

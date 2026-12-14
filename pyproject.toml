@@ -7,10 +7,20 @@ dependencies = []
 
 [dependency-groups]
 # Generación y comprobación del corpus sintético de evaluación
-corpus = ["pymupdf", "pillow", "numpy", "pyhanko", "zxing-cpp"]
+# PyMuPDF 2.x desplaza el texto que sigue a uno eliminado: ver docs/evaluacion-limpieza.md
+corpus = ["pymupdf>=1.28.2,<2", "pillow", "numpy", "pyhanko", "zxing-cpp"]
 # Evaluación de la detección con reglas y LLM
 deteccion = ["httpx"]
-dev = [{ include-group = "corpus" }, { include-group = "deteccion" }, "pytest", "python-stdnum", "ruff"]
+# Validación de la limpieza de PDF (además requiere Tesseract)
+limpieza = [{ include-group = "corpus" }, "pikepdf"]
+dev = [
+    { include-group = "corpus" },
+    { include-group = "deteccion" },
+    { include-group = "limpieza" },
+    "pytest",
+    "python-stdnum",
+    "ruff",
+]
 
 [tool.uv]
 package = false
