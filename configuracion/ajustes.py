@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "nucleo",
     "usuarios",
     "auditoria",
+    "parametros",
     "django.forms",  # detrás de las propias, para poder sustituir sus plantillas
 ]
 
@@ -45,7 +46,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "usuarios.sesion.DuracionMaxima",
+    "usuarios.sesion.CaducidadSesion",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",  # todo es privado salvo lo que se marque
     "django.contrib.messages.middleware.MessageMiddleware",
     "auditoria.denegados.RegistrarDenegados",
@@ -161,15 +162,10 @@ if servidor := os.environ.get("LDAP_SERVIDOR", ""):
     if not any(AUTH_LDAP_GRUPOS_POR_ROL[rol] for rol in DAN_ACCESO):
         raise ImproperlyConfigured("falta indicar qué grupos pueden entrar: LDAP_GRUPOS_USUARIO")
 
-INTENTOS_POR_USUARIO = 5
-INTENTOS_POR_DIRECCION = 50  # varias personas pueden compartir dirección
-ESPERA_INTENTOS = 15 * 60
-
-# La sesión caduca tras 30 minutos sin actividad, al cerrar el navegador y, en todo caso, a las 8 horas.
-SESSION_COOKIE_AGE = 30 * 60
-SESSION_SAVE_EVERY_REQUEST = True
+# La sesión se borra al cerrar el navegador. `usuarios.sesion` aplica los límites configurados en la aplicación,
+# que no pueden superar este.
+SESSION_COOKIE_AGE = 24 * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
-DURACION_MAXIMA_SESION = 8 * 3600
 
 # Proxies propios que hay delante de la aplicación: ver `nucleo.peticiones.direccion`.
 PROXIES = int(os.environ.get("PROXIES", "") or (0 if DEBUG else 1))
@@ -186,6 +182,23 @@ if not DEBUG:
         "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
         "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
     }
+
+# --- Servicios externos
+
+LITELLM_BASE_URL = os.environ.get("LITELLM_BASE_URL", "").rstrip("/")
+LITELLM_CABECERAS = (
+    {"Authorization": f"Bearer {clave}"} if (clave := os.environ.get("LITELLM_API_KEY")) else {}
+)
+
+EMAIL_HOST = os.environ.get("SMTP_SERVIDOR", "")
+EMAIL_HOST_USER = os.environ.get("SMTP_USUARIO", "")
+EMAIL_HOST_PASSWORD = os.environ.get("SMTP_CLAVE", "")
+EMAIL_USE_SSL = os.environ.get("SMTP_CIFRADO", "") == "ssl"
+EMAIL_USE_TLS = os.environ.get("SMTP_CIFRADO", "") == "starttls"
+EMAIL_PORT = int(
+    os.environ.get("SMTP_PUERTO", "") or (465 if EMAIL_USE_SSL else 587 if EMAIL_USE_TLS else 25)
+)
+EMAIL_TIMEOUT = 10
 
 # --- Redis y Celery
 

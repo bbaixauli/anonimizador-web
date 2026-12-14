@@ -10,6 +10,8 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from playwright.sync_api import expect
 
+from parametros.secciones import SECCIONES
+
 AXE = (Path(__file__).parent / "recursos/axe-4.14.1.min.js").read_text(encoding="utf-8")
 NIVELES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]
 pytestmark = [
@@ -77,6 +79,19 @@ def test_paginas_con_sesion(dentro, ancho):
         revisar(dentro)
         # A 320 px (equivale a ampliar al 400 %) no debe hacer falta desplazarse en horizontal.
         assert dentro.evaluate("document.documentElement.scrollWidth <= innerWidth"), ruta
+
+
+def test_configuracion(web):
+    web.ir("/acceso/?next=/administracion/configuracion/")
+    web.get_by_label("Nombre de usuario").fill("admin")
+    web.get_by_label("Contraseña").fill("desarrollo")
+    web.keyboard.press("Enter")
+    for ancho in (1280, 320):
+        web.set_viewport_size({"width": ancho, "height": 800})
+        for nombre in SECCIONES:
+            web.ir(f"/administracion/configuracion/{nombre}/")
+            revisar(web)
+            assert web.evaluate("document.documentElement.scrollWidth <= innerWidth"), nombre
 
 
 def test_asistente_solo_con_teclado(dentro):

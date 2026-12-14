@@ -144,3 +144,11 @@ thead th { background: var(--fondo-suave); border-bottom: 2px solid var(--borde-
 @media (prefers-reduced-motion: no-preference) {
   button, .boton { transition: background-color .12s; }
 }
+
+/* Páginas con menú lateral */
+.dos-columnas { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+.lateral ul { list-style: none; padding: 0; margin: 0; }
+.lateral a { display: block; padding: .5rem .75rem; text-decoration: none; border-left: 4px solid var(--linea); }
+.lateral a:hover { background: var(--fondo-suave); }
+.lateral a[aria-current] { border-color: var(--principal); font-weight: 650; color: var(--texto); }
+@media (max-width: 48rem) { .dos-columnas { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; } }

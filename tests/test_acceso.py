@@ -18,7 +18,8 @@ from django_auth_ldap.config import NestedMemberDNGroupType
 from ldap.modlist import addModlist
 
 from nucleo.peticiones import direccion
-from usuarios.sesion import CLAVE
+from parametros.valores import guardar
+from usuarios.sesion import ACTIVIDAD, INICIO
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("ldap_de_prueba")]
 SIN_TLS = f"ldap://127.0.0.1:{os.environ.get('PUERTO_LDAP', '1389')}"
@@ -88,7 +89,7 @@ def test_rechazos(client, usuario, clave, mensaje):
 
 def test_con_el_directorio_caido_se_avisa_y_no_cuentan_los_intentos(client, settings):
     uri, settings.AUTH_LDAP_SERVER_URI = settings.AUTH_LDAP_SERVER_URI, "ldaps://127.0.0.1:1"
-    for _ in range(settings.INTENTOS_POR_USUARIO + 1):
+    for _ in range(6):
         assert NO_DISPONIBLE in entrar(client, "usuario").content.decode()
     settings.AUTH_LDAP_SERVER_URI = uri
     entrar(client, "usuario")
@@ -190,7 +191,7 @@ def test_un_acceso_correcto_olvida_los_fallos(client):
 
 
 def test_bloqueo_por_direccion(client, settings):
-    settings.INTENTOS_POR_DIRECCION = 3
+    guardar("seguridad", {"intentos_usuario": 3, "intentos_direccion": 3})
     for n in range(3):
         entrar(client, f"nombre{n}", "otra", headers={"x-forwarded-for": "203.0.113.1"})
     r = entrar(client, "usuario", headers={"x-forwarded-for": "198.51.100.1, 203.0.113.1"})
@@ -230,22 +231,35 @@ def test_direccion(settings, proxies, cabecera, esperada):
 # --- Sesión
 
 
-def test_la_sesion_caduca_a_las_8_horas_aunque_haya_actividad(client):
-    entrar(client, "usuario")
+def envejecer(client, clave, segundos):
     sesion = client.session
-    sesion[CLAVE] = time.time() - 8 * 3600 + 60
+    sesion[clave] = time.time() - segundos
     sesion.save()
+
+
+@pytest.mark.parametrize(("clave", "limite"), [(INICIO, 8 * 3600), (ACTIVIDAD, 30 * 60)])
+def test_caducidad_de_la_sesion(client, settings, clave, limite):
+    r = entrar(client, "usuario")
+    assert not r.cookies[settings.SESSION_COOKIE_NAME]["max-age"]  # se borra al cerrar el navegador
+    envejecer(client, clave, limite - 60)
     assert client.get("/").status_code == 200
-    sesion[CLAVE] -= 120
-    sesion.save()
+    envejecer(client, clave, limite + 60)
     assert client.get("/").status_code == 302
     assert not dentro(client)
 
 
-def test_la_sesion_caduca_por_inactividad(client, settings):
-    r = entrar(client, "usuario")
-    assert client.session.get_expiry_age() == 30 * 60
-    assert not r.cookies[settings.SESSION_COOKIE_NAME]["max-age"]  # se borra al cerrar el navegador
+def test_la_actividad_prolonga_la_sesion(client):
+    entrar(client, "usuario")
+    envejecer(client, ACTIVIDAD, 25 * 60)
+    client.get("/")
+    assert time.time() - client.session[ACTIVIDAD] < 5
+
+
+def test_los_limites_de_la_sesion_se_pueden_cambiar(client):
+    entrar(client, "usuario")
+    guardar("seguridad", {"inactividad": 5})
+    envejecer(client, ACTIVIDAD, 6 * 60)
+    assert client.get("/").status_code == 302
 
 
 # --- Cuenta de emergencia

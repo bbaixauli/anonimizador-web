@@ -1,0 +1,98 @@
+"""Pruebas de conexión con los servicios externos. Ningún mensaje incluye direcciones ni claves."""
+
+import logging
+import smtplib
+
+import httpx
+import ldap
+from django.conf import settings
+from django.core.mail import get_connection
+from django.utils.translation import gettext as _
+
+from .valores import leer
+
+log = logging.getLogger(__name__)
+
+
+class Fallo(Exception):
+    pass
+
+
+def directorio() -> str:
+    if not getattr(settings, "AUTH_LDAP_SERVER_URI", ""):
+        raise Fallo(_("No está configurado: falta LDAP_SERVIDOR."))
+    c = ldap.initialize(settings.AUTH_LDAP_SERVER_URI)
+    try:
+        for opcion, valor in settings.AUTH_LDAP_CONNECTION_OPTIONS.items():
+            c.set_option(opcion, valor)
+        if settings.AUTH_LDAP_START_TLS:
+            c.start_tls_s()
+        c.simple_bind_s(settings.AUTH_LDAP_BIND_DN, settings.AUTH_LDAP_BIND_PASSWORD)
+        vacios = []
+        for grupos in settings.AUTH_LDAP_GRUPOS_POR_ROL.values():
+            for dn in grupos:
+                try:
+                    c.search_s(dn, ldap.SCOPE_BASE, attrlist=["cn"])
+                except ldap.NO_SUCH_OBJECT:
+                    vacios.append(dn)
+    except ldap.INVALID_CREDENTIALS as e:
+        raise Fallo(_("El directorio rechaza la cuenta de consulta.")) from e
+    except ldap.LDAPError as e:
+        raise Fallo(_("No hay conexión con el directorio (%(error)s).") % {"error": type(e).__name__}) from e
+    finally:
+        c.unbind_s()
+    if vacios:
+        raise Fallo(_("No existen estos grupos: %(grupos)s.") % {"grupos": "; ".join(sorted(vacios))})
+    cifrado = settings.AUTH_LDAP_START_TLS or "ldap://" not in settings.AUTH_LDAP_SERVER_URI
+    if not cifrado:
+        return _("Hay conexión, pero NO está cifrada: las contraseñas viajan en claro por la red.")
+    return _("Hay conexión cifrada y existen todos los grupos configurados.")
+
+
+def modelo() -> str:
+    if not settings.LITELLM_BASE_URL:
+        raise Fallo(_("No está configurado: falta LITELLM_BASE_URL."))
+    p = leer("modelo")
+    try:
+        with httpx.Client(headers=settings.LITELLM_CABECERAS, timeout=min(p.espera, 20)) as c:
+            r = c.get(f"{settings.LITELLM_BASE_URL}/models")
+            r.raise_for_status()
+            disponibles = {m["id"] for m in r.json()["data"]}
+    except httpx.HTTPStatusError as e:
+        raise Fallo(
+            _("LiteLLM responde con el error %(codigo)s.") % {"codigo": e.response.status_code}
+        ) from e
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError) as e:
+        raise Fallo(_("No hay conexión con LiteLLM (%(error)s).") % {"error": type(e).__name__}) from e
+    if not p.deteccion:
+        raise Fallo(_("Hay conexión, pero falta elegir el modelo de detección."))
+    if ausentes := {m for m in (p.deteccion, p.vision) if m} - disponibles:
+        raise Fallo(
+            _("LiteLLM no ofrece estos modelos: %(modelos)s.") % {"modelos": ", ".join(sorted(ausentes))}
+        )
+    return _("Hay conexión y los modelos configurados están disponibles.")
+
+
+def correo() -> str:
+    if not settings.EMAIL_HOST:
+        raise Fallo(_("No está configurado: falta SMTP_SERVIDOR."))
+    try:
+        c = get_connection()
+        c.open()
+        c.close()
+    except (OSError, smtplib.SMTPException) as e:
+        raise Fallo(
+            _("No hay conexión con el servidor de correo (%(error)s).") % {"error": type(e).__name__}
+        ) from e
+    return _("Hay conexión con el servidor de correo.")
+
+
+COMPROBACIONES = {"directorio": directorio, "modelo": modelo, "correo": correo}
+
+
+def comprobar(nombre: str) -> tuple[bool, str]:
+    try:
+        return True, COMPROBACIONES[nombre]()
+    except Fallo as e:
+        log.warning("falla la conexión con %s: %s", nombre, type(e.__cause__).__name__)
+        return False, str(e)

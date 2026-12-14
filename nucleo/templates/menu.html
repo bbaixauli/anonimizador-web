@@ -1,3 +1,4 @@
 {% load i18n %}{% with vista=request.resolver_match.url_name %}
 <li><a href="{% url 'inicio' %}"{% if vista == "inicio" %} aria-current="page"{% endif %}>{% translate "Inicio" %}</a></li>
+{% if perms.usuarios.administrar %}<li><a href="{% url 'configuracion' %}"{% if vista == "configuracion" %} aria-current="true"{% endif %}>{% translate "Configuración" %}</a></li>{% endif %}
 {% endwith %}

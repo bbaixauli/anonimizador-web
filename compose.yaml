@@ -13,6 +13,13 @@ x-app: &app
     POSTGRES_USER: anonimizador_app # no puede modificar la auditoría
     POSTGRES_PASSWORD: ${POSTGRES_CLAVE_APP:-}
     REDIS_URL: redis://redis:6379/0
+    LITELLM_BASE_URL: ${LITELLM_BASE_URL:-}
+    LITELLM_API_KEY: ${LITELLM_API_KEY:-}
+    SMTP_SERVIDOR: ${SMTP_SERVIDOR:-}
+    SMTP_PUERTO: ${SMTP_PUERTO:-}
+    SMTP_CIFRADO: ${SMTP_CIFRADO:-}
+    SMTP_USUARIO: ${SMTP_USUARIO:-}
+    SMTP_CLAVE: ${SMTP_CLAVE:-}
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   read_only: true

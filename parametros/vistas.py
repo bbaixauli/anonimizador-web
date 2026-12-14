@@ -1,0 +1,55 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import permission_required
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.utils.translation import gettext as _
+from django.views.decorators.http import require_http_methods, require_POST
+
+from auditoria.models import Operacion, Resultado
+from auditoria.registro import registrar
+from usuarios.roles import Permiso
+
+from .comprobaciones import COMPROBACIONES, comprobar
+from .secciones import SECCIONES
+from .valores import guardar, leer
+
+administrador = permission_required(Permiso.ADMINISTRAR, raise_exception=True)
+CONEXIONES = {"modelo": "modelo", "seguridad": "directorio", "avisos": "correo"}  # sección: servicio
+
+
+@administrador
+@require_http_methods(["GET", "HEAD", "POST"])
+def seccion(request, nombre="modelo"):
+    if nombre not in SECCIONES:
+        raise Http404
+    if request.method == "POST":
+        f = SECCIONES[nombre](request.POST)
+        if f.is_valid():
+            if cambios := guardar(nombre, f.cleaned_data, request.user):
+                registrar(Operacion.CAMBIAR_CONFIGURACION, request=request, parametros=cambios)
+            messages.success(request, _("Los cambios se han guardado."))
+            return redirect("configuracion", nombre)
+    else:
+        f = SECCIONES[nombre](initial=vars(leer(nombre)))
+    secciones = [(n, s.titulo) for n, s in SECCIONES.items()]
+    return render(
+        request,
+        "parametros/seccion.html",
+        {"form": f, "nombre": nombre, "secciones": secciones, "conexion": CONEXIONES.get(nombre)},
+    )
+
+
+@administrador
+@require_POST
+def conexion(request, servicio):
+    if servicio not in COMPROBACIONES:
+        raise Http404
+    bien, mensaje = comprobar(servicio)
+    registrar(
+        Operacion.COMPROBAR_CONEXION,
+        Resultado.CORRECTO if bien else Resultado.ERROR,
+        request=request,
+        motivo=servicio,
+    )
+    (messages.success if bien else messages.error)(request, mensaje)
+    return redirect("configuracion", next(s for s, c in CONEXIONES.items() if c == servicio))

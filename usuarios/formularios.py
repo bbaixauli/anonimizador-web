@@ -66,9 +66,9 @@ class FormularioAcceso(AuthenticationForm):
                 raise self._error("no_disponible") from None
             intento.correcto()
             return datos
-        except DemasiadosIntentos:
+        except DemasiadosIntentos as e:
             log.warning("acceso rechazado por exceso de intentos")
-            raise self._error("intentos", minutos=settings.ESPERA_INTENTOS // 60) from None
+            raise self._error("intentos", minutos=e.minutos) from None
         except RedisError as e:
             log.error("no se pueden contar los intentos de acceso: %s", type(e).__name__)
             raise self._error("no_disponible") from None

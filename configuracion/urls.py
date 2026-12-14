@@ -2,6 +2,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from nucleo import vistas
+from parametros import vistas as parametros
 from usuarios.formularios import FormularioAcceso
 
 urlpatterns = [
@@ -17,5 +18,8 @@ urlpatterns = [
         ),
         name="acceso",
     ),
+    path("administracion/configuracion/", parametros.seccion, name="configuracion"),
+    path("administracion/configuracion/<str:nombre>/", parametros.seccion, name="configuracion"),
+    path("administracion/conexion/<str:servicio>/", parametros.conexion, name="conexion"),
     path("salir/", LogoutView.as_view(), name="salir"),
 ]
