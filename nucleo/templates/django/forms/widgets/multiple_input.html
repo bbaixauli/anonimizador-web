@@ -1,0 +1,5 @@
+{% with id=widget.attrs.id %}<div{% if id %} id="{{ id }}"{% endif %} class="opciones">{% for group, options, index in widget.optgroups %}{% if group %}
+  <fieldset class="grupo"><legend>{{ group }}</legend>{% endif %}{% for option in options %}<div>
+    {% include option.template_name with widget=option %}</div>{% endfor %}{% if group %}
+  </fieldset>{% endif %}{% endfor %}
+</div>{% endwith %}

@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from nucleo.cifrado import cifrar, descifrar
 from parametros.valores import leer
 
-from .errores import MENSAJES
+from .errores import AVISOS, MENSAJES
 
 
 class Trabajos(models.QuerySet):
@@ -45,6 +45,8 @@ class Trabajo(models.Model):
     iniciado = models.DateTimeField(null=True)
     terminado = models.DateTimeField(null=True)
     caduca = models.DateTimeField(null=True, db_index=True)
+    # Cifrado: lo introducido en el asistente y, al enviarlo, los infotipos y las excepciones.
+    privado = models.BinaryField(null=True)
 
     objects = Trabajos.as_manager()
 
@@ -63,6 +65,18 @@ class Trabajo(models.Model):
     def progreso(self) -> int:
         valores = [100 if d.acabado else d.progreso for d in self.documentos.all()]
         return sum(valores) // len(valores) if valores else 0
+
+    @classmethod
+    def borrador(cls, usuario, tipo: "Trabajo.Tipo") -> "Trabajo":
+        caduca = timezone.now() + timedelta(hours=leer("retencion").borradores)
+        return cls.objects.create(propietario=usuario, tipo=tipo, caduca=caduca)
+
+    def guardar_privado(self, datos: dict) -> None:
+        self.privado = cifrar(json.dumps(datos, ensure_ascii=False).encode(), f"{self.pk}:privado")
+        self.save(update_fields=["privado"])
+
+    def abrir_privado(self) -> dict:
+        return json.loads(descifrar(self.privado, f"{self.pk}:privado")) if self.privado else {}
 
     def enviar(self, configuracion: dict) -> None:
         """Fija la configuración y pone los documentos en la cola. Cambiarla después no afecta al trabajo."""
@@ -89,6 +103,7 @@ class Trabajo(models.Model):
                 pk=self.pk, estado__in=[self.Estado.BORRADOR, *self.ACTIVOS]
             ).update(
                 estado=self.Estado.CANCELADO,
+                privado=None,
                 terminado=timezone.now(),
                 caduca=timezone.now() + timedelta(hours=leer("retencion").resultados),
             ):
@@ -162,6 +177,10 @@ class Documento(models.Model):
     @property
     def acabado(self) -> bool:
         return self.estado not in self.PENDIENTES
+
+    @property
+    def mensajes_avisos(self) -> list[str]:
+        return [AVISOS[a] for a in self.avisos if a in AVISOS]
 
     @property
     def mensaje_error(self) -> str:

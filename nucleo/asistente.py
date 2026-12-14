@@ -16,12 +16,20 @@ class Paso:
     formulario: type[forms.Form]
 
 
+def estados(titulos: list[str], actual: int) -> list[dict]:
+    return [
+        {"titulo": t, "estado": "hecho" if i < actual else "actual" if i == actual else "pendiente"}
+        for i, t in enumerate(titulos)
+    ]
+
+
 class Asistente(View):
     """Las subclases deciden dónde se guarda lo introducido, que puede contener datos personales."""
 
     pasos: tuple[Paso, ...] = ()
     plantilla = "asistente/paso.html"
     boton_final = _("Procesar")
+    resultado = ""  # título de la página a la que se llega al terminar, si se cuenta como un paso más
 
     def leer(self) -> dict[str, dict[str, list[str]]]:
         """Lo enviado en cada paso visitado, sin validar."""
@@ -93,8 +101,7 @@ class Asistente(View):
         return {}
 
     def _mostrar(self, formulario):
-        estados = ["hecho"] * self.numero + ["actual"] + ["pendiente"] * len(self.pasos)
-        pasos = [{"titulo": p.titulo, "estado": e} for p, e in zip(self.pasos, estados, strict=False)]
+        titulos = [p.titulo for p in self.pasos] + ([self.resultado] if self.resultado else [])
         return render(
             self.request,
             self.plantilla,
@@ -102,7 +109,7 @@ class Asistente(View):
                 "form": formulario,
                 "paso": self.paso,
                 "numero": self.numero + 1,
-                "pasos": pasos,
+                "pasos": estados(titulos, self.numero),
                 "ultimo": self.numero + 1 == len(self.pasos),
                 "boton_final": self.boton_final,
             }

@@ -35,9 +35,13 @@ INSTALLED_APPS = [
     "usuarios",
     "auditoria",
     "parametros",
+    "catalogo",
     "trabajos",
     "django.forms",  # detrás de las propias, para poder sustituir sus plantillas
 ]
+
+# Un texto largo no cabe en el límite por defecto. La longitud exacta la comprueba cada formulario.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024**2
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

@@ -2,12 +2,11 @@
 {% block titulo %}{% translate "Inicio" %}{% endblock %}
 {% block contenido %}
 <h1>{% translate "Anonimizador" %}</h1>
-<p>{% translate "La aplicación está en desarrollo." %}</p>
 <h2>{% translate "Qué puedes hacer" %}</h2>
 <ul>
-  {% if perms.usuarios.crear_trabajos %}<li>{% translate "Anonimizar textos y documentos" %}</li>{% endif %}
+  {% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'texto' %}">{% translate "Anonimizar o pseudonimizar un texto" %}</a></li>{% endif %}
   {% if perms.usuarios.descargar_correspondencias %}<li>{% translate "Descargar la tabla de correspondencias de tus trabajos" %}</li>{% endif %}
-  {% if perms.usuarios.administrar %}<li>{% translate "Administrar la aplicación" %}</li>{% endif %}
+  {% if perms.usuarios.administrar %}<li><a href="{% url 'configuracion' %}">{% translate "Configurar la aplicación" %}</a></li>{% endif %}
   {% if perms.usuarios.consultar_auditoria %}<li>{% translate "Consultar la auditoría" %}</li>{% endif %}
 </ul>
 {% endblock %}

@@ -1,10 +1,13 @@
+import os
 import ssl
 
 import ldap
 import pytest
 from ayuda_ldap import BASE, PUERTO
+from ayuda_web import entrar_en
 from django.core.cache import cache
 from ldap.modlist import addModlist
+from playwright.sync_api import sync_playwright
 
 
 @pytest.fixture(scope="session")
@@ -60,3 +63,32 @@ def directorio(certificado):
     yield c
     borrar()
     c.unbind_s()
+
+
+@pytest.fixture(scope="module")
+def navegador():
+    """Se cierra al acabar el módulo: su bucle de eventos impediría usar otro en los demás tests."""
+    os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+    with sync_playwright() as p:
+        yield p.chromium.launch()
+    del os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"]
+
+
+@pytest.fixture
+def web(navegador, live_server, settings):
+    settings.SESSION_COOKIE_SECURE = settings.CSRF_COOKIE_SECURE = False
+    page = navegador.new_context(locale="es-ES").new_page()
+    page.set_default_timeout(5000)
+    errores = []
+    page.on("pageerror", errores.append)
+    page.on("console", lambda m: errores.append(m.text) if "Content Security" in m.text else None)
+    page.ir = lambda ruta: page.goto(live_server.url + ruta)
+    yield page
+    page.context.close()
+    assert not errores
+
+
+@pytest.fixture
+def dentro(web):
+    entrar_en(web, "usuario")
+    return web
