@@ -5,10 +5,13 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from redis import RedisError
 
+from auditoria.models import Operacion, Resultado
+from auditoria.registro import registrar
 from nucleo.peticiones import direccion
 
 from .intentos import DemasiadosIntentos, Intento
 from .ldap import ServicioNoDisponible, SinPermiso
+from .models import Usuario
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +26,22 @@ class FormularioAcceso(AuthenticationForm):
     }
 
     def clean(self):
+        try:
+            return self._comprobar()
+        except ValidationError as e:
+            nombre = self.cleaned_data.get("username", "")
+            # Es fácil escribir la contraseña en el campo del usuario: solo se anotan cuentas conocidas.
+            conocido = e.code == "sin_permiso" or Usuario.objects.filter(username__iexact=nombre).exists()
+            registrar(
+                Operacion.ENTRAR,
+                Resultado.ERROR if e.code == "no_disponible" else Resultado.RECHAZADO,
+                request=self.request,
+                usuario=nombre.lower() if conocido else "",
+                motivo=e.code,
+            )
+            raise
+
+    def _comprobar(self):
         usuario, clave = self.cleaned_data.get("username"), self.cleaned_data.get("password")
         if not usuario or not clave:
             return self.cleaned_data

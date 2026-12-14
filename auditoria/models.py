@@ -1,0 +1,43 @@
+from django.db import models
+
+
+class Operacion(models.TextChoices):
+    ENTRAR = "entrar", "Entrar"
+    SALIR = "salir", "Salir"
+    ACCESO_DENEGADO = "acceso_denegado", "Acceso denegado"
+    CAMBIAR_CONFIGURACION = "cambiar_configuracion", "Cambiar la configuración"
+    CADUCAR_AUDITORIA = "caducar_auditoria", "Eliminar la auditoría caducada"
+
+
+class Resultado(models.TextChoices):
+    CORRECTO = "correcto", "Correcto"
+    RECHAZADO = "rechazado", "Rechazado"
+    ERROR = "error", "Error"
+
+
+class Registro(models.Model):
+    """Quién hizo qué y cuándo. Usa `auditoria.registrar`, que impide guardar datos de los documentos.
+
+    La cuenta de base de datos de la aplicación solo puede insertar y consultar: ver `permisos_bd`.
+    """
+
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Se guarda el nombre, no una relación: el registro no cambia aunque se elimine la cuenta.
+    usuario = models.CharField(max_length=150, blank=True)
+    direccion = models.GenericIPAddressField("dirección IP", null=True)
+    operacion = models.CharField("operación", max_length=40, choices=Operacion)
+    resultado = models.CharField(max_length=10, choices=Resultado)
+    trabajo = models.UUIDField(null=True)
+    detalle = models.JSONField(default=dict)
+
+    class Meta:
+        verbose_name = "registro de auditoría"
+        verbose_name_plural = "registros de auditoría"
+        ordering = ["-fecha", "-pk"]  # noqa: RUF012
+        indexes = [  # noqa: RUF012
+            models.Index(fields=["usuario", "-fecha"]),
+            models.Index(fields=["operacion", "-fecha"]),
+        ]
+
+    def __str__(self):
+        return f"{self.fecha:%d/%m/%Y %H:%M} {self.usuario} {self.get_operacion_display()}"

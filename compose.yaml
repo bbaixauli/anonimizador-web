@@ -10,8 +10,8 @@ x-app: &app
     HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}
     POSTGRES_HOST: postgres
     POSTGRES_DB: anonimizador
-    POSTGRES_USER: anonimizador
-    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    POSTGRES_USER: anonimizador_app # no puede modificar la auditoría
+    POSTGRES_PASSWORD: ${POSTGRES_CLAVE_APP:-}
     REDIS_URL: redis://redis:6379/0
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -23,7 +23,12 @@ x-app: &app
 services:
   migrar:
     <<: *app
-    command: python manage.py migrate --noinput
+    command: sh -c "python manage.py migrate --noinput && python manage.py permisos_bd"
+    environment:
+      <<: *entorno
+      POSTGRES_USER: anonimizador
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_CLAVE_APP: ${POSTGRES_CLAVE_APP:-}
     restart: "no"
     depends_on:
       postgres: { condition: service_healthy }
