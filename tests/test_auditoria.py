@@ -129,7 +129,7 @@ def formatear(record) -> str:
 
 
 def test_los_logs_no_incluyen_el_mensaje_de_las_excepciones(caplog):
-    secreto = "".join(["A", "na"])  # que no aparezca en el código citado en la traza
+    secreto = "Ana"  # fuera de la línea del error, que sí se cita en la traza
     try:
         try:
             raise ValueError(secreto)
