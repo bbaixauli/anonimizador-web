@@ -51,6 +51,7 @@ DEPURACION=1 CLAVE_SECRETA=desarrollo POSTGRES_PASSWORD=desarrollo uv run python
 | `nucleo/` | Página de inicio, plantilla común y estado del servicio |
 | `usuarios/` | Acceso con LDAP, roles, límite de intentos y duración de la sesión |
 | `evaluacion/` | Pruebas técnicas: [corpus](evaluacion/corpus/README.md), [detección](evaluacion/deteccion/README.md), [limpieza de PDF](evaluacion/limpieza/README.md) y [OCR](evaluacion/ocr/README.md) |
+| `auditoria/` | Registro de auditoría |
 | `docs/` | Resultados de las pruebas técnicas |
 
 ## Servidor
@@ -91,6 +92,16 @@ Permite entrar si falla el directorio. Está desactivada por defecto y tiene tod
 1. Pon `ACCESO_LOCAL=1` en `.env` y aplica el cambio con `docker compose -f compose.yaml up --detach`.
 2. La primera vez, crea la cuenta con un nombre que no exista en el directorio: `docker compose -f compose.yaml exec web python manage.py createsuperuser`.
 3. Al terminar, vacía `ACCESO_LOCAL` y vuelve a aplicar el cambio. Las sesiones de esa cuenta dejan de valer.
+
+### Auditoría
+
+Se registran los accesos, las salidas, los accesos denegados y las operaciones de la aplicación. Nunca se guardan textos, valores detectados ni nombres de fichero.
+
+La aplicación usa una cuenta de base de datos que **no puede modificar ni borrar registros**. Se crea al migrar, con la clave `POSTGRES_CLAVE_APP`. Para eliminar los registros antiguos hace falta la cuenta propietaria:
+
+```sh
+docker compose -f compose.yaml run --rm migrar python manage.py caducar_auditoria --dias 730
+```
 
 ## Licencia
 

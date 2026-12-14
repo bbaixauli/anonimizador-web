@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "nucleo",
     "usuarios",
+    "auditoria",
 ]
 
 MIDDLEWARE = [
@@ -45,6 +46,7 @@ MIDDLEWARE = [
     "usuarios.sesion.DuracionMaxima",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",  # todo es privado salvo lo que se marque
     "django.contrib.messages.middleware.MessageMiddleware",
+    "auditoria.denegados.RegistrarDenegados",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -197,6 +199,7 @@ CELERY_BROKER_URL = REDIS_URL
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # Por Redis solo pasan identificadores: los resultados de las tareas se guardan en la base de datos.
 CELERY_TASK_IGNORE_RESULT = True
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False  # usa LOGGING, que oculta los datos personales
 CELERY_TIMEZONE = TIME_ZONE
 
 # --- Seguridad: fuera de desarrollo se exige HTTPS, que termina en el proxy de la organización
@@ -214,7 +217,13 @@ SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "formatters": {"linea": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"}},
+    "formatters": {
+        "linea": {
+            "()": "nucleo.logs.SinDatos",
+            "format": "{asctime} {levelname} {name}: {message}",
+            "style": "{",
+        }
+    },
     "handlers": {"consola": {"class": "logging.StreamHandler", "formatter": "linea"}},
     "root": {"handlers": ["consola"], "level": "INFO"},
     # Sustituye los manejadores de Django para no repetir las líneas ni enviar errores por correo.

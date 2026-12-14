@@ -13,10 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libldap2 && rm 
 RUN useradd --system --uid 10001 --no-create-home app
 COPY --from=dependencias /opt/venv /opt/venv
 WORKDIR /app
-COPY manage.py LICENSE ./
-COPY configuracion configuracion
-COPY nucleo nucleo
-COPY usuarios usuarios
+COPY . .
 # La clave solo permite cargar los ajustes: no queda en la imagen.
 RUN CLAVE_SECRETA=construccion python manage.py collectstatic --noinput
 USER app

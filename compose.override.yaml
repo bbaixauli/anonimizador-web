@@ -4,12 +4,16 @@ x-desarrollo: &desarrollo
   environment: &entorno
     DEPURACION: "1"
     CLAVE_SECRETA: ${CLAVE_SECRETA:-solo-desarrollo}
-    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-desarrollo}
+    POSTGRES_PASSWORD: ${POSTGRES_CLAVE_APP:-desarrollo}
   volumes: [".:/app:ro"]
 
 services:
   migrar:
     <<: *desarrollo
+    environment:
+      <<: *entorno
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-desarrollo}
+      POSTGRES_CLAVE_APP: ${POSTGRES_CLAVE_APP:-desarrollo}
 
   web:
     <<: *desarrollo

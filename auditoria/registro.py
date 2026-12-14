@@ -1,0 +1,54 @@
+import re
+
+from nucleo.peticiones import direccion
+
+from .models import Operacion, Registro, Resultado
+
+# Lo que puede llevar el detalle. Añadir una clave exige comprobar que nunca contendrá textos, valores
+# detectados ni nombres de fichero.
+CLAVES = {
+    "motivo",  # código fijo definido en la aplicación
+    "vista",  # nombre interno de la página
+    "parametros",  # claves de configuración modificadas
+    "detecciones",  # número por infotipo
+    "registros",  # número de registros afectados
+    "hasta",  # fecha
+}
+_CODIGO = re.compile(r"[\w.:-]{1,80}")
+
+
+def _comprobar(valor) -> bool:
+    if valor is None or isinstance(valor, bool | int | float):
+        return True
+    if isinstance(valor, str):
+        return bool(_CODIGO.fullmatch(valor))  # sin espacios: no cabe una frase
+    if isinstance(valor, dict):
+        return all(_comprobar(k) and isinstance(v, int) for k, v in valor.items())
+    if isinstance(valor, list | tuple):
+        return all(_comprobar(v) for v in valor)
+    return False
+
+
+def registrar(
+    operacion: Operacion,
+    resultado: Resultado = Resultado.CORRECTO,
+    *,
+    request=None,
+    usuario: str = "",
+    trabajo=None,
+    **detalle,
+) -> Registro:
+    if request is not None and not usuario and request.user.is_authenticated:
+        usuario = request.user.username
+    for clave, valor in detalle.items():
+        if clave not in CLAVES or not _comprobar(valor):
+            # Sin el valor: este error puede acabar en el log.
+            raise ValueError(f"la auditoría no admite el detalle «{clave}»")
+    return Registro.objects.create(
+        operacion=operacion,
+        resultado=resultado,
+        usuario=usuario,
+        direccion=direccion(request) if request is not None else None,
+        trabajo=trabajo,
+        detalle=detalle,
+    )
