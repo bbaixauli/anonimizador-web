@@ -9,6 +9,12 @@ class Operacion(models.TextChoices):
     CREAR_TRABAJO = "crear_trabajo", _("Crear un trabajo")
     TERMINAR_TRABAJO = "terminar_trabajo", _("Terminar un trabajo")
     CANCELAR_TRABAJO = "cancelar_trabajo", _("Cancelar un trabajo")
+    DESCARGAR_CORRESPONDENCIAS = "descargar_correspondencias", _("Descargar la tabla de correspondencias")
+    BORRAR_CORRESPONDENCIAS = "borrar_correspondencias", _("Borrar la tabla de correspondencias")
+    CADUCAR_CORRESPONDENCIAS = (
+        "caducar_correspondencias",
+        _("Eliminar las tablas de correspondencias caducadas"),
+    )
     CAMBIAR_CONFIGURACION = "cambiar_configuracion", _("Cambiar la configuración")
     COMPROBAR_CONEXION = "comprobar_conexion", _("Comprobar una conexión")
     CADUCAR_AUDITORIA = "caducar_auditoria", _("Eliminar la auditoría caducada")

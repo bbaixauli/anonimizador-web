@@ -24,5 +24,11 @@ urlpatterns = [
     path("administracion/conexion/<str:servicio>/", parametros.conexion, name="conexion"),
     path("trabajos/<uuid:pk>/", trabajos.detalle, name="trabajo"),
     path("trabajos/<uuid:pk>/cancelar/", trabajos.cancelar, name="cancelar"),
+    path("trabajos/<uuid:pk>/correspondencias/", trabajos.correspondencias, name="correspondencias"),
+    path(
+        "trabajos/<uuid:pk>/correspondencias/borrar/",
+        trabajos.borrar_correspondencias,
+        name="borrar_correspondencias",
+    ),
     path("salir/", LogoutView.as_view(), name="salir"),
 ]

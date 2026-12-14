@@ -9,4 +9,13 @@
 {% if trabajo.activo %}
 <form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro">{% translate "Cancelar el trabajo" %}</button></form>
 {% endif %}
+{% if tabla_hasta %}
+<h2>{% translate "Tabla de correspondencias" %}</h2>
+<p>{% blocktranslate with fecha=tabla_hasta|date:"j \d\e F \d\e Y" %}Relaciona cada seudónimo con el dato original. Se borrará el {{ fecha }}.{% endblocktranslate %}</p>
+<p>{% translate "Contiene los datos personales del documento: no la guardes junto al resultado ni la compartas con él." %}</p>
+<div class="acciones">
+  <a class="boton" href="{% url 'correspondencias' trabajo.pk %}">{% translate "Descargar la tabla (CSV)" %}</a>
+  <a class="boton secundario" href="{% url 'borrar_correspondencias' trabajo.pk %}">{% translate "Borrar la tabla" %}</a>
+</div>
+{% endif %}
 {% endblock %}

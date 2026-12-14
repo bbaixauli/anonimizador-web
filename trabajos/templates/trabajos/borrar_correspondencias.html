@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Borrar la tabla de correspondencias" %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "¿Borrar la tabla de correspondencias?" %}</h1>
+<p>{% translate "Ya no será posible saber a qué dato original corresponde cada seudónimo. No se puede deshacer." %}</p>
+<p>{% translate "El resultado del trabajo no cambia." %}</p>
+<form method="post">{% csrf_token %}
+  <div class="acciones">
+    <button class="peligro">{% translate "Borrar la tabla" %}</button>
+    <a class="boton secundario" href="{% url 'trabajo' trabajo.pk %}">{% translate "Volver sin borrar" %}</a>
+  </div>
+</form>
+{% endblock %}
