@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 
+import numpy as np
 from PIL import Image
 
 
@@ -86,13 +87,15 @@ def _palabras(unidades: list[Unidad]) -> list[_Palabra]:
         alto = math.dist(u.cuad[0], u.cuad[3]) or 1
         misma = previa is not None and previa.linea == u.linea
         hueco = math.dist(previa.cuad[1], u.cuad[0]) if misma else math.inf
+        # Las palabras del OCR no incluyen los espacios y su caja se ciñe a las letras.
+        limite = (1.2 if len(u.texto) > 1 or (previa and len(previa.texto) > 1) else 0.35) * alto
         previa = u
         if not u.texto.strip():
             separada = True
-            if hueco > 0.35 * alto:
+            if hueco > limite:
                 celda = u.cuad[0]
             continue
-        if hueco > 0.35 * alto:
+        if hueco > limite:
             celda = u.cuad[0]
         if separada or hueco > 0.1 * alto or len(u.texto) > 1:
             palabras.append(_Palabra("", [], u.linea, celda))
@@ -214,3 +217,48 @@ def contiene(texto: str, valores: Iterable[str], *, binario: bool = False) -> se
         for v in valores
         if (n := normalizar(v)) and (n in limpio if not binario or len(n) >= 8 else v.casefold() in literal)
     }
+
+
+def buscar_aproximado(unidades: list[Unidad], valor: str, errores: int | None = None) -> list[list[Unidad]]:
+    """Apariciones con unas pocas letras distintas, añadidas o perdidas: compensa los errores del OCR.
+
+    Por defecto admite un error, o dos a partir de 16 letras. Los valores de menos de seis exigen coincidencia.
+    """
+    objetivo = normalizar(valor)
+    k = 1 + (len(objetivo) >= 16) if errores is None else errores
+    if len(objetivo) < 6:
+        k = 0
+    texto, origen = "", []
+    for n, u in enumerate(unidades):
+        limpio = normalizar(u.texto)
+        texto += limpio
+        origen += [n] * len(limpio)
+    if not objetivo or not texto:
+        return []
+    letras = np.array([ord(c) for c in texto])
+    indices = np.arange(len(texto) + 1)
+
+    def distancias(patron: str, codigos: np.ndarray) -> np.ndarray:
+        """Errores mínimos de una aparición del patrón que acabe en cada posición."""
+        n = len(codigos)
+        fila = np.zeros(n + 1, int)
+        for i, c in enumerate(patron, 1):
+            nueva = np.empty(n + 1, int)
+            nueva[0] = i
+            nueva[1:] = np.minimum(fila[:-1] + (codigos != ord(c)), fila[1:] + 1)
+            fila = np.minimum.accumulate(nueva - indices[: n + 1]) + indices[: n + 1]
+        return fila
+
+    finales = distancias(objetivo, letras)
+    halladas, ultimo = [], -1
+    for fin in np.nonzero(finales <= k)[0]:
+        vecinos = finales[fin : fin + k + 1]
+        if fin <= ultimo or finales[fin] > vecinos.min():
+            continue  # hay un final mejor un poco más adelante
+        desde = max(0, fin - len(objetivo) - k)
+        inversa = distancias(objetivo[::-1], letras[desde:fin][::-1])
+        largo = int(np.argmin(inversa[len(objetivo) - k :])) + len(objetivo) - k
+        inicio = max(desde, fin - largo)
+        halladas.append(unidades[origen[inicio] : origen[fin - 1] + 1])
+        ultimo = fin + len(objetivo) // 2
+    return halladas

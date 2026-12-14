@@ -89,6 +89,26 @@ def test_las_imagenes_trampa_quedan_sin_el_texto(corpus):
         assert (np.abs(np.diff(px.astype(int), axis=1)) > 100).sum(1).max() <= 6, t["id"]
 
 
+def test_una_errata_del_ocr_no_deja_el_dato_en_la_imagen(monkeypatch):
+    """El OCR pierde la letra final del DNI y la deja fuera de la caja de la palabra."""
+    img = Image.new("RGB", (400, 100), "white")
+    img.paste("gray", (100, 40, 190, 60))  # el DNI: las cifras hasta x=180 y la letra después
+    b = io.BytesIO()
+    img.save(b, "PNG")
+    original = pdf_con(preparar=lambda d: d[0].insert_image((0, 0, 400, 100), stream=b.getvalue()))
+    leido = [Unidad("99413482", ((100, 40), (180, 40), (180, 60), (100, 60)))]
+    monkeypatch.setattr("evaluacion.limpieza.limpieza.ocr", lambda *_: leido)
+    monkeypatch.setattr("evaluacion.limpieza.inspector.ocr", lambda *_: leido)
+
+    assert inspeccionar(original, ["99413482F"])["imágenes"] == {"99413482F"}
+    assert "imágenes" not in inspeccionar(original, ["11113482F"])
+    with pymupdf.open(stream=limpiar(original, [Dato("99413482F")])[0]) as d:
+        pix = d[0].get_pixmap()
+    px = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:100]
+    assert px[42:58, 102:188].max() < 20
+    assert px[:30].min() > 250 and px[:, 230:].min() > 250
+
+
 def test_los_documentos_pierden_los_datos_y_nada_mas(corpus):
     destino, indice = corpus
     for d in (d for d in indice["documentos"] if "calidad" not in d):
@@ -330,6 +350,19 @@ def test_buscar_ignora_el_formato_e_incluye_los_signos_del_valor():
 def test_nombre_partido_en_una_celda():
     u = celdas((0, 0, "GIL RUIZ,"), (200, 0, "99000000X"), (0, 12, "ANA"), (0, 24, "OTRO"))
     assert not buscar(u, "GIL RUIZ, ANA")
+    assert leido(buscar_en_columnas(u, "GIL RUIZ, ANA")) == ["GILRUIZ,ANA"]
+
+
+def test_nombre_partido_en_una_celda_leida_por_ocr():
+    def palabra(x, y, texto, linea):
+        return Unidad(texto, ((x, y), (x + 40, y), (x + 40, y + 10), (x, y + 10)), linea)
+
+    u = [
+        palabra(0, 0, "GIL", 1),
+        palabra(45, 0, "RUIZ,", 1),
+        palabra(200, 0, "99000000X", 1),
+        palabra(0, 14, "ANA", 2),
+    ]
     assert leido(buscar_en_columnas(u, "GIL RUIZ, ANA")) == ["GILRUIZ,ANA"]
 
 
