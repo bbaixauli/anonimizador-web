@@ -1,0 +1,41 @@
+# Solo desarrollo: `docker compose up` lo aplica automáticamente. No lo uses en un servidor.
+
+x-desarrollo: &desarrollo
+  environment:
+    DEPURACION: "1"
+    CLAVE_SECRETA: ${CLAVE_SECRETA:-solo-desarrollo}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-desarrollo}
+  volumes: [".:/app:ro"]
+
+services:
+  migrar:
+    <<: *desarrollo
+
+  web:
+    <<: *desarrollo
+    command: python manage.py runserver 0.0.0.0:8000
+
+  worker:
+    <<: *desarrollo
+
+  # Accesibles desde el equipo para ejecutar los tests y manage.py fuera de los contenedores.
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-desarrollo}
+    ports: ["127.0.0.1:${PUERTO_POSTGRES:-5432}:5432"]
+    networks: [datos, exterior]
+
+  redis:
+    ports: ["127.0.0.1:${PUERTO_REDIS:-6379}:6379"]
+    networks: [datos, exterior]
+
+  ldap:
+    build: docker/ldap
+    image: anonimizador-web-ldap
+    ports: ["127.0.0.1:${PUERTO_LDAP:-1389}:389"]
+    networks: [datos, exterior]
+    healthcheck:
+      test: ["CMD", "ldapwhoami", "-x", "-H", "ldap://localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

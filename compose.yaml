@@ -1,0 +1,89 @@
+# Servicios comunes a todos los entornos. Los secretos se leen de `.env`: ver `.env.example`.
+# `docker compose up` añade compose.override.yaml, con valores de desarrollo.
+name: anonimizador-web
+
+x-app: &app
+  build: .
+  image: anonimizador-web
+  environment: &entorno
+    CLAVE_SECRETA: ${CLAVE_SECRETA:-}
+    HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}
+    POSTGRES_HOST: postgres
+    POSTGRES_DB: anonimizador
+    POSTGRES_USER: anonimizador
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    REDIS_URL: redis://redis:6379/0
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: [/tmp]
+  networks: [datos, exterior]
+  restart: unless-stopped
+
+services:
+  migrar:
+    <<: *app
+    command: python manage.py migrate --noinput
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    <<: *app
+    ports: ["127.0.0.1:${PUERTO:-8000}:8000"]
+    depends_on: &preparado
+      migrar: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/salud/', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: celery -A configuracion worker --loglevel=info --concurrency=${TAREAS_SIMULTANEAS:-2}
+    depends_on: *preparado
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A configuracion inspect ping -d celery@$$(hostname) --timeout 8"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 20s
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: anonimizador
+      POSTGRES_USER: anonimizador
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes: ["postgres:/var/lib/postgresql"]
+    networks: [datos]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "anonimizador"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    command: redis-server --appendonly yes
+    volumes: ["redis:/data"]
+    networks: [datos]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres:
+  redis:
+
+networks:
+  datos:
+    internal: true # la base de datos y Redis no tienen salida al exterior
+  exterior:
