@@ -18,6 +18,7 @@ class Salida:
     uso: dict[str, int] = field(
         default_factory=dict
     )  # páginas, caracteres y tokens (ver `consumo.confirmar`)
+    pendiente: bool = False  # espera la revisión de su propietario: ver `trabajos.revision`
 
 
 PROCESADORES: dict[str, Callable[[Documento, Callable[[int], None]], Salida]] = {}

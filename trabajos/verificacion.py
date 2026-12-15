@@ -12,7 +12,9 @@ from .proceso import reglas_del_trabajo
 log = logging.getLogger(__name__)
 
 
-def verificar_pdf(resultado: bytes, valores: list[str], sustitutos: list[str], trabajo: Trabajo) -> dict:
+def verificar_pdf(
+    resultado: bytes, valores: list[str], sustitutos: list[str], trabajo: Trabajo, descartados=()
+) -> dict:
     """Devuelve el informe de verificación, sin valores. Si queda algún dato, el documento no se entrega."""
     configuracion = trabajo.configuracion
     proceso = configuracion["proceso"]
@@ -28,7 +30,9 @@ def verificar_pdf(resultado: bytes, valores: list[str], sustitutos: list[str], t
         raise ErrorProceso("verificacion_imposible") from None
     if r["imagenes_ilegibles"]:
         raise ErrorProceso("verificacion_imposible")
-    fugas = comprobar(r["lugares"], valores, sustitutos=sustitutos, detectar=reglas_del_trabajo(trabajo))
+    fugas = comprobar(
+        r["lugares"], valores, sustitutos=sustitutos, detectar=reglas_del_trabajo(trabajo, descartados)
+    )
     informe = {
         "lugares": sorted({lugar for lugar, _texto in r["lugares"]}),
         "paginas_leidas": r["paginas_leidas"],

@@ -267,8 +267,38 @@ class Ficheros(forms.Form):
         return aceptados
 
 
-class ConfiguracionDocumento(QueOcultar, Salida):
-    """Qué datos ocultar y cómo se genera el PDF. Admite `obligatorio`, para el modo seguro (ver `Salida`)."""
+class ConRevision(forms.Form):
+    """Si se revisan las detecciones antes de generar el resultado, según la configuración."""
+
+    revisar = forms.BooleanField(
+        label=_("Revisar lo detectado antes de generar el resultado"),
+        required=False,
+        help_text=_("Verás cada dato detectado y podrás decidir cuáles se ocultan y de qué tipo son."),
+    )
+
+    def __init__(self, *args, revision: str = "desactivada", **kw):
+        super().__init__(*args, **kw)
+        self.revision = revision
+        if revision == "desactivada":
+            del self.fields["revisar"]
+        elif revision == "obligatoria":
+            campo = self.fields["revisar"]
+            campo.initial, campo.disabled = True, True
+            campo.help_text = _("Obligatorio por decisión de la administración de la aplicación.")
+
+    def clean(self):
+        datos = super().clean()
+        datos["revisar"] = self.revision == "obligatoria" or bool(datos.get("revisar"))
+        return datos
+
+
+class QueOcultarTexto(ConRevision, QueOcultar):
+    pass
+
+
+class ConfiguracionDocumento(ConRevision, QueOcultar, Salida):
+    """Qué datos ocultar y cómo se genera el PDF. Admite `obligatorio`, para el modo seguro (ver `Salida`), y
+    `revision` (ver `ConRevision`)."""
 
     field_order = (
         "perfil",
@@ -278,6 +308,7 @@ class ConfiguracionDocumento(QueOcultar, Salida):
         "modo_seguro",
         "capa_texto",
         "conservar_codigos",
+        "revisar",
     )
 
 

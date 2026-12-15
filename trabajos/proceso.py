@@ -17,6 +17,7 @@ from .correspondencias import entidades
 from .errores import ErrorProceso
 from .models import Contenido, Documento, Trabajo
 from .procesadores import Salida
+from .revision import pendiente, pide_revision, revisado
 
 log = logging.getLogger(__name__)
 
@@ -44,10 +45,11 @@ def _excepciones(privado: dict) -> list[Excepcion]:
     ]
 
 
-def reglas_del_trabajo(trabajo: Trabajo) -> Callable[[str], list[tuple[int, int, str]]]:
-    """Las reglas de detección del trabajo, sin las excepciones, para verificar el resultado."""
+def reglas_del_trabajo(trabajo: Trabajo, descartados=()) -> Callable[[str], list[tuple[int, int, str]]]:
+    """Las reglas de detección del trabajo, sin las excepciones ni lo descartado al revisar, para verificar el
+    resultado."""
     privado = trabajo.abrir_privado()
-    excepciones = _excepciones(privado)
+    excepciones = _excepciones(privado) + [Excepcion(termino=v) for v in descartados]
 
     def detectar_(texto: str) -> list[tuple[int, int, str]]:
         return [
@@ -95,13 +97,19 @@ def transformar(
         return s.transformar(texto, hallazgos)
 
 
-def verificar_texto(original: str, hallazgos: list[Hallazgo], r: Transformado, trabajo: Trabajo) -> None:
+def verificar_texto(
+    original: str, hallazgos: list[Hallazgo], r: Transformado, trabajo: Trabajo, descartados=()
+) -> None:
     """El texto resultante no contiene ningún dato detectado. Los sustitutos se borran antes de buscar."""
     texto = list(r.texto)
     for a, b, _infotipo in r.tramos:
         texto[a:b] = " " * (b - a)
-    valores = list(dict.fromkeys(original[h.inicio : h.fin] for h in hallazgos))
-    fugas = verificacion.comprobar([("texto", "".join(texto))], valores, detectar=reglas_del_trabajo(trabajo))
+    valores = [
+        v for v in dict.fromkeys(original[h.inicio : h.fin] for h in hallazgos) if v not in descartados
+    ]
+    fugas = verificacion.comprobar(
+        [("texto", "".join(texto))], valores, detectar=reglas_del_trabajo(trabajo, descartados)
+    )
     if fugas:
         log.warning("la verificación encuentra %s fugas en el texto: %s", len(fugas), fugas)
         raise ErrorProceso("verificacion_fallo")
@@ -109,12 +117,20 @@ def verificar_texto(original: str, hallazgos: list[Hallazgo], r: Transformado, t
 
 def procesar_texto(documento: Documento, avanzar: Callable[[int], None]) -> Salida:
     texto = documento.abrir(Contenido.Tipo.ORIGINAL).decode()
-    hallazgos, avisos, uso = detectar(texto, documento.trabajo, lambda parte: avanzar(int(95 * parte)))
-    r = transformar(texto, hallazgos, documento.trabajo)
-    verificar_texto(texto, hallazgos, r, documento.trabajo)
+    if r := revisado(documento):
+        hallazgos, avisos, uso, descartados = r.hallazgos, r.avisos, r.uso, r.descartados
+    else:
+        hallazgos, avisos, modelo_ = detectar(
+            texto, documento.trabajo, lambda parte: avanzar(int(95 * parte))
+        )
+        uso, descartados = consumo.de_uso(modelo_), []
+        if pide_revision(documento):
+            return pendiente(documento, texto=texto, hallazgos=hallazgos, avisos=avisos, uso=uso)
+    t = transformar(texto, hallazgos, documento.trabajo)
+    verificar_texto(texto, hallazgos, t, documento.trabajo, descartados)
     return Salida(
-        {Contenido.Tipo.RESULTADO: {"texto": r.texto, "tramos": r.tramos}},
+        {Contenido.Tipo.RESULTADO: {"texto": t.texto, "tramos": t.tramos}},
         dict(Counter(h.infotipo for h in hallazgos)),
         avisos,
-        {"caracteres": len(texto)} | consumo.de_uso(uso),
+        {"caracteres": len(texto)} | uso,
     )

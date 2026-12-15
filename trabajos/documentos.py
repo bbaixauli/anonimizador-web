@@ -19,6 +19,7 @@ from .lectura import leer_escaneadas
 from .models import Contenido, Documento
 from .procesadores import Salida
 from .proceso import detectar, transformar
+from .revision import pendiente, pide_revision, revisado
 from .verificacion import verificar_pdf
 
 log = logging.getLogger(__name__)
@@ -61,15 +62,29 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
     info, preparado = aislado("motor.redaccion:preparar", original, "documento_no_valido")
     del original
     avanzar(5)
-    extraido = Extraido(aislado("motor.extraccion:extraer", preparado, "documento_no_valido"))
-    avanzar(10)
-    avisos, uso_vision = leer_escaneadas(preparado, extraido, configuracion)
-    avanzar(30)
-
-    hallazgos, avisos_deteccion, uso_deteccion = detectar(
-        extraido.texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
-    )
-    avisos += avisos_deteccion
+    if rev := revisado(documento):
+        # Ya revisado: se aplica lo decidido sin volver a leer ni a detectar. `preparar` da el mismo documento.
+        extraido, hallazgos = Extraido(rev.extra["extraido"]), rev.hallazgos
+        avisos, uso, descartados = list(rev.avisos), rev.uso, rev.descartados
+    else:
+        extraido = Extraido(aislado("motor.extraccion:extraer", preparado, "documento_no_valido"))
+        avanzar(10)
+        avisos, uso_vision = leer_escaneadas(preparado, extraido, configuracion)
+        avanzar(30)
+        hallazgos, avisos_deteccion, uso_deteccion = detectar(
+            extraido.texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
+        )
+        avisos += avisos_deteccion
+        uso, descartados = consumo.de_uso(uso_deteccion, uso_vision), []
+        if pide_revision(documento):
+            return pendiente(
+                documento,
+                texto=extraido.texto,
+                hallazgos=hallazgos,
+                avisos=avisos,
+                uso=uso,
+                extraido=vars(extraido),
+            )
     transformado = transformar(extraido.texto, hallazgos, trabajo, documento)
     try:
         lista = tachaduras(extraido, hallazgos, transformado.sustitutos)
@@ -103,7 +118,9 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
     avanzar(85)
 
     sustitutos = [s for s in transformado.sustitutos if s and not set(s) <= {"█"}]
-    verificacion = verificar_pdf(resultado, valores, sustitutos, trabajo)
+    # Lo que se ha dejado a la vista en algún sitio al revisar no se busca como fuga en el resultado.
+    valores = [v for v in valores if v not in descartados]
+    verificacion = verificar_pdf(resultado, valores, sustitutos, trabajo, descartados)
     log.info("verificación del documento %s: %s", documento.pk, verificacion)
     if imagen:
         # Se entrega en el formato original, rehecho con los píxeles verificados, y se vuelve a verificar tal
@@ -112,13 +129,12 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
             "motor.imagenes:de_pdf", resultado, "redaccion_fallo", formato=documento.formato
         )
         _info, comprobado = aislado("motor.imagenes:a_pdf", resultado, "verificacion_imposible")
-        verificar_pdf(comprobado, valores, sustitutos, trabajo)
+        verificar_pdf(comprobado, valores, sustitutos, trabajo, descartados)
     if info.get("firmado"):
         avisos.append("firmado")
     return Salida(
         {Contenido.Tipo.RESULTADO: resultado},
         dict(Counter(h.infotipo for h in hallazgos)),
         list(dict.fromkeys(avisos)),
-        {"paginas": len(extraido.paginas), "caracteres": len(extraido.texto)}
-        | consumo.de_uso(uso_deteccion, uso_vision),
+        {"paginas": len(extraido.paginas), "caracteres": len(extraido.texto)} | uso,
     )

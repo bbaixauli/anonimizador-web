@@ -11,6 +11,13 @@
 <p>{% translate "Puedes cerrar esta página: el trabajo continúa." %}</p>
 <form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro">{% translate "Cancelar el trabajo" %}</button></form>
 {% endif %}
+{% if trabajo.estado == "revision" %}
+<p>{% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}Ya se han detectado los datos. Revísalos para generar el resultado antes del {{ fecha }}: si no, el trabajo se borrará.{% endblocktranslate %}</p>
+<div class="acciones">
+  <a class="boton" href="{% url 'revisar' trabajo.pk %}">{% translate "Revisar lo detectado" %}</a>
+  <form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro">{% translate "Cancelar el trabajo" %}</button></form>
+</div>
+{% endif %}
 {% if not lote %}{% for d in documentos %}
 {% if d.error %}
 <div class="aviso aviso-error"><p class="aviso-titulo">{% if documentos|length > 1 %}{% blocktranslate with n=d.orden %}Documento {{ n }}{% endblocktranslate %}{% else %}{% translate "No se ha podido procesar" %}{% endif %}</p><p>{{ d.mensaje_error }}</p></div>

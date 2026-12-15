@@ -144,5 +144,5 @@ Se propone hacerla porque el tratamiento puede reunir varios de los criterios de
 | Interesados | Las personas citadas en los documentos y los empleados que usan la aplicación |
 | Decisiones automatizadas | No se toman decisiones sobre las personas |
 | Transferencias internacionales | Ninguna prevista. Depende de dónde esté el modelo |
-| Minimización | Cada modelo recibe solo el contenido que debe analizar. No se conserva el original |
+| Minimización | Cada modelo recibe solo el contenido que debe analizar. El original se borra al terminar; si se pide revisar lo detectado, se conserva cifrado hasta la revisión, con un plazo máximo (24 horas por defecto) |
 | Información a los empleados | Pendiente: aviso sobre el registro de su actividad |

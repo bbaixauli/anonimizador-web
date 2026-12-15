@@ -62,6 +62,8 @@ urlpatterns = [
     ),
     path("trabajos/<uuid:pk>/resultado/", trabajos.descargar_texto, name="descargar_texto"),
     path("trabajos/<uuid:pk>/cancelar/", trabajos.cancelar, name="cancelar"),
+    path("trabajos/<uuid:pk>/revisar/", trabajos.revisar, name="revisar"),
+    path("trabajos/<uuid:pk>/revisar/<int:numero>.png", trabajos.pagina_revision, name="pagina_revision"),
     path("trabajos/<uuid:pk>/borrar/", trabajos.borrar, name="borrar_trabajo"),
     path("trabajos/<uuid:pk>/correspondencias/", trabajos.correspondencias, name="correspondencias"),
     path(

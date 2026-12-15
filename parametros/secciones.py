@@ -136,14 +136,34 @@ class Proceso(Seccion):
             "puede seleccionar ni leer con un lector de pantalla."
         ),
     )
+    revision = _opciones(
+        _("Revisión de las detecciones"),
+        "opcional",
+        [
+            ("desactivada", _("No se ofrece")),
+            ("opcional", _("La elige cada persona")),
+            ("obligatoria", _("Obligatoria")),
+        ],
+        _(
+            "Antes de generar el resultado de un texto o un documento, la persona ve lo detectado y decide qué "
+            "se oculta. No se aplica a los lotes ni a la API."
+        ),
+    )
 
 
 class Retencion(Seccion):
     titulo = _("Retención")
-    descripcion = _("Los originales se borran siempre al terminar el proceso.")
+    descripcion = _("Los originales se borran siempre al terminar el proceso o al caducar su revisión.")
 
     resultados = _entero(_("Horas que se conservan los resultados"), 24, 1, 720)
     borradores = _entero(_("Horas que se conserva un trabajo sin terminar de preparar"), 24, 1, 168)
+    revision = _entero(
+        _("Horas que se conserva un trabajo pendiente de revisión"),
+        24,
+        1,
+        168,
+        _("Pasado el plazo, se borra con su original sin generar el resultado."),
+    )
     correspondencias = _entero(_("Días que se conservan las tablas de correspondencias"), 30, 1, 3650)
     auditoria = _entero(_("Días que se conserva la auditoría"), 730, 30, 3650)
 
