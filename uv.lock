@@ -194,6 +194,7 @@ dependencies = [
     { name = "django-auth-ldap" },
     { name = "gunicorn" },
     { name = "httpx" },
+    { name = "numpy" },
     { name = "psycopg", extra = ["binary"] },
     { name = "whitenoise" },
 ]
@@ -240,6 +241,7 @@ requires-dist = [
     { name = "django-auth-ldap", specifier = ">=5.4.0" },
     { name = "gunicorn", specifier = ">=27.0.1" },
     { name = "httpx", specifier = ">=0.29.0" },
+    { name = "numpy", specifier = ">=2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "whitenoise", specifier = ">=6.12.0" },
 ]
