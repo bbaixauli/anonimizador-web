@@ -40,8 +40,9 @@ def servidor():
     s.server_close()
 
 
-def _certificados(carpeta):
-    """Una autoridad propia y un certificado de servidor para 127.0.0.1 firmado por ella."""
+def _certificados(carpeta, identificador: bool):
+    """Una autoridad propia y un certificado de servidor para 127.0.0.1 firmado por ella. Sin `identificador`, el
+    del servidor no lleva el de la clave de la autoridad, como los de muchas autoridades internas."""
     ahora = datetime.datetime.now(datetime.UTC)
 
     def emitir(nombre, clave, emisor, clave_emisor, ca):
@@ -63,9 +64,12 @@ def _certificados(carpeta):
             constructor = constructor.add_extension(
                 x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
                 critical=False,
-            ).add_extension(
-                x509.AuthorityKeyIdentifier.from_issuer_public_key(clave_emisor.public_key()), critical=False
             )
+            if identificador:
+                constructor = constructor.add_extension(
+                    x509.AuthorityKeyIdentifier.from_issuer_public_key(clave_emisor.public_key()),
+                    critical=False,
+                )
         return constructor.sign(clave_emisor, hashes.SHA256())
 
     clave_ca, clave = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
@@ -82,8 +86,8 @@ def _certificados(carpeta):
 
 
 @pytest.fixture
-def servidor_tls(tmp_path):
-    autoridad = _certificados(tmp_path)
+def servidor_tls(tmp_path, request):
+    autoridad = _certificados(tmp_path, getattr(request, "param", True))
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Respuesta)
     s.peticiones = []
     contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -109,11 +113,13 @@ def _fallo(url, **kw) -> str:
 
 
 @pytest.mark.usefixtures("sin_proxy")
+@pytest.mark.parametrize("servidor_tls", [True, False], ids=["completo", "sin_identificador"], indirect=True)
 def test_la_autoridad_de_la_organizacion_se_anade_a_las_publicas(servidor_tls):
     url, autoridad = servidor_tls
     assert _fallo(url).startswith("certificado no válido")
     with red.cliente(autoridad, timeout=5) as c:
         assert c.get(url).status_code == 200
+    assert red.contexto_tls().verify_flags & ssl.VERIFY_X509_STRICT  # solo con las públicas, estricto
     publicas = len(red.contexto_tls().get_ca_certs())
     assert len(red.contexto_tls(autoridad).get_ca_certs()) == publicas + 1
 

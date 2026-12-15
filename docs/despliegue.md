@@ -66,7 +66,7 @@ La aplicación solo se conecta por HTTP a LiteLLM. Si para llegar a él hay que 
 | --- | --- |
 | `HTTPS_PROXY`, `HTTP_PROXY` | Proxy de salida: `http://proxy.empresa.es:3128`. Si pide usuario, `http://usuario:clave@proxy…` |
 | `NO_PROXY` | Destinos que van directos, separados por comas: nombres (`litellm.interno`) o dominios (`.empresa.es`). Los servicios de la aplicación (`web`, `postgres`, `redis`, `clamav`, `localhost`) ya están incluidos |
-| `CERTIFICADO_CA` | Ruta del certificado de la autoridad de la organización, en PEM. Se añade a las autoridades públicas; no las sustituye |
+| `CERTIFICADO_CA` | Ruta del certificado de la autoridad de la organización, en PEM. Se añade a las autoridades públicas; no las sustituye. Con ella se admiten certificados a los que les falta alguna extensión que Python exige en modo estricto, como el identificador de la clave de la autoridad, habituales en las autoridades internas; la cadena, la firma, las fechas y el nombre del servidor se siguen comprobando |
 
 Ojo: si Docker ya inyecta un proxy en los contenedores (`proxies` en `~/.docker/config.json`), las variables de `.env` lo sustituyen. Si LiteLLM es interno, inclúyelo en `NO_PROXY`.
 
