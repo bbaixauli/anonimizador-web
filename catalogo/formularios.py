@@ -3,6 +3,7 @@ from django.utils.translation import gettext_lazy as _
 
 from motor.propios import ErrorPatron, Propio, formato_a_patron
 from motor.sustitucion import ETIQUETAS
+from trabajos.formularios import QueOcultar
 
 from .importar import depurar, leer_fichero
 from .models import InfotipoPropio
@@ -258,3 +259,21 @@ class FormularioLista(forms.Form):
             "terminos": "\n".join(d.get("terminos", [])),
             "infotipos": d.get("infotipos", []),
         } | {k: d.get(k, k == "completa") for k in ("completa", "mayusculas", "tildes")}
+
+
+class FormularioPerfil(QueOcultar):
+    nombre = forms.CharField(
+        label=_("Nombre"), max_length=100, help_text=_("Por ejemplo, «Sentencias» o «Contratos».")
+    )
+    field_order = ("nombre", "infotipos", "listas", "excepciones")
+
+    def __init__(self, *args, existentes, actual=None, **kw):
+        super().__init__(*args, **kw)
+        del self.fields["perfil"]
+        self.existentes = existentes.exclude(pk=getattr(actual, "pk", None))
+
+    def clean_nombre(self):
+        nombre = self.cleaned_data["nombre"].strip()
+        if self.existentes.filter(nombre__iexact=nombre).exists():
+            raise forms.ValidationError(_("Ya hay un perfil con este nombre."))
+        return nombre

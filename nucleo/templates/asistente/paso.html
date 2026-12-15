@@ -4,6 +4,7 @@
 {% include "asistente/pasos.html" %}
 <h1>{{ paso.titulo }}</h1>
 {% include "errores_formulario.html" %}
+{% if perfiles %}{% include "asistente/perfil.html" %}{% endif %}
 <form method="post" novalidate hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML" hx-push-url="true" hx-disabled-elt="find button"{% if form.is_multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}>
   {% csrf_token %}
   {% block campos %}{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}{% for campo in form.visible_fields %}{{ campo.as_field_group }}{% endfor %}{% endblock %}

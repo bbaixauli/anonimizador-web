@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% if global %}{% translate "Perfiles globales" %}{% else %}{% translate "Mis perfiles" %}{% endif %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  {% include "lateral.html" %}
+  <div>
+    <h1>{% if global %}{% translate "Perfiles globales" %}{% else %}{% translate "Mis perfiles" %}{% endif %}</h1>
+    <p>{% if global %}{% translate "Combinaciones de tipos de dato y excepciones que todas las personas pueden elegir en los asistentes." %}{% else %}{% translate "Combinaciones de tipos de dato y excepciones para elegirlas en los asistentes. Solo las ves tú." %}{% endif %}</p>
+    {% if perfiles %}
+    <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-propios">
+    <table>
+      <caption id="titulo-propios" class="oculto">{% if global %}{% translate "Perfiles globales" %}{% else %}{% translate "Mis perfiles" %}{% endif %}</caption>
+      <thead><tr><th scope="col">{% translate "Nombre" %}</th><th scope="col"><span class="oculto">{% translate "Acciones" %}</span></th></tr></thead>
+      <tbody>
+      {% for p in perfiles %}
+      <tr>
+        <th scope="row">{{ p.nombre }}</th>
+        <td>{% if global %}<a href="{% url 'perfil_globales' p.pk %}">{% else %}<a href="{% url 'perfil' p.pk %}">{% endif %}{% translate "Modificar" %}<span class="oculto"> {{ p.nombre }}</span></a>
+          · <a href="{% if global %}{% url 'perfil_globales' %}{% else %}{% url 'perfil' %}{% endif %}?desde={{ p.pk }}">{% translate "Duplicar" %}<span class="oculto"> {{ p.nombre }}</span></a>
+          · <a href="{% if global %}{% url 'borrar_perfil_globales' p.pk %}{% else %}{% url 'borrar_perfil' p.pk %}{% endif %}">{% translate "Borrar" %}<span class="oculto"> {{ p.nombre }}</span></a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p>{% translate "Todavía no hay ninguno." %}</p>
+    {% endif %}
+    <p><a class="boton" href="{% if global %}{% url 'perfil_globales' %}{% else %}{% url 'perfil' %}{% endif %}">{% translate "Crear un perfil" %}</a></p>
+
+    {% if globales %}
+    <h2>{% translate "Perfiles globales" %}</h2>
+    <p>{% translate "Los prepara la administración. No puedes modificarlos, pero sí partir de una copia." %}</p>
+    <ul>
+      {% for p in globales %}<li>{{ p.nombre }} · <a href="{% url 'perfil' %}?desde={{ p.pk }}">{% translate "Duplicar" %}<span class="oculto"> {{ p.nombre }}</span></a></li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if elegibles %}
+    <h2>{% translate "Perfil por defecto" %}</h2>
+    <form method="post" action="{% if global %}{% url 'perfil_por_defecto_globales' %}{% else %}{% url 'perfil_por_defecto' %}{% endif %}">
+      {% csrf_token %}
+      <div class="campo">
+        <label for="perfil-defecto">{% if global %}{% translate "Perfil que se propone a quien no haya elegido uno" %}{% else %}{% translate "Perfil que se propone en los asistentes" %}{% endif %}</label>
+        <select id="perfil-defecto" name="perfil">
+          <option value="">{% if global %}{% translate "Ninguno: todos los tipos de dato" %}{% elif sistema %}{% blocktranslate with nombre=sistema.perfil.nombre %}El del sistema ({{ nombre }}){% endblocktranslate %}{% else %}{% translate "Ninguno: todos los tipos de dato" %}{% endif %}</option>
+          {% for p in elegibles %}<option value="{{ p.pk }}"{% if defecto.perfil_id == p.pk %} selected{% endif %}>{{ p.nombre }}{% if not global and p.propietario_id is None %} ({% translate "global" %}){% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="acciones"><button class="secundario">{% translate "Guardar el perfil por defecto" %}</button></div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -79,6 +79,8 @@ class FormaDeOcultar(forms.Form):
 
 
 class QueOcultar(forms.Form):
+    # El perfil del que se partió, para mostrarlo al volver al paso. Lo que cuenta son los demás campos.
+    perfil = forms.CharField(required=False, widget=forms.HiddenInput)
     infotipos = forms.MultipleChoiceField(
         label=_("Datos que se deben ocultar"),
         widget=forms.CheckboxSelectMultiple,

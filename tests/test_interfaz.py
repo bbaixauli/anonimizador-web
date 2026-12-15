@@ -45,6 +45,10 @@ def test_paginas_con_sesion(dentro, ancho):
         "/ejemplo/contenido/",
         "/tipos-de-dato/",
         "/tipos-de-dato/nuevo/?plantilla=expediente",
+        "/excepciones/",
+        "/excepciones/nueva/",
+        "/perfiles/",
+        "/perfiles/nuevo/",
     ):
         dentro.ir(ruta)
         revisar(dentro)

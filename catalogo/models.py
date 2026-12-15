@@ -85,3 +85,44 @@ class ListaExcepciones(Elemento):
         return [
             opciones | {"termino": t, "infotipos": d.get("infotipos") or None} for t in d.get("terminos", [])
         ]
+
+
+class Perfil(Elemento):
+    """Qué ocultar, para elegirlo en los asistentes: tipos de dato, listas de excepciones y otras excepciones."""
+
+    class Meta(Elemento.Meta):
+        verbose_name_plural = "perfiles"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["propietario", "nombre"], name="perfil_nombre_unico", nulls_distinct=False
+            )
+        ]
+
+
+class PerfilPorDefecto(models.Model):
+    """El perfil que se propone en los asistentes: el de la persona o, si no ha elegido, el del sistema."""
+
+    # Sin usuario, es el del sistema, que debe ser un perfil global.
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, models.CASCADE, null=True, related_name="+")
+    perfil = models.ForeignKey(Perfil, models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(fields=["usuario"], name="un_perfil_por_defecto", nulls_distinct=False)
+        ]
+
+    @classmethod
+    def de(cls, usuario) -> Perfil | None:
+        filas = {
+            x.usuario_id: x.perfil
+            for x in cls.objects.filter(Q(usuario=usuario) | Q(usuario__isnull=True)).select_related("perfil")
+        }
+        return filas.get(usuario.pk) or filas.get(None)
+
+    @classmethod
+    def poner(cls, usuario, perfil: Perfil | None) -> None:
+        """`usuario` None fija el del sistema; `perfil` None lo quita."""
+        if perfil is None:
+            cls.objects.filter(usuario=usuario).delete()
+        else:
+            cls.objects.update_or_create(usuario=usuario, defaults={"perfil": perfil})
