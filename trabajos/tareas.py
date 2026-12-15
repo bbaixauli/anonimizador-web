@@ -14,7 +14,7 @@ from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
 
 from .errores import Cancelado, ErrorProceso
-from .models import Contenido, Documento, Trabajo
+from .models import Contenido, Correspondencias, Documento, Trabajo
 from .procesadores import PROCESADORES
 
 log = logging.getLogger(__name__)
@@ -155,3 +155,11 @@ def recuperar() -> None:
     )
     for pk in perdidos.values_list("pk", flat=True):
         encolar(pk)
+
+
+@shared_task
+def caducar_correspondencias() -> None:
+    """Desde que caducan ya no se pueden descargar, aunque esta tarea se retrase."""
+    n, _ = Correspondencias.objects.filter(caduca__lte=timezone.now()).delete()
+    if n:
+        registrar(Operacion.CADUCAR_CORRESPONDENCIAS, registros=n)

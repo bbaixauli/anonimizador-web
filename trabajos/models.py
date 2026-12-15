@@ -97,6 +97,7 @@ class Trabajo(models.Model):
                 estado=Documento.Estado.CANCELADO, ejecucion=None
             )
             Contenido.objects.filter(documento__trabajo=self).delete()
+            Correspondencias.objects.filter(trabajo=self).delete()
         self.refresh_from_db()
         return True
 
@@ -116,6 +117,12 @@ class Trabajo(models.Model):
             t.terminado = timezone.now()
             t.caduca = t.terminado + timedelta(hours=t.configuracion["retencion"]["resultados"])
             t.save(update_fields=["estado", "terminado", "caduca"])
+            tabla = Correspondencias.objects.filter(trabajo=t)
+            if bien:
+                plazo = timedelta(days=t.configuracion["retencion"]["correspondencias"])
+                tabla.update(caduca=t.terminado + plazo)
+            else:
+                tabla.delete()  # no hay ningún resultado al que se refiera
         self.refresh_from_db()
         return True
 
@@ -198,3 +205,24 @@ class Contenido(models.Model):
 
     def __str__(self):
         return f"{self.documento_id}:{self.tipo}"
+
+
+class TablasCorrespondencias(models.QuerySet):
+    def vigentes(self):
+        return self.filter(caduca__gt=timezone.now())
+
+
+class Correspondencias(models.Model):
+    """Relación entre los datos originales y sus seudónimos. Va cifrada y aparte del resultado.
+
+    Se accede con `trabajos.correspondencias`. Solo existe en los trabajos de pseudonimización.
+    """
+
+    trabajo = models.OneToOneField(Trabajo, models.CASCADE, primary_key=True, related_name="correspondencias")
+    datos = models.BinaryField()
+    caduca = models.DateTimeField(null=True, db_index=True)  # vacío hasta que termina el trabajo
+
+    objects = TablasCorrespondencias.as_manager()
+
+    def __str__(self):
+        return str(self.trabajo_id)

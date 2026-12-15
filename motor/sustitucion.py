@@ -313,7 +313,7 @@ class Sustituidor:
             raise ValueError("combinación de procedimiento y modo no válida")
         self.procedimiento, self.modo, self.mascara = procedimiento, modo, MASCARAS[mascara]
         self.etiquetas = ETIQUETAS | (etiquetas or {})
-        self.entidades = entidades or {}  # solo al pseudonimizar
+        self.entidades = {} if entidades is None else entidades  # se amplía, solo al pseudonimizar
         self._crear: Callable[[str], str] = _Ficticios(azar or random.SystemRandom()).crear
         self._usados = {self._clave(e.sustituto) for e in self.entidades.values()}
         self._numeros: dict[str, int] = {}
