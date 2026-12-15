@@ -25,6 +25,7 @@ OCULTA = "Capa oculta"
 CUERPO_MINIMO = 4
 # Origen de la zona (ver `motor.extraccion`): texto del PDF o leído de una imagen.
 TEXTO, RECONOCIDO = set("tofa"), "r"
+ZONA = "z"  # dibujada a mano al revisar: se elimina todo lo que hay debajo
 
 
 class ErrorRedaccion(Exception):
@@ -206,6 +207,29 @@ def _comprobar_posiciones(pag: pymupdf.Page, antes: list) -> None:
             raise ErrorRedaccion(f"página {pag.number + 1}: el texto restante se ha desplazado")
 
 
+def _toca(zona, caja) -> bool:
+    return pymupdf.Rect(zona).intersects(pymupdf.Rect(caja))
+
+
+def _eliminar_zonas(pag: pymupdf.Page, zonas: list) -> None:
+    """Elimina el texto y los trazos que tocan cada zona, y comprueba que no queda nada.
+
+    Un trazo que pasa por la zona, como el borde de una tabla, se elimina entero: no se puede recortar.
+    Las imágenes se pintan aparte, en sus píxeles (`_imagenes`).
+    """
+    for caja in zonas:
+        pag.add_redact_annot(pymupdf.Rect(caja), fill=False, cross_out=False)
+    pag.apply_redactions(
+        images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED
+    )
+    for caja in zonas:
+        r = pymupdf.Rect(caja)
+        if any(_toca(r, c) for _l, c, _t in _caracteres(pag) if _l.strip()):
+            raise ErrorRedaccion(f"página {pag.number + 1}: queda texto en una zona dibujada")
+        if any(r.intersects(d["rect"]) for d in pag.get_drawings()):
+            raise ErrorRedaccion(f"página {pag.number + 1}: quedan trazos en una zona dibujada")
+
+
 def _estrechar(caja) -> pymupdf.Rect:
     """Solo el centro de los caracteres: basta para eliminarlos y no se tocan los vecinos."""
     x0, y0, x1, y1 = caja
@@ -282,16 +306,25 @@ def tachar(datos: bytes, *, tachaduras: list[dict]) -> tuple[dict, bytes]:
 
     Cada tachadura es `{"zonas": [[página, x0, y0, x1, y1, origen], ...], "sustituto": "..."}`; sin
     sustituto, se tapa con una barra negra. Las coordenadas son las de `motor.extraccion`.
+
+    Una zona de origen `ZONA` no corresponde a un texto: se elimina todo lo que la toca, texto y trazos, se
+    pintan los píxeles de las imágenes y se comprueba que no queda nada antes de taparla.
     """
     avisos: set[str] = set()
     with pymupdf.open(stream=datos, filetype="pdf") as pdf:
         texto: dict[int, list] = {}
         imagen: dict[int, list] = {}
         escribir: dict[int, list] = {}
+        dibujadas: dict[int, list] = {}
         for t in tachaduras:
             vistas = []
             for pagina, x0, y0, x1, y1, origen in t["zonas"]:
                 caja = (x0, y0, x1, y1)
+                if origen == ZONA:
+                    dibujadas.setdefault(pagina, []).append(caja)
+                    imagen.setdefault(pagina, []).append(caja)
+                    escribir.setdefault(pagina, []).append([caja, origen, "", None])
+                    continue
                 # Bajo un dato leído de una imagen puede haber texto invisible, como la capa de un OCR previo.
                 texto.setdefault(pagina, []).append(caja)
                 if origen == RECONOCIDO:
@@ -310,13 +343,16 @@ def tachar(datos: bytes, *, tachaduras: list[dict]) -> tuple[dict, bytes]:
             giro = pag.rotation
             pag.set_rotation(0)  # se escribe en las coordenadas de la página sin girar
             for z in escribir.get(n, ()):  # el fondo, antes de tocar nada
-                z[3] = (0, 0, 0) if z[1] == RECONOCIDO else _fondo(pag, z[0])
+                z[3] = (0, 0, 0) if z[1] in (RECONOCIDO, ZONA) else _fondo(pag, z[0])
             antes = _caracteres(pag)
             for caja in texto.get(n, ()):
                 pag.add_redact_annot(_estrechar(caja), fill=False, cross_out=False)
-            pag.apply_redactions(
-                images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE
-            )
+            if texto.get(n):
+                pag.apply_redactions(
+                    images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE
+                )
+            if dibujadas.get(n):
+                _eliminar_zonas(pag, dibujadas[n])
             _comprobar_posiciones(pag, antes)
             forma = pag.new_shape()
             for caja, origen, sustituto, fondo in escribir.get(n, ()):
@@ -324,7 +360,7 @@ def tachar(datos: bytes, *, tachaduras: list[dict]) -> tuple[dict, bytes]:
                 x0, y0, x1, y1 = caja
                 # Sobre el texto, algo más estrecho para no tapar las líneas vecinas: el texto ya no está.
                 # Sobre una imagen, entero, como lo pintado en sus píxeles.
-                recorte = 0 if origen == RECONOCIDO else 0.12 * (y1 - y0)
+                recorte = 0 if origen in (RECONOCIDO, ZONA) else 0.12 * (y1 - y0)
                 forma.draw_rect(pymupdf.Rect(x0, y0 + recorte, x1, y1 - recorte))
                 forma.finish(color=None, fill=color, width=0)
             forma.commit()

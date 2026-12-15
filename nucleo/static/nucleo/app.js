@@ -20,7 +20,7 @@
   }
 
   function preparar() {
-    var botones = document.querySelectorAll("[data-copiar]");
+    var botones = document.querySelectorAll("[data-copiar], #usar-seleccion");
     for (var i = 0; i < botones.length; i++) {
       botones[i].hidden = false;
     }
@@ -47,6 +47,95 @@
       function () { estado.textContent = boton.dataset.bien; },
       function () { estado.textContent = boton.dataset.mal; }
     );
+  });
+
+  // Revisión de lo detectado. Sin este código se hace lo mismo con los campos del formulario.
+  var seleccion = "";
+  document.addEventListener("selectionchange", function () {
+    var previa = document.getElementById("previa");
+    var s = window.getSelection();
+    if (!previa || !s.rangeCount || s.isCollapsed) {
+      return;
+    }
+    if (previa.contains(s.anchorNode) && previa.contains(s.focusNode)) {
+      var copia = s.getRangeAt(0).cloneContents();
+      var etiquetas = copia.querySelectorAll(".etiqueta");
+      for (var i = 0; i < etiquetas.length; i++) {
+        etiquetas[i].remove();
+      }
+      seleccion = copia.textContent.trim().slice(0, 200);
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    if (e.target.id !== "usar-seleccion" || !seleccion) {
+      return;
+    }
+    document.getElementById("nuevo-texto").value = seleccion;
+    document.getElementById("nuevo-infotipo").focus();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target.id === "nuevo-texto") {
+      e.preventDefault();
+      document.getElementById("anadir-termino").click();
+    }
+  });
+
+  // Una zona dibujada con el ratón rellena los campos de la zona y se añade.
+  var dibujo = null;
+  function fraccion(svg, e) {
+    var r = svg.getBoundingClientRect();
+    return {
+      x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+      y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))
+    };
+  }
+  function caja(a, b) {
+    return {x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y)};
+  }
+  document.addEventListener("pointerdown", function (e) {
+    var svg = e.target.closest && e.target.closest("svg[data-pagina]");
+    if (!svg || e.button !== 0 || !document.getElementById("anadir-zona")) {
+      return;
+    }
+    e.preventDefault();
+    svg.setPointerCapture(e.pointerId);
+    var rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("class", "zona-nueva");
+    svg.appendChild(rect);
+    dibujo = {svg: svg, rect: rect, inicio: fraccion(svg, e)};
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!dibujo) {
+      return;
+    }
+    var c = caja(dibujo.inicio, fraccion(dibujo.svg, e));
+    var vista = dibujo.svg.viewBox.baseVal;
+    dibujo.rect.setAttribute("x", c.x * vista.width);
+    dibujo.rect.setAttribute("y", c.y * vista.height);
+    dibujo.rect.setAttribute("width", c.w * vista.width);
+    dibujo.rect.setAttribute("height", c.h * vista.height);
+  });
+  document.addEventListener("pointerup", function (e) {
+    if (!dibujo) {
+      return;
+    }
+    var d = dibujo;
+    dibujo = null;
+    var c = caja(d.inicio, fraccion(d.svg, e));
+    if (c.w < 0.005 || c.h < 0.005) {
+      d.rect.remove();
+      return;
+    }
+    var valores = {pagina: d.svg.dataset.pagina, x: c.x, y: c.y, ancho: c.w, alto: c.h};
+    Object.keys(valores).forEach(function (k) {
+      var v = valores[k];
+      document.getElementById("zona-" + k).value = k === "pagina" ? v : (100 * v).toFixed(2);
+    });
+    var boton = document.getElementById("anadir-zona");
+    boton.form.action = "#pagina-" + d.svg.dataset.pagina;
+    boton.click();
   });
 
   document.addEventListener("htmx:afterSettle", function (e) {

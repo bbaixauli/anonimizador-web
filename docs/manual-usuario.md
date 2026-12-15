@@ -67,10 +67,16 @@ En un texto o en un documento puedes marcar «Revisar lo detectado antes de gene
    - **No ocultarlo**, si no es un dato que deba ocultarse.
 
    También puedes cambiar su tipo, por ejemplo de «Lugar» a «Nombres y apellidos».
-4. «Vista previa» muestra el efecto sin guardar nada: en el texto, cada dato lleva detrás su tipo y si se oculta o se deja; en un documento, además, cada página aparece con lo que se oculta sombreado y lo que se deja con un recuadro discontinuo.
-5. «Confirmar y generar el resultado» guarda las decisiones y genera el resultado. No se vuelve a detectar nada.
+4. En «Añadir lo que falta» puedes:
+   - **añadir un dato** que no se ha detectado: escríbelo, o selecciónalo en la vista previa del texto y pulsa «Usar lo seleccionado», y elige su tipo. Se oculta en todas sus apariciones como palabras completas, sin distinguir mayúsculas, y después puedes decidir sobre él como sobre los demás;
+   - en un documento, **añadir una zona** para eliminar una firma manuscrita, un sello, una fotografía o texto ilegible. Dibújala con el ratón sobre la página o, con el teclado, indica la página y la zona en porcentajes del ancho y del alto, desde la esquina superior izquierda. Se elimina todo lo que toca la zona, no solo se tapa: el texto, los trazos y los píxeles de las imágenes. Una línea que la atraviesa, como el borde de una tabla, desaparece entera.
 
-Lo que decides dejar a la vista no se busca al verificar el resultado: es tu decisión. Todo lo demás se verifica igual.
+   «Deshacer lo último» y «Rehacer» deshacen y rehacen lo añadido.
+5. Si decides no ocultar un dato, puedes guardarlo en tu lista de excepciones «Descartados al revisar», para que no se oculte en los próximos trabajos que la usen.
+6. «Vista previa» muestra el efecto sin guardar nada: en el texto, cada dato lleva detrás su tipo y si se oculta o se deja; en un documento, además, cada página aparece con lo que se oculta sombreado y lo que se deja con un recuadro discontinuo.
+7. «Confirmar y generar el resultado» guarda las decisiones y genera el resultado. No se vuelve a detectar nada.
+
+Lo que decides dejar a la vista no se busca al verificar el resultado: es tu decisión. Todo lo demás, también lo añadido, se trata y se verifica igual que lo detectado.
 
 El original se conserva, cifrado, hasta que confirmas la revisión. Si no la confirmas a las 24 horas, salvo que la administración haya fijado otro plazo, el trabajo se borra y no cuenta para tus límites. También puedes cancelarlo antes.
 

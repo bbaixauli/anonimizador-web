@@ -71,6 +71,8 @@ def procesar_fichero_texto(documento: Documento, avanzar: Callable[[int], None])
     analizable = texto.replace(CELDA, "\t").replace(FILA, "\n")  # misma longitud: mismas posiciones
     if rev := revisado(documento):
         hallazgos, avisos, uso, descartados = rev.hallazgos, rev.avisos, rev.uso, rev.descartados
+        if es_csv:  # un dato añadido al revisar también puede cruzar celdas
+            hallazgos = _hallazgos_por_celda(hallazgos, texto)
     else:
         hallazgos, avisos, modelo_ = detectar(analizable, trabajo, lambda parte: avanzar(int(90 * parte)))
         uso, descartados = consumo.de_uso(modelo_), []

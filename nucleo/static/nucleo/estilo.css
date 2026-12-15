@@ -219,3 +219,9 @@ table.barras svg { display: block; width: 100%; height: .75rem; }
 .zona-oculta { fill: rgb(11 79 138 / .35); stroke: var(--principal); stroke-width: 1; }
 .zona-queda { fill: none; stroke: var(--error); stroke-width: 1.5; stroke-dasharray: 4 2; }
 @media (forced-colors: active) { .zona-oculta { fill: Highlight; } .zona-queda { stroke: CanvasText; } }
+.zona-dibujada, .zona-nueva { fill: #000; stroke: #000; stroke-width: 1; }
+.zona-nueva { fill-opacity: .4; }
+.pagina-revision svg[data-pagina] { cursor: crosshair; touch-action: none; }
+.campos-zona { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; }
+.campos-zona input { width: 100%; }
+@media (forced-colors: active) { .zona-dibujada, .zona-nueva { fill: CanvasText; } }
