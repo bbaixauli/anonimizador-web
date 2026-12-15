@@ -247,7 +247,8 @@ def _extras(pagina) -> list[_Bloque]:
 
 
 def _pagina(pagina) -> tuple[list[_Bloque], dict]:
-    visible = tuple(pagina.cropbox)
+    # Las coordenadas de PyMuPDF empiezan en la esquina del recorte, no en la de la hoja.
+    visible = (0.0, 0.0, pagina.cropbox.width, pagina.cropbox.height)
     area = max(_area(visible), 1.0)
     imagenes, tapados, trazos = _tapados(pagina)
     bloques, visibles, ilegibles = _bloques_de_texto(pagina, visible, tapados)
