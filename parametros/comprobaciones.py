@@ -2,6 +2,7 @@
 
 import logging
 import smtplib
+import time
 
 import httpx
 import ldap
@@ -69,7 +70,56 @@ def modelo() -> str:
         raise Fallo(
             _("LiteLLM no ofrece estos modelos: %(modelos)s.") % {"modelos": ", ".join(sorted(ausentes))}
         )
-    return _("Hay conexión y los modelos configurados están disponibles.")
+    segundos = _responde(p.deteccion, min(p.espera, ESPERA_PRUEBA))
+    return _(
+        "Hay conexión, los modelos configurados están disponibles y el de detección ha respondido "
+        "a una petición de prueba en %(s).1f s."
+    ) % {"s": segundos}
+
+
+# Por debajo del tiempo máximo del servidor web (300 s).
+ESPERA_PRUEBA = 240
+
+
+def _responde(nombre: str, espera: float) -> float:
+    """Pide al modelo una respuesta mínima, como las del proceso, y devuelve lo que tarda.
+
+    La lista de modelos puede funcionar aunque las peticiones de respuesta se queden colgadas: un proxy que
+    no deja pasar el POST, un modelo que tarda en cargarse o un servidor detrás de LiteLLM que no responde.
+    """
+    cuerpo = {"model": nombre, "messages": [{"role": "user", "content": "Responde solo: OK"}]}
+    t0 = time.perf_counter()
+    try:
+        with red.cliente(
+            settings.CERTIFICADO_CA,
+            headers=settings.LITELLM_CABECERAS,
+            timeout=httpx.Timeout(espera, connect=10),
+        ) as c:
+            r = c.post(f"{settings.LITELLM_BASE_URL}/chat/completions", json=cuerpo)
+            r.raise_for_status()
+            r.json()["choices"]
+    except httpx.TimeoutException as e:
+        raise Fallo(
+            _(
+                "Hay conexión, pero el modelo de detección no responde a una petición de prueba en "
+                "%(s)d s: los documentos se quedarían esperando. Revisa que el proxy deje pasar las "
+                "peticiones (NO_PROXY si LiteLLM es interno) o pide que revisen el modelo en LiteLLM."
+            )
+            % {"s": espera}
+        ) from e
+    except httpx.HTTPStatusError as e:
+        raise Fallo(
+            _(
+                "Hay conexión, pero el modelo de detección responde a una petición de prueba con el error %(codigo)s."
+            )
+            % {"codigo": e.response.status_code}
+        ) from e
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+        raise Fallo(
+            _("Hay conexión, pero falla una petición de prueba al modelo de detección (%(error)s).")
+            % {"error": red.causa(e)}
+        ) from e
+    return time.perf_counter() - t0
 
 
 PRUEBA_VISION = "Expediente 4831 de prueba"

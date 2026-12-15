@@ -97,6 +97,18 @@ docker compose -f compose.yaml exec web python manage.py comprobar_ldap nombre.u
 | Certificado no válido | `CERTIFICADO_CA`, con la autoridad que firma el certificado de LiteLLM o el del proxy |
 | El proxy responde con un error | 407: faltan las credenciales del proxy; 403: el proxy no permite ese destino |
 
+El botón pide la lista de modelos y, además, una respuesta corta al modelo de detección, como las del proceso, e indica cuánto tarda. Puede haber conexión y que la respuesta no llegue.
+
+**Los documentos no avanzan.** Si se quedan «en proceso» sin errores en el log, casi siempre esperan al modelo: cada petición espera hasta «Tiempo máximo de cada petición» y se reintenta, así que un documento puede tardar más de 20 minutos en fallar. «Comprobar la conexión» lo detecta:
+
+| Resultado | Qué revisar |
+| --- | --- |
+| El modelo de detección no responde a una petición de prueba | El proxy deja pasar la lista de modelos, pero no las respuestas (`NO_PROXY` si LiteLLM es interno), o el modelo no responde en LiteLLM |
+| Responde con un error | El modelo configurado en LiteLLM o los permisos de la clave para ese modelo |
+| Responde, pero tarda mucho | El modelo está cargando o saturado. Si es normal que tarde, aumenta «Tiempo máximo de cada petición» |
+
+Si la prueba responde rápido y los documentos siguen sin avanzar, comprueba que el worker los recibe: `docker compose -f compose.yaml logs worker` debe mostrar una línea `received` por documento y una línea `HTTP Request: POST …/chat/completions` por petición al modelo.
+
 ### Proxy TLS
 
 El perfil `proxy` arranca nginx sin privilegios delante de la aplicación. Escucha en el 443, redirige el 80 a HTTPS y acepta solo TLS 1.2 y 1.3 con cifrados con secreto perfecto hacia adelante. La aplicación añade HSTS, la política de contenido y las demás cabeceras de seguridad.
