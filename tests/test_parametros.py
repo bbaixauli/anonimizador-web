@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 from ayuda_ldap import entrar
@@ -98,20 +100,32 @@ def test_comprobar_el_directorio(settings):
     assert comprobar("directorio") == (False, "El directorio rechaza la cuenta de consulta.")
 
 
+LISTA = httpx.Response(200, json={"data": [{"id": "uno"}]})
+RESPUESTA = httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+
 @pytest.mark.parametrize(
-    ("respuesta", "modelo", "esperado"),
+    ("lista", "prueba", "modelo", "esperado"),
     [
-        (httpx.Response(200, json={"data": [{"id": "uno"}]}), "uno", "están disponibles"),
-        (httpx.Response(200, json={"data": [{"id": "uno"}]}), "otro", "no ofrece estos modelos: otro"),
-        (httpx.Response(200, json={"data": []}), "", "falta elegir"),
-        (httpx.Response(401, text="clave-secreta"), "uno", "error 401"),
-        (httpx.Response(200, text="<html>"), "uno", "No hay conexión"),
-        (httpx.ConnectError("clave-secreta"), "uno", "No hay conexión con LiteLLM (ConnectError)"),
+        (LISTA, RESPUESTA, "uno", "el de detección ha respondido a una petición de prueba en"),
+        (LISTA, RESPUESTA, "otro", "no ofrece estos modelos: otro"),
+        (httpx.Response(200, json={"data": []}), RESPUESTA, "", "falta elegir"),
+        (httpx.Response(401, text="clave-secreta"), RESPUESTA, "uno", "error 401"),
+        (httpx.Response(200, text="<html>"), RESPUESTA, "uno", "No hay conexión"),
+        (httpx.ConnectError("clave-secreta"), RESPUESTA, "uno", "No hay conexión con LiteLLM (ConnectError)"),
+        (LISTA, httpx.ReadTimeout("clave-secreta"), "uno", "no responde a una petición de prueba en 120 s"),
+        (LISTA, httpx.Response(500, text="clave-secreta"), "uno", "petición de prueba con el error 500"),
+        (LISTA, httpx.Response(200, text="<html>"), "uno", "falla una petición de prueba"),
     ],
 )
-def test_comprobar_el_modelo(client, settings, monkeypatch, respuesta, modelo, esperado):
+def test_comprobar_el_modelo(client, settings, monkeypatch, lista, prueba, modelo, esperado):
     def responder(peticion):
         assert peticion.headers["authorization"] == "Bearer clave-secreta"
+        if peticion.url.path.endswith("/chat/completions"):
+            assert json.loads(peticion.content)["model"] == modelo
+            respuesta = prueba
+        else:
+            respuesta = lista
         if isinstance(respuesta, Exception):
             raise respuesta
         return respuesta
