@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
 from django.core.paginator import Paginator
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -18,7 +18,7 @@ from motor.limpieza import nombre_de_salida
 from nucleo.asistente import estados
 from usuarios.roles import Permiso
 
-from . import avisos
+from . import avisos, empaquetado
 from . import correspondencias as tabla
 from .asistentes import ASISTENTES, repetir_lote
 from .formularios import Ficheros
@@ -121,6 +121,23 @@ def mis_trabajos(request):
 
 @usuario
 @require_safe
+def descargar_zip(request, pk):
+    t = propio(request, pk)
+    if t.tipo != Trabajo.Tipo.LOTE or t.activo or not t.documentos.filter(estado=Documento.Estado.TERMINADO):
+        raise Http404
+    n = t.documentos.filter(estado=Documento.Estado.TERMINADO).count()
+    if request.method == "GET":
+        registrar(Operacion.DESCARGAR_RESULTADO, request=request, trabajo=t.pk, tipo=t.tipo, documentos=n)
+    nombres = {c: i["nombre"] for c, i in t.abrir_privado().get("infotipos", {}).items()}
+    sufijo = "pseudonimizado" if t.configuracion.get("procedimiento") == "pseudonimizar" else "anonimizado"
+    cabeceras = {"Content-Disposition": f'attachment; filename="lote-{t.creado:%Y%m%d-%H%M}-{sufijo}.zip"'}
+    return StreamingHttpResponse(
+        empaquetado.generar(t, nombres), content_type="application/zip", headers=cabeceras
+    )
+
+
+@usuario
+@require_safe
 def detalle(request, pk):
     t = propio(request, pk)
     if t.estado in Trabajo.ACABADOS and not t.visto:
@@ -153,6 +170,7 @@ def detalle(request, pk):
     else:
         contexto["lote"] = True
         contexto["fallidos"] = [d.orden for d in documentos if d.estado == Documento.Estado.FALLIDO]
+        contexto["terminados"] = sum(d.estado == Documento.Estado.TERMINADO for d in documentos)
     return render(request, "trabajos/detalle.html", contexto)
 
 

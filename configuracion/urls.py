@@ -37,6 +37,7 @@ urlpatterns = [
     path("trabajos/", trabajos.mis_trabajos, name="mis_trabajos"),
     path("trabajos/<uuid:pk>/", trabajos.detalle, name="trabajo"),
     path("trabajos/<uuid:pk>/repetir/", trabajos.repetir, name="repetir"),
+    path("trabajos/<uuid:pk>/zip/", trabajos.descargar_zip, name="descargar_zip"),
     path(
         "trabajos/<uuid:pk>/documentos/<int:orden>/",
         trabajos.descargar_documento,
