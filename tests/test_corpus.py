@@ -278,3 +278,33 @@ def test_no_borra_un_directorio_ajeno(tmp_path):
     with pytest.raises(SystemExit):
         preparar(tmp_path)
     assert (tmp_path / "importante.txt").exists()
+
+
+def test_la_extraccion_conserva_los_datos_y_sus_zonas(corpus):
+    """Casi todos los datos salen enteros en el texto extraído, y sus zonas coinciden con las anotadas."""
+    from motor.extraccion import Extraido, extraer
+
+    destino, _ = corpus
+    total, enteros, situados = 0, 0, 0
+    for ficha in sorted((destino / "pdf").glob("*.json")):
+        e = Extraido(extraer(ficha.with_suffix(".pdf").read_bytes()))
+        for a in json.loads(ficha.read_text(encoding="utf-8"))["anotaciones"]:
+            if a["clase"] != "positivo":
+                continue
+            total += 1
+            patron = r"\s+".join(map(re.escape, a["valor"].split()))
+            zonas = [z for m in re.finditer(patron, e.texto) for z in e.zonas(m.start(), m.end())]
+            if not zonas:
+                continue
+            enteros += 1
+            if all(
+                any(
+                    z.pagina == anotada["pagina"]
+                    and pymupdf.Rect(z.caja).intersects(pymupdf.Quad(anotada["cuad"]).rect)
+                    for z in zonas
+                )
+                for anotada in a["zonas"]
+            ):
+                situados += 1
+    assert enteros / total > 0.99
+    assert situados == enteros
