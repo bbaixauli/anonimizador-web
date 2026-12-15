@@ -19,6 +19,7 @@ dependencies = [
     "pymupdf>=1.28.2,<2",
     "regex>=2026.12.10",
     "whitenoise>=6.12.0",
+    "zxing-cpp>=2",
 ]
 
 [dependency-groups]

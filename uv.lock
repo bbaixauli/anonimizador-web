@@ -201,6 +201,7 @@ dependencies = [
     { name = "pymupdf" },
     { name = "regex" },
     { name = "whitenoise" },
+    { name = "zxing-cpp" },
 ]
 
 [package.dev-dependencies]
@@ -252,6 +253,7 @@ requires-dist = [
     { name = "pymupdf", specifier = ">=1.28.2,<2" },
     { name = "regex", specifier = ">=2026.12.10" },
     { name = "whitenoise", specifier = ">=6.12.0" },
+    { name = "zxing-cpp", specifier = ">=2" },
 ]
 
 [package.metadata.requires-dev]
