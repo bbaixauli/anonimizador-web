@@ -72,6 +72,10 @@ def principal() -> None:
     datos = entrada[4 + n :]
     del entrada
     _limitar(orden["memoria"], orden["segundos"])
+    # Lo que escriban las bibliotecas va a la salida de errores, que se descarta: la normal es la respuesta.
+    salida = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
     try:
         modulo, nombre = orden["funcion"].split(":")
         resultado = getattr(importlib.import_module(modulo), nombre)(datos, **orden["argumentos"])
@@ -80,6 +84,6 @@ def principal() -> None:
     except Exception:  # noqa: BLE001
         # Sin el mensaje: podría contener parte del documento.
         os._exit(1)
-    sys.stdout.write(json.dumps({"resultado": resultado}))
-    sys.stdout.flush()
+    salida.write(json.dumps({"resultado": resultado}))
+    salida.flush()
     os._exit(0)
