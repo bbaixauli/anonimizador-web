@@ -9,6 +9,8 @@ from django.conf import settings
 from django.core.mail import get_connection
 from django.utils.translation import gettext as _
 
+from motor import red
+
 from .valores import leer
 
 log = logging.getLogger(__name__)
@@ -54,7 +56,9 @@ def modelo() -> str:
         raise Fallo(_("No está configurado: falta LITELLM_BASE_URL."))
     p = leer("modelo")
     try:
-        with httpx.Client(headers=settings.LITELLM_CABECERAS, timeout=min(p.espera, 20)) as c:
+        with red.cliente(
+            settings.CERTIFICADO_CA, headers=settings.LITELLM_CABECERAS, timeout=min(p.espera, 20)
+        ) as c:
             r = c.get(f"{settings.LITELLM_BASE_URL}/models")
             r.raise_for_status()
             disponibles = {m["id"] for m in r.json()["data"]}
@@ -63,7 +67,7 @@ def modelo() -> str:
             _("LiteLLM responde con el error %(codigo)s.") % {"codigo": e.response.status_code}
         ) from e
     except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError) as e:
-        raise Fallo(_("No hay conexión con LiteLLM (%(error)s).") % {"error": type(e).__name__}) from e
+        raise Fallo(_("No hay conexión con LiteLLM (%(error)s).") % {"error": red.causa(e)}) from e
     if not p.deteccion:
         raise Fallo(_("Hay conexión, pero falta elegir el modelo de detección."))
     if ausentes := {m for m in (p.deteccion, p.vision) if m} - disponibles:
@@ -113,7 +117,9 @@ def vision() -> str:
             _("Falta elegir el modelo con visión en «Modelo de lenguaje». Sin él se usa solo Tesseract.")
         )
     uso = Uso()
-    with httpx.Client(headers=settings.LITELLM_CABECERAS, timeout=min(p.espera, 60)) as c:
+    with red.cliente(
+        settings.CERTIFICADO_CA, headers=settings.LITELLM_CABECERAS, timeout=min(p.espera, 60)
+    ) as c:
         if _admite_imagenes(c, p.vision) is False:
             raise Fallo(_("Según LiteLLM, el modelo %(modelo)s no admite imágenes.") % {"modelo": p.vision})
         c.base_url = f"{settings.LITELLM_BASE_URL}/"

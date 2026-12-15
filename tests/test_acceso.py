@@ -14,7 +14,7 @@ from django.contrib.auth import SESSION_KEY, get_user_model
 from django.core.cache import cache
 from django.test import RequestFactory
 from django_auth_ldap.backend import LDAPBackend
-from django_auth_ldap.config import NestedMemberDNGroupType
+from django_auth_ldap.config import LDAPSearch, NestedMemberDNGroupType
 from ldap.modlist import addModlist
 
 from nucleo.peticiones import direccion
@@ -363,3 +363,65 @@ def test_solo_se_usa_el_acceso_propio(settings):
     """El de la biblioteca no comprueba los grupos."""
     assert settings.AUTHENTICATION_BACKENDS == ["usuarios.ldap.AccesoLDAP"]
     assert LDAPBackend.default_settings == {}
+
+
+def _comprobar_ldap(*args, clave=None, monkeypatch=None):
+    from io import StringIO
+
+    from django.core.management import CommandError, call_command
+
+    if clave is not None:
+        monkeypatch.setattr("getpass.getpass", lambda _texto: clave)
+    salida = StringIO()
+    try:
+        call_command("comprobar_ldap", *args, stdout=salida)
+    except CommandError as e:
+        return salida.getvalue(), str(e)
+    return salida.getvalue(), ""
+
+
+def test_comprobar_ldap_explica_por_que_no_entra(settings, monkeypatch):
+    salida, error = _comprobar_ldap("usuario", "--clave", clave="desarrollo", monkeypatch=monkeypatch)
+    assert not error and "Encontrada: uid=usuario" in salida and "Roles: usuario" in salida
+    assert "La contraseña es correcta" in salida
+    assert (
+        "rechaza la contraseña"
+        in _comprobar_ldap("usuario", "--clave", clave="otra", monkeypatch=monkeypatch)[1]
+    )
+    assert "No se encuentra a la persona" in _comprobar_ldap("inexistente")[1]
+    filtro = settings.AUTH_LDAP_USER_SEARCH
+    settings.AUTH_LDAP_USER_SEARCH = LDAPSearch(filtro.base_dn, filtro.scope, "(cn=%(user)s)")
+    salida, error = _comprobar_ldap("usuario")
+    assert "El filtro no busca por uid" in salida and error
+    settings.AUTH_LDAP_USER_SEARCH = filtro
+    salida, error = _comprobar_ldap("ajeno")
+    assert not error and "No está en ningún grupo que dé acceso" in salida
+    settings.AUTH_LDAP_SERVER_URI = "ldaps://127.0.0.1:1"
+    assert "El directorio no responde: Can't contact LDAP server" in _comprobar_ldap("usuario")[1]
+    assert not get_user_model().objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("cambios", "mensaje"),
+    [
+        ({"NIVEL_LOGS": "mucho"}, "NIVEL_LOGS debe ser"),
+        ({"CERTIFICADO_CA": "/no/existe.crt"}, "CERTIFICADO_CA no es un fichero"),
+    ],
+)
+def test_no_arranca_con_logs_o_certificado_incorrectos(cambios, mensaje):
+    test_no_arranca_con_una_configuracion_incorrecta(cambios, mensaje)
+
+
+def test_logs_de_diagnostico():
+    orden = (
+        "import configuracion.ajustes as a; print(a.LOGGING['root']['level'], 'PIL' in a.LOGGING['loggers'])"
+    )
+    for nivel, esperado in (("", "INFO False"), ("debug", "DEBUG True")):
+        r = subprocess.run(
+            [sys.executable, "-c", orden],
+            env=os.environ | {"NIVEL_LOGS": nivel},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert r.stdout.split("\n")[-2] == esperado

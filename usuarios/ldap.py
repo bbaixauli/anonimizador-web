@@ -1,5 +1,6 @@
 """Acceso con las credenciales corporativas."""
 
+import ldap
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.cache import cache
@@ -9,6 +10,14 @@ from django_auth_ldap.backend import LDAPBackend, _LDAPUser, ldap_error
 
 from .models import Usuario
 from .roles import DAN_ACCESO, PERMISOS, Rol, normalizar_dn
+
+
+def motivo(e) -> str:
+    """Por qué falla el directorio, con su descripción: «Can't contact LDAP server», «Invalid credentials»…"""
+    if isinstance(e, ldap.LDAPError) and e.args and isinstance(e.args[0], dict):
+        info = e.args[0]
+        return " — ".join(str(info[k]) for k in ("desc", "info") if info.get(k)) or type(e).__name__
+    return type(e).__name__ if e is not None else "desconocido"
 
 
 class SinPermiso(Exception):

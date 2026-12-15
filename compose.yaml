@@ -23,6 +23,16 @@ x-app: &app
     SMTP_CLAVE: ${SMTP_CLAVE:-}
     CLAMAV: ${CLAMAV:-}
     TOKEN_SUPERVISION: ${TOKEN_SUPERVISION:-}
+    NIVEL_LOGS: ${NIVEL_LOGS:-}
+    # Proxy corporativo para salir a LiteLLM. Los servicios propios no pasan nunca por él.
+    HTTP_PROXY: ${HTTP_PROXY:-}
+    HTTPS_PROXY: ${HTTPS_PROXY:-}
+    NO_PROXY: &sin_proxy localhost,127.0.0.1,web,postgres,redis,clamav${NO_PROXY:+,}${NO_PROXY:-}
+    http_proxy: ${HTTP_PROXY:-}
+    https_proxy: ${HTTPS_PROXY:-}
+    no_proxy: *sin_proxy
+    CERTIFICADO_CA: ${CERTIFICADO_CA:+/etc/ca-organizacion.crt}
+  volumes: ["${CERTIFICADO_CA:-/dev/null}:/etc/ca-organizacion.crt:ro"]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   read_only: true
@@ -67,7 +77,9 @@ services:
       LDAP_GRUPOS_ADMINISTRADOR: ${LDAP_GRUPOS_ADMINISTRADOR:-}
       LDAP_GRUPOS_AUDITOR: ${LDAP_GRUPOS_AUDITOR:-}
       LDAP_GRUPOS_CORRESPONDENCIAS: ${LDAP_GRUPOS_CORRESPONDENCIAS:-}
-    volumes: ["${LDAP_CERTIFICADO_CA:-/dev/null}:/etc/ldap-ca.crt:ro"]
+    volumes:
+      - "${CERTIFICADO_CA:-/dev/null}:/etc/ca-organizacion.crt:ro"
+      - "${LDAP_CERTIFICADO_CA:-/dev/null}:/etc/ldap-ca.crt:ro"
     ports: ["127.0.0.1:${PUERTO:-8000}:8000"]
     depends_on: &preparado
       migrar: { condition: service_completed_successfully }
@@ -81,7 +93,7 @@ services:
 
   worker:
     <<: *app
-    command: celery -A configuracion worker --loglevel=info --concurrency=${TAREAS_SIMULTANEAS:-2}
+    command: celery -A configuracion worker --loglevel=${NIVEL_LOGS:-INFO} --concurrency=${TAREAS_SIMULTANEAS:-2}
     depends_on: *preparado
     healthcheck:
       test: ["CMD-SHELL", "celery -A configuracion inspect ping -d celery@$$(hostname) --timeout 8"]
@@ -93,7 +105,7 @@ services:
   # Lanza las tareas periódicas. Solo debe haber uno.
   planificador:
     <<: *app
-    command: celery -A configuracion beat --loglevel=info --schedule=/tmp/planificador --pidfile=
+    command: celery -A configuracion beat --loglevel=${NIVEL_LOGS:-INFO} --schedule=/tmp/planificador --pidfile=
     depends_on: *preparado
 
   postgres:

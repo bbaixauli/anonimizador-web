@@ -11,7 +11,7 @@ from auditoria.registro import registrar
 from nucleo.peticiones import direccion
 
 from .intentos import DemasiadosIntentos, Intento
-from .ldap import ServicioNoDisponible, SinPermiso
+from .ldap import ServicioNoDisponible, SinPermiso, motivo
 from .models import Usuario
 
 log = logging.getLogger(__name__)
@@ -62,7 +62,7 @@ class FormularioAcceso(AuthenticationForm):
                 raise self._error("sin_permiso") from None
             except ServicioNoDisponible as e:
                 intento.anular()
-                log.error("el directorio no está disponible: %s", type(e.__cause__).__name__)
+                log.error("el directorio no está disponible: %s", motivo(e.__cause__))
                 raise self._error("no_disponible") from None
             intento.correcto()
             return datos
