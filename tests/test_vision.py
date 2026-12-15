@@ -20,6 +20,8 @@ from test_reconocimiento import escaneado
 
 con_tesseract = pytest.mark.skipif(not shutil.which("tesseract"), reason="sin Tesseract")
 LINEAS = ["Resolución del expediente", "Comparece Ana Ruiz Gómez", "con DNI 12345678Z", "en Ávila."]
+# Lo que hay en la imagen difiere de lo que «lee» el modelo simulado: así se distingue cada lectura.
+EN_IMAGEN = [linea.replace("12345678Z", "12345678H") for linea in LINEAS]
 
 
 # --- Respuesta del modelo
@@ -116,7 +118,7 @@ def configuracion(vision="siempre", nombre="vision-1", confianza=70):
 def leer_doc(monkeypatch, settings, config, responder=lambda c: respuesta(LINEAS)):
     settings.LITELLM_BASE_URL = "http://litellm.test/v1"
     llamadas = litellm(monkeypatch, responder)
-    datos, _ = escaneado(texto=LINEAS)  # Tesseract lee la Z del DNI como un 7
+    datos, _ = escaneado(texto=EN_IMAGEN)
     e = Extraido(extraer(datos))
     avisos, uso = lectura.leer_escaneadas(datos, e, config)
     return e, avisos, uso, llamadas
@@ -137,10 +139,10 @@ def test_la_vision_complementa_a_tesseract(monkeypatch, settings):
     e, avisos, uso, llamadas = leer_doc(monkeypatch, settings, configuracion())
     assert avisos == []
     assert e.texto.count("Ana Ruiz Gómez") == 2  # las dos lecturas
-    assert "123456787" in e.texto  # lo de Tesseract se conserva
+    assert "12345678H" in e.texto  # lo de Tesseract se conserva
     i = e.texto.index("12345678Z")
     [z] = e.zonas(i, i + 9)
-    j = e.texto.index("123456787")
+    j = e.texto.index("12345678H")
     assert z == e.zonas(j, j + 9)[0] and z.origen == RECONOCIDO  # con la posición de Tesseract
     assert (uso.llamadas, uso.tokens_entrada, uso.tokens_salida) == (1, 1000, 50)
     imagen = llamadas[0]["messages"][0]["content"][1]["image_url"]["url"]
