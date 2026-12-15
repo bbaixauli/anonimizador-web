@@ -8,7 +8,9 @@ import csv
 from datetime import datetime, time, timedelta
 
 from django import forms
-from django.contrib.auth.decorators import permission_required
+from django.contrib.auth.decorators import permission_required, user_passes_test
+from django.contrib.auth.models import Group
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Sum
 from django.http import StreamingHttpResponse
 from django.shortcuts import render
@@ -20,6 +22,7 @@ from django.views.decorators.http import require_safe
 from trabajos.models import Consumo
 from usuarios.roles import Permiso
 
+from . import cuadro as cifras
 from .models import Operacion, Registro, Resultado
 from .registro import registrar
 
@@ -231,3 +234,35 @@ def consumo(request):
             "parametros": request.GET.urlencode(),
         },
     )
+
+
+class FiltroCuadro(Periodo):
+    grupo = forms.ChoiceField(label=gettext_lazy("Grupo"), required=False)
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.fields["grupo"].choices = [
+            ("", gettext_lazy("Todos")),
+            *((g, g) for g in Group.objects.order_by("name").values_list("name", flat=True)),
+        ]
+
+
+def _ve_el_cuadro(u):
+    if u.has_perm(Permiso.CONSULTAR_AUDITORIA) or u.has_perm(Permiso.ADMINISTRAR):
+        return True
+    raise PermissionDenied
+
+
+@user_passes_test(_ve_el_cuadro)
+@require_safe
+def cuadro(request):
+    """Uso y estado del sistema. Por defecto, los últimos 30 días."""
+    hoy = timezone.localdate()
+    filtro = FiltroCuadro(
+        request.GET or {"desde": (hoy - timedelta(days=29)).isoformat(), "hasta": hoy.isoformat()}
+    )
+    desde, hasta = filtro.limites()
+    grupo = filtro.cleaned_data.get("grupo", "") if filtro.is_valid() else ""
+    if request.method == "GET" and not request.headers.get("HX-Request"):
+        registrar(Operacion.CONSULTAR_AUDITORIA, request=request, vista="cuadro")
+    return render(request, "auditoria/cuadro.html", {"filtro": filtro, **cifras.cifras(desde, hasta, grupo)})

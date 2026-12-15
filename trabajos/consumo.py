@@ -125,6 +125,9 @@ def reservar(trabajo: Trabajo) -> list[Superado]:
                 documento=pk,
                 paginas=p,
                 token=trabajo.token_id,
+                tipo=trabajo.tipo,
+                procedimiento=trabajo.configuracion.get("procedimiento", ""),
+                modo=trabajo.configuracion.get("modo", ""),
             )
             for pk, p in documentos
         ]
@@ -132,23 +135,23 @@ def reservar(trabajo: Trabajo) -> list[Superado]:
     return superados
 
 
-def confirmar(documento: Documento, uso: dict, segundos: float) -> None:
-    """Anota lo que ha consumido realmente un documento terminado."""
+def confirmar(documento: Documento, uso: dict, segundos: float, infotipos: dict | None = None) -> None:
+    """Anota lo que ha consumido realmente un documento terminado y cuántos datos de cada tipo ha ocultado."""
     cifras = {k: int(uso.get(k, 0)) for k in ("caracteres", "tokens_entrada", "tokens_salida", "llamadas")}
     if "paginas" in uso:
         cifras["paginas"] = int(uso["paginas"])
     Consumo.objects.update_or_create(
         documento=documento.pk,
         defaults=cifras
-        | {"estado": Consumo.Estado.CONSUMIDO, "segundos": segundos}
+        | {"estado": Consumo.Estado.CONSUMIDO, "segundos": segundos, "infotipos": dict(infotipos or {})}
         | {"usuario_id": documento.trabajo.propietario_id, "trabajo": documento.trabajo_id},
     )
 
 
-def anular(*documentos) -> None:
-    """Los documentos que fallan o se cancelan no cuentan para los límites."""
+def anular(*documentos, error: str = "") -> None:
+    """Los documentos que fallan o se cancelan no cuentan para los límites. `error`: el código, si ha fallado."""
     Consumo.objects.filter(documento__in=documentos).exclude(estado=Consumo.Estado.CONSUMIDO).update(
-        estado=Consumo.Estado.ANULADO
+        estado=Consumo.Estado.ANULADO, error=error
     )
 
 

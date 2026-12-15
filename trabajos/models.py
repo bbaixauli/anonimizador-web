@@ -116,6 +116,7 @@ class Trabajo(models.Model):
             )
             if not cambiados:
                 raise ValueError("el trabajo ya se ha enviado")
+            self.configuracion = fija
             documentos = list(self.documentos.values_list("pk", flat=True))
             if not documentos:
                 raise ValueError("el trabajo no tiene documentos")
@@ -321,6 +322,12 @@ class Consumo(models.Model):
     llamadas = models.PositiveIntegerField(default=0)
     segundos = models.FloatField(default=0)
     token = models.UUIDField(null=True, db_index=True)  # si el trabajo se creó con la API
+    # Para el cuadro de mando, que debe seguir cuadrando cuando el trabajo ya se ha borrado.
+    tipo = models.CharField(max_length=10, blank=True)
+    procedimiento = models.CharField(max_length=20, blank=True)
+    modo = models.CharField(max_length=20, blank=True)
+    infotipos = models.JSONField(default=dict)  # datos ocultados por tipo de dato: solo cifras
+    error = models.CharField(max_length=40, blank=True)  # código del error, si ha fallado
 
     class Meta:
         indexes = [models.Index(fields=["usuario", "fecha"]), models.Index(fields=["fecha"])]  # noqa: RUF012

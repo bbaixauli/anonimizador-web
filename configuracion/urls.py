@@ -48,6 +48,7 @@ urlpatterns = [
     path("api/v1/lotes/<uuid:pk>/zip/", v1.zip, name="api_zip"),
     path("auditoria/", auditoria.auditoria, name="auditoria"),
     path("auditoria/consumo/", auditoria.consumo, name="informe_consumo"),
+    path("cuadro/", auditoria.cuadro, name="cuadro"),
     path("consumo/", trabajos.mi_consumo, name="consumo"),
     path("trabajos/<uuid:pk>/", trabajos.detalle, name="trabajo"),
     path("trabajos/<uuid:pk>/repetir/", trabajos.repetir, name="repetir"),
