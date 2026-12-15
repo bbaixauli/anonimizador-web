@@ -85,7 +85,8 @@ def test_la_verificacion_ve_lo_mismo_que_el_inspector(corpus, id):
     [t] = [t for t in indice["trampas"] if t["id"] == id]
     valores = list(dict.fromkeys([a["valor"] for a in t["anotaciones"]] + t["ocultos"]))
     tachado, _info = tachar_valores((destino / t["pdf"]).read_bytes(), valores)
-    vistos = {f["lugar"] for f in comprobar(contenido(tachado)["lugares"], valores)}
+    mismo = {"páginas": "aspecto"}  # el inspector llama «aspecto» a la página leída con OCR
+    vistos = {mismo.get(f["lugar"], f["lugar"]) for f in comprobar(contenido(tachado)["lugares"], valores)}
     assert vistos == set(inspeccionar(tachado, valores))
 
 
