@@ -28,3 +28,7 @@ def escribir(datos: bytes, ruta: str):
     with open(ruta, "wb") as f:
         f.write(b"x" * 10000)
         f.flush()
+
+
+def fichero(datos: bytes):
+    return {"tamano": len(datos)}, datos[::-1]

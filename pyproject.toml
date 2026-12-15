@@ -13,6 +13,7 @@ dependencies = [
     "gunicorn>=27.0.1",
     "httpx>=0.29.0",
     "numpy>=2",
+    "pikepdf>=10",
     "pillow>=12",
     "psycopg[binary]>=3.3.10",
     "pymupdf>=1.28.2,<2",

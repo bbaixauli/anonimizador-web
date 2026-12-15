@@ -216,3 +216,8 @@ def test_guardar_cifra_nombre_y_contenido(django_user_model):
     assert docs[0].abrir(Contenido.Tipo.ORIGINAL) == datos
     for c in Contenido.objects.all():
         assert b"Ana Ruiz" not in bytes(c.datos) and b"%PDF" not in bytes(c.datos)
+
+
+def test_aislado_devuelve_un_fichero():
+    informe, datos = ejecutar("tests.ayuda_aislado:fichero", b"abc\0", memoria_mb=512, segundos=5)
+    assert informe == {"tamano": 4} and datos == b"\0cba"

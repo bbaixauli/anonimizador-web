@@ -423,3 +423,23 @@ class Extraido:
             for i, p in enumerate(self.paginas)
             if p.get("confianza_ocr") is not None and p["confianza_ocr"] < minima
         ]
+
+
+def tachaduras(extraido: Extraido, hallazgos, sustitutos: list[str]) -> list[dict]:
+    """Lo que hay que tachar en el PDF (ver `motor.redaccion.tachar`) por cada hallazgo y su sustituto.
+
+    Una máscara de barras se dibuja como barra. Un hallazgo que no se puede situar es un error: no se
+    puede entregar un documento sin saber si el dato sigue en él.
+    """
+    salida = []
+    for h, s in zip(hallazgos, sustitutos, strict=True):
+        zonas = extraido.zonas(h.inicio, h.fin)
+        if not zonas:
+            raise ValueError("hay un dato que no se puede situar en el documento")
+        salida.append(
+            {
+                "zonas": [[z.pagina, *z.caja, z.origen] for z in zonas],
+                "sustituto": "" if set(s) <= {"█"} else s,
+            }
+        )
+    return salida
