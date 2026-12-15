@@ -11,14 +11,15 @@
 <p>{% translate "Puedes cerrar esta página: el trabajo continúa." %}</p>
 <form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro">{% translate "Cancelar el trabajo" %}</button></form>
 {% endif %}
-{% for d in documentos %}
+{% if not lote %}{% for d in documentos %}
 {% if d.error %}
 <div class="aviso aviso-error"><p class="aviso-titulo">{% if documentos|length > 1 %}{% blocktranslate with n=d.orden %}Documento {{ n }}{% endblocktranslate %}{% else %}{% translate "No se ha podido procesar" %}{% endif %}</p><p>{{ d.mensaje_error }}</p></div>
 {% endif %}
 {% for a in d.mensajes_avisos %}<div class="aviso aviso-warning"><p>{{ a }}</p></div>{% endfor %}
-{% endfor %}
+{% endfor %}{% endif %}
 {% if resultado is not None %}{% include "trabajos/resultado_texto.html" %}{% endif %}
 {% if pdf %}{% include "trabajos/resultado_documento.html" %}{% endif %}
+{% if lote %}{% include "trabajos/resultado_lote.html" %}{% endif %}
 {% if tabla_hasta %}
 <h2>{% translate "Tabla de correspondencias" %}</h2>
 <p>{% blocktranslate with fecha=tabla_hasta|date:"j \d\e F \d\e Y" %}Relaciona cada seudónimo con el dato original. Se borrará el {{ fecha }}.{% endblocktranslate %}</p>

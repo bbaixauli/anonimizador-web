@@ -187,11 +187,14 @@ class Ficheros(forms.Form):
         error_messages={"required": _("Elige al menos un documento.")},
     )
 
-    def __init__(self, *args, request=None, ya: int = 0, maximo: int | None = None, subidos=(), **kw):
+    def __init__(
+        self, *args, request=None, ya: int = 0, maximo: int | None = None, subidos=(), anadir=False, **kw
+    ):
         """`ya`: documentos que ya tiene el trabajo, que cuentan para el máximo por lote.
 
         `maximo`: documentos por trabajo; por defecto, el máximo por lote. `subidos`: nombres de los que ya se
-        han subido en un paso anterior. Si hay alguno, no hace falta elegir otro: uno nuevo los sustituye.
+        han subido en un paso anterior. Si hay alguno, no hace falta elegir otro. Los nuevos sustituyen a los
+        subidos o, con `anadir`, se añaden a ellos.
         """
         super().__init__(*args, **kw)
         documentos = leer("documentos")
@@ -209,7 +212,19 @@ class Ficheros(forms.Form):
             campo.help_text = _(
                 "Hasta %(n)s documentos de %(mb)s MB y %(paginas)s páginas como mucho cada uno."
             ) % {"n": self.maximo, "mb": documentos.tamano, "paginas": documentos.paginas}
-        if subidos:
+        if subidos and anadir:
+            campo.required = False
+            campo.help_text = format_lazy(
+                "{} {}",
+                ngettext_lazy(
+                    "Ya has subido %(n)s documento. Los que elijas se añaden.",
+                    "Ya has subido %(n)s documentos. Los que elijas se añaden.",
+                    len(subidos),
+                )
+                % {"n": len(subidos)},
+                campo.help_text,
+            )
+        elif subidos:
             campo.required = False
             campo.help_text = format_lazy(
                 "{} {}",
@@ -260,3 +275,19 @@ class ConfiguracionDocumento(QueOcultar, Salida):
         "capa_texto",
         "conservar_codigos",
     )
+
+
+class ConfiguracionLote(ConfiguracionDocumento):
+    coherente = forms.BooleanField(
+        label=_("El mismo seudónimo para el mismo dato en todos los documentos"),
+        required=False,
+        initial=True,
+        help_text=_(
+            "Permite relacionar los documentos entre sí. Si no, cada documento tiene sus propios seudónimos."
+        ),
+    )
+
+    def __init__(self, *args, pseudonimizar: bool = True, **kw):
+        super().__init__(*args, **kw)
+        if not pseudonimizar:
+            del self.fields["coherente"]

@@ -1,0 +1,9 @@
+{% load i18n %}
+<section class="subidos" aria-labelledby="titulo-subidos">
+<h2 id="titulo-subidos">{% blocktranslate count n=subidos|length %}{{ n }} documento subido{% plural %}{{ n }} documentos subidos{% endblocktranslate %}</h2>
+<ol tabindex="0" aria-labelledby="titulo-subidos">{% for nombre in subidos %}<li>{{ nombre }}</li>{% endfor %}</ol>
+<form method="post" hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML" hx-disabled-elt="find button">
+  {% csrf_token %}
+  <button class="secundario" name="vaciar" value="1">{% translate "Quitar todos" %}</button>
+</form>
+</section>

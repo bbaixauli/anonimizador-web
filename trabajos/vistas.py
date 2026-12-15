@@ -16,7 +16,8 @@ from nucleo.asistente import estados
 from usuarios.roles import Permiso
 
 from . import correspondencias as tabla
-from .asistentes import ASISTENTES
+from .asistentes import ASISTENTES, repetir_lote
+from .formularios import Ficheros
 from .models import Contenido, Correspondencias, Documento, Trabajo
 
 usuario = permission_required(Permiso.CREAR_TRABAJOS, raise_exception=True)
@@ -109,7 +110,28 @@ def detalle(request, pk):
         contexto["resultado"] = _partes(_resultado(documentos[0])) if documentos else None
     elif t.tipo == Trabajo.Tipo.DOCUMENTO:
         contexto["pdf"] = next((d for d in documentos if d.estado == Documento.Estado.TERMINADO), None)
+    else:
+        contexto["lote"] = True
+        contexto["fallidos"] = [d.orden for d in documentos if d.estado == Documento.Estado.FALLIDO]
     return render(request, "trabajos/detalle.html", contexto)
+
+
+@usuario
+@require_http_methods(["GET", "HEAD", "POST"])
+def repetir(request, pk):
+    """Nuevo lote con la configuración de otro, para volver a subir los documentos que fallaron.
+
+    Los originales se borran siempre al terminar: hay que elegirlos de nuevo.
+    """
+    t = propio(request, pk)
+    fallidos = list(t.documentos.filter(estado=Documento.Estado.FALLIDO).values_list("orden", flat=True))
+    if t.tipo != Trabajo.Tipo.LOTE or t.activo or not fallidos or t.privado is None:
+        raise Http404
+    form = Ficheros(request.POST or None, request.FILES or None, request=request, maximo=len(fallidos))
+    if request.method == "POST" and form.is_valid():
+        nuevo = repetir_lote(t, form.cleaned_data["ficheros"], request)
+        return redirect("trabajo", nuevo.pk)
+    return render(request, "trabajos/repetir.html", {"trabajo": t, "fallidos": fallidos, "form": form})
 
 
 @usuario

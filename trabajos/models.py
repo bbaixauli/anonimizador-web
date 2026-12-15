@@ -80,7 +80,7 @@ class Trabajo(models.Model):
 
     def enviar(self, configuracion: dict) -> None:
         """Fija la configuración y pone los documentos en la cola. Cambiarla después no afecta al trabajo."""
-        from .tareas import encolar
+        from .tareas import encolar, turno
 
         fija = configuracion | {s: vars(leer(s)) for s in ("modelo", "lectura", "proceso", "retencion")}
         with transaction.atomic():
@@ -92,8 +92,11 @@ class Trabajo(models.Model):
             documentos = list(self.documentos.values_list("pk", flat=True))
             if not documentos:
                 raise ValueError("el trabajo no tiene documentos")
-            for pk in documentos:
-                encolar(pk)
+            if self.tipo == self.Tipo.LOTE:
+                turno(self.propietario_id)  # los documentos del lote entran en la cola poco a poco
+            else:
+                for pk in documentos:
+                    encolar(pk)
         self.refresh_from_db()
 
     def cancelar(self) -> bool:

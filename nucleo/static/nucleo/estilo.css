@@ -115,6 +115,10 @@ button:hover, .boton:hover { background: var(--principal-fuerte); border-color: 
 .acciones { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
 .perfil { border-bottom: 1px solid var(--linea); padding-bottom: 1.5rem; margin-bottom: 2rem; }
 .perfil .acciones { margin-top: 0; }
+.subidos { border-bottom: 1px solid var(--linea); padding-bottom: 1.5rem; margin-bottom: 2rem; }
+.subidos h2 { margin-top: 0; }
+.subidos ol { max-height: 15rem; overflow-y: auto; }
+.nota { color: var(--texto-suave); margin: .3rem 0 0; }
 .htmx-request button { opacity: .65; cursor: progress; }
 
 /* Avisos: además del color, cada uno lleva su título */

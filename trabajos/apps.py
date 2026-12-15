@@ -12,3 +12,4 @@ class TrabajosConfig(AppConfig):
 
         PROCESADORES["texto"] = procesar_texto
         PROCESADORES["documento"] = procesar_documento
+        PROCESADORES["lote"] = procesar_documento  # cada documento del lote, por separado

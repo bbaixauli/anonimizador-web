@@ -5,7 +5,7 @@ from catalogo import vistas as catalogo
 from nucleo import vistas
 from parametros import vistas as parametros
 from trabajos import vistas as trabajos
-from trabajos.asistentes import AsistenteDocumento, AsistenteTexto
+from trabajos.asistentes import AsistenteDocumento, AsistenteLote, AsistenteTexto
 from usuarios.formularios import FormularioAcceso
 
 GLOBAL = {"global_": True}
@@ -32,7 +32,10 @@ urlpatterns = [
     path(
         "documento/<uuid:pk>/<slug:paso>/", trabajos.usuario(AsistenteDocumento.as_view()), name="documento"
     ),
+    path("lote/", trabajos.usuario(AsistenteLote.as_view()), {"paso": "fichero"}, name="lote"),
+    path("lote/<uuid:pk>/<slug:paso>/", trabajos.usuario(AsistenteLote.as_view()), name="lote"),
     path("trabajos/<uuid:pk>/", trabajos.detalle, name="trabajo"),
+    path("trabajos/<uuid:pk>/repetir/", trabajos.repetir, name="repetir"),
     path(
         "trabajos/<uuid:pk>/documentos/<int:orden>/",
         trabajos.descargar_documento,

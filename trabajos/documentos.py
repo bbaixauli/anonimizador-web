@@ -58,7 +58,7 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
         extraido.texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
     )
     avisos += avisos_deteccion
-    transformado = transformar(extraido.texto, hallazgos, trabajo)
+    transformado = transformar(extraido.texto, hallazgos, trabajo, documento)
     try:
         lista = tachaduras(extraido, hallazgos, transformado.sustitutos)
     except ValueError:

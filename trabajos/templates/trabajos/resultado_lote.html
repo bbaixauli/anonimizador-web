@@ -1,0 +1,31 @@
+{% load i18n %}
+{% if not trabajo.activo %}
+<div class="aviso aviso-warning">
+  <p class="aviso-titulo">{% translate "Revisa los resultados antes de usarlos" %}</p>
+  <p>{% translate "Se ha comprobado que los documentos ya no contienen los datos detectados, pero puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}</p>
+</div>
+{% endif %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-documentos">
+<table>
+  <caption id="titulo-documentos">{% translate "Documentos del lote" %}</caption>
+  <thead><tr><th scope="col" class="numero">{% translate "Posición" %}</th><th scope="col">{% translate "Estado" %}</th><th scope="col">{% translate "Resultado" %}</th></tr></thead>
+  <tbody>{% for d in documentos %}<tr>
+    <td class="numero">{{ d.orden }}</td>
+    <td>{{ d.get_estado_display }}{% if d.estado == "en_proceso" %} ({{ d.progreso }} %){% endif %}</td>
+    <td>{% if d.estado == "terminado" %}<a href="{% url 'descargar_documento' trabajo.pk d.orden %}" download>{% blocktranslate with n=d.orden %}Descargar el documento {{ n }}{% endblocktranslate %}</a>{% elif d.error %}{{ d.mensaje_error }}{% endif %}{% for a in d.mensajes_avisos %}<p class="nota">{{ a }}</p>{% endfor %}</td>
+  </tr>{% endfor %}</tbody>
+</table>
+</div>
+{% if fallidos and not trabajo.activo %}
+<p><a class="boton secundario" href="{% url 'repetir' trabajo.pk %}">{% translate "Volver a procesar los que han fallado" %}</a></p>
+{% endif %}
+{% if not trabajo.activo %}<p>{% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}Los documentos originales ya se han borrado. Los resultados se borrarán el {{ fecha }}.{% endblocktranslate %}</p>{% endif %}
+{% if datos %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-recuento">
+<table class="estrecha">
+  <caption id="titulo-recuento">{% translate "Datos ocultados" %}</caption>
+  <thead><tr><th scope="col">{% translate "Tipo de dato" %}</th><th scope="col" class="numero">{% translate "Veces" %}</th></tr></thead>
+  <tbody>{% for nombre, n in datos %}<tr><td>{{ nombre }}</td><td class="numero">{{ n }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
