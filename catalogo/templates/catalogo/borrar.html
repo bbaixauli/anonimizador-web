@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% blocktranslate with nombre=elemento.nombre %}Borrar «{{ nombre }}»{% endblocktranslate %}{% endblock %}
+{% block contenido %}
+<h1>{% blocktranslate with nombre=elemento.nombre %}¿Borrar «{{ nombre }}»?{% endblocktranslate %}</h1>
+<p>{% translate "No se puede deshacer. Los trabajos ya hechos no cambian." %}</p>
+<form method="post">{% csrf_token %}
+  <div class="acciones">
+    <button class="peligro">{% translate "Borrar" %}</button>
+    <a class="boton secundario" href="{% url volver %}">{% translate "Volver sin borrar" %}</a>
+  </div>
+</form>
+{% endblock %}

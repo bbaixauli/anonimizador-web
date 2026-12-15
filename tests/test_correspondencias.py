@@ -143,8 +143,8 @@ def test_descarga(client, gestor):
     r = client.get(f"/trabajos/{t.pk}/correspondencias/")
     assert filas(r) == [
         ["Seudónimo", "Tipo de dato", "Dato original"],
-        ["[PER_1]", "PERSONA", "Ana Ruiz"],
-        ["[PER_1]", "PERSONA", "RUIZ, ANA"],
+        ["[PER_1]", "Nombres y apellidos", "Ana Ruiz"],
+        ["[PER_1]", "Nombres y apellidos", "RUIZ, ANA"],
     ]
     assert r["Cache-Control"] == "no-store" and "attachment" in r["Content-Disposition"]
     a = Registro.objects.get()

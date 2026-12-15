@@ -9,6 +9,7 @@ from dataclasses import asdict
 
 from django.db import transaction
 
+from catalogo.predefinidos import NOMBRES
 from motor.sustitucion import Entidad
 from nucleo.cifrado import cifrar, descifrar
 
@@ -20,9 +21,10 @@ def _contexto(pk) -> str:
     return f"correspondencias:{pk}"
 
 
-def _abrir(c: Correspondencias) -> dict[str, Entidad]:
+def _abrir(c: Correspondencias) -> tuple[dict[str, Entidad], dict[str, str]]:
+    """Las entidades y el nombre de cada infotipo, que se guarda por si el trabajo ya no lo conserva."""
     datos = json.loads(descifrar(c.datos, _contexto(c.pk)))
-    return {clave: Entidad(**e) for clave, e in datos.items()}
+    return {clave: Entidad(**e) for clave, e in datos["entidades"].items()}, datos["nombres"]
 
 
 @contextmanager
@@ -36,10 +38,12 @@ def entidades(trabajo: Trabajo) -> Iterator[dict[str, Entidad]]:
         if not Trabajo.objects.select_for_update().filter(pk=trabajo.pk, estado__in=Trabajo.ACTIVOS).exists():
             raise Cancelado
         c = Correspondencias.objects.filter(pk=trabajo.pk).first()
-        datos = _abrir(c) if c else {}
+        datos = _abrir(c)[0] if c else {}
         yield datos
         if datos:
-            texto = json.dumps({clave: asdict(e) for clave, e in datos.items()}, ensure_ascii=False)
+            nombres = {k: i.get("nombre", k) for k, i in trabajo.abrir_privado().get("infotipos", {}).items()}
+            entidades = {clave: asdict(e) for clave, e in datos.items()}
+            texto = json.dumps({"entidades": entidades, "nombres": nombres}, ensure_ascii=False)
             cifrado = cifrar(texto.encode(), _contexto(trabajo.pk))
             Correspondencias.objects.update_or_create(trabajo=trabajo, defaults={"datos": cifrado})
 
@@ -54,6 +58,8 @@ def csv(c: Correspondencias) -> bytes:
     salida = io.StringIO()
     filas = _csv.writer(salida, delimiter=";")
     filas.writerow(["Seudónimo", "Tipo de dato", "Dato original"])
-    for e in _abrir(c).values():
-        filas.writerows([_celda(e.sustituto), e.infotipo, _celda(original)] for original in e.originales)
+    entidades, nombres = _abrir(c)
+    for e in entidades.values():
+        nombre = nombres.get(e.infotipo) or str(NOMBRES.get(e.infotipo, e.infotipo))
+        filas.writerows([_celda(e.sustituto), _celda(nombre), _celda(original)] for original in e.originales)
     return salida.getvalue().encode("utf-8-sig")

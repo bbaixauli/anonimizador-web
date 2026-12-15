@@ -79,7 +79,9 @@ def propagar(texto: str, detecciones: list[Deteccion]) -> list[Deteccion]:
     localizador, valores = Localizador(texto), {}
     for d in detecciones:
         valor = texto[d.inicio : d.fin]
-        valores.setdefault((d.infotipo, valor), d)
+        # Un número corto («2024») puede ser un dato en un sitio y el año en todos los demás.
+        if not re.fullmatch(r"\W*(?:\d\W*){1,4}", valor):
+            valores.setdefault((d.infotipo, valor), d)
         if d.infotipo == "PERSONA":
             # «Ana Ruiz Gil» también puede aparecer como «Ana Ruiz» o «Ruiz Gil», pero no se busca «Ruiz» solo:
             # muchos apellidos son palabras corrientes.

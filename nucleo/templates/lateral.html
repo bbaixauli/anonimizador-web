@@ -1,0 +1,5 @@
+{% load i18n %}<nav aria-label="{% translate 'Secciones' %}" class="lateral">
+  <ul>
+    {% for url, titulo, actual in lateral %}<li><a href="{{ url }}"{% if actual %} aria-current="page"{% endif %}>{{ titulo }}</a></li>{% endfor %}
+  </ul>
+</nav>

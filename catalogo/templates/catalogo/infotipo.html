@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% if actual %}{{ actual.nombre }}{% else %}{% translate "Nuevo tipo de dato" %}{% endif %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  {% include "lateral.html" %}
+  <div>
+    <h1>{% if actual %}{{ actual.nombre }}{% else %}{% translate "Nuevo tipo de dato" %}{% endif %}</h1>
+    {% include "errores_formulario.html" %}
+    {% if prueba is not None %}
+    <h2 id="titulo-prueba">{% translate "Resultado de la prueba" %}</h2>
+    {% if aviso %}<div class="aviso aviso-warning" role="alert"><p>{{ aviso }}</p></div>{% endif %}
+    <div class="resultado" tabindex="0" role="region" aria-labelledby="titulo-prueba" data-prueba>{% for parte, marcada in prueba %}{% if marcada %}<mark>{{ parte }}</mark>{% else %}{{ parte }}{% endif %}{% endfor %}</div>
+    <p>{% translate "Lo detectado aparece resaltado. Todavía no se ha guardado." %}</p>
+    {% endif %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% for campo in form.visible_fields %}{% if campo.name != "prueba" %}{{ campo.as_field_group }}{% endif %}{% endfor %}
+      <h2>{% translate "Probar" %}</h2>
+      {{ form.prueba.as_field_group }}
+      <div class="acciones">
+        <button>{% translate "Guardar" %}</button>
+        <button class="secundario" name="probar" value="1">{% translate "Probar" %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

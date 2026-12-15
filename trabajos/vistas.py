@@ -42,11 +42,13 @@ def _partes(resultado: dict | None) -> list[tuple[str, bool]] | None:
     return [p for p in [*partes, (texto[fin:], False)] if p[0]]
 
 
-def _recuento(documentos) -> list[tuple[str, int]]:
+def _recuento(documentos, nombres: dict[str, str]) -> list[tuple[str, int]]:
     total = Counter()
     for d in documentos:
         total.update(d.resumen)
-    return [(NOMBRES.get(infotipo, infotipo), n) for infotipo, n in total.most_common()]
+    return [
+        (nombres.get(infotipo) or NOMBRES.get(infotipo, infotipo), n) for infotipo, n in total.most_common()
+    ]
 
 
 @usuario
@@ -77,7 +79,9 @@ def detalle(request, pk):
         "trabajo": t,
         "documentos": documentos,
         "tabla_hasta": tabla_hasta,
-        "datos": _recuento(documentos),
+        "datos": _recuento(
+            documentos, {c: i["nombre"] for c, i in t.abrir_privado().get("infotipos", {}).items()}
+        ),
     }
     if t.estado == Trabajo.Estado.BORRADOR:
         return redirect(t.tipo, t.pk, "contenido")

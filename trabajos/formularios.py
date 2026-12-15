@@ -4,7 +4,6 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext_lazy
 
-from catalogo.predefinidos import GRUPOS
 from motor.sustitucion import MODOS, Modo, Procedimiento
 from parametros.valores import leer
 
@@ -83,8 +82,6 @@ class QueOcultar(forms.Form):
     infotipos = forms.MultipleChoiceField(
         label=_("Datos que se deben ocultar"),
         widget=forms.CheckboxSelectMultiple,
-        choices=[(grupo, list(infotipos.items())) for grupo, infotipos in GRUPOS],
-        initial=[codigo for _grupo, infotipos in GRUPOS for codigo in infotipos],
         error_messages={"required": _("Elige al menos un tipo de dato.")},
     )
     excepciones = forms.CharField(
@@ -97,6 +94,14 @@ class QueOcultar(forms.Form):
             "dato completo, sin distinguir mayúsculas ni tildes."
         ),
     )
+
+    def __init__(self, *args, disponibles: list[tuple[str, dict[str, dict]]], **kw):
+        super().__init__(*args, **kw)
+        campo = self.fields["infotipos"]
+        campo.choices = [
+            (g, [(c, d["nombre"]) for c, d in infotipos.items()]) for g, infotipos in disponibles
+        ]
+        campo.initial = [c for _g, infotipos in disponibles for c in infotipos]
 
     def clean_excepciones(self) -> list[str]:
         lineas = (" ".join(x.split()) for x in self.cleaned_data["excepciones"].splitlines())

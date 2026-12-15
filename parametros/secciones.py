@@ -3,6 +3,8 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from catalogo.predefinidos import GRUPOS
+
 
 def _entero(etiqueta, defecto, minimo, maximo, ayuda=""):
     rango = _("Entre %(minimo)s y %(maximo)s.") % {"minimo": minimo, "maximo": maximo}
@@ -132,6 +134,20 @@ class Retencion(Seccion):
     auditoria = _entero(_("Días que se conserva la auditoría"), 730, 30, 3650)
 
 
+class Infotipos(Seccion):
+    titulo = _("Tipos de dato predefinidos")
+    descripcion = _("Los propios de la organización se crean en «Tipos de dato globales».")
+
+    desactivados = forms.MultipleChoiceField(
+        label=_("Tipos de dato que no se ofrecen"),
+        required=False,
+        initial=[],
+        widget=forms.CheckboxSelectMultiple,
+        choices=[(grupo, list(infotipos.items())) for grupo, infotipos in GRUPOS],
+        help_text=_("No se pueden borrar, pero sí dejar de ofrecer. Los trabajos ya enviados no cambian."),
+    )
+
+
 class Seguridad(Seccion):
     titulo = _("Seguridad")
 
@@ -186,6 +202,7 @@ SECCIONES: dict[str, type[Seccion]] = {
     "lectura": Lectura,
     "documentos": Documentos,
     "proceso": Proceso,
+    "infotipos": Infotipos,
     "retencion": Retencion,
     "seguridad": Seguridad,
     "avisos": Avisos,

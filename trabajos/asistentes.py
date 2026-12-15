@@ -5,8 +5,7 @@ from django.utils.translation import gettext_lazy as _
 
 from auditoria.models import Operacion
 from auditoria.registro import registrar
-from motor.infotipos import INFOTIPOS
-from motor.sustitucion import ETIQUETAS
+from catalogo.infotipos import disponibles, todos
 from nucleo.asistente import Asistente, Paso
 
 from .formularios import FormaDeOcultar, QueOcultar, Texto
@@ -33,6 +32,11 @@ class AsistenteTrabajo(Asistente):
                 return redirect("trabajo", pk)
         return super().dispatch(request, *args, **kwargs)
 
+    def formulario(self, paso, datos=None, anteriores=None):
+        if paso.formulario is QueOcultar:
+            return QueOcultar(datos, disponibles=disponibles(self.request.user))
+        return super().formulario(paso, datos, anteriores)
+
     def leer(self) -> dict:
         return self.trabajo.abrir_privado().get("pasos", {}) if self.trabajo else {}
 
@@ -52,7 +56,7 @@ class AsistenteTrabajo(Asistente):
         raise NotImplementedError
 
     def completar(self, limpios):
-        datos = limpios["datos"]
+        datos, elegibles = limpios["datos"], todos(self.request.user)
         with transaction.atomic():
             t = (
                 Trabajo.objects.select_for_update()
@@ -64,10 +68,7 @@ class AsistenteTrabajo(Asistente):
                 # Las excepciones pueden ser nombres de personas: no van en la configuración, que no se cifra.
                 t.guardar_privado(
                     {
-                        "infotipos": {
-                            c: {"etiqueta": ETIQUETAS[c], "descripcion": INFOTIPOS[c].descripcion}
-                            for c in datos["infotipos"]
-                        },
+                        "infotipos": {c: elegibles[c] for c in datos["infotipos"]},
                         "excepciones": [{"termino": e} for e in datos["excepciones"]],
                     }
                 )

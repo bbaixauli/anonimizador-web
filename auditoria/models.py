@@ -16,6 +16,9 @@ class Operacion(models.TextChoices):
         "caducar_correspondencias",
         _("Eliminar las tablas de correspondencias caducadas"),
     )
+    CREAR_INFOTIPO = "crear_infotipo", _("Crear un tipo de dato")
+    CAMBIAR_INFOTIPO = "cambiar_infotipo", _("Modificar un tipo de dato")
+    BORRAR_INFOTIPO = "borrar_infotipo", _("Borrar un tipo de dato")
     CAMBIAR_CONFIGURACION = "cambiar_configuracion", _("Cambiar la configuración")
     COMPROBAR_CONEXION = "comprobar_conexion", _("Comprobar una conexión")
     CADUCAR_AUDITORIA = "caducar_auditoria", _("Eliminar la auditoría caducada")

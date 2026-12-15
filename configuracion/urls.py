@@ -1,11 +1,14 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
+from catalogo import vistas as catalogo
 from nucleo import vistas
 from parametros import vistas as parametros
 from trabajos import vistas as trabajos
 from trabajos.asistentes import AsistenteTexto
 from usuarios.formularios import FormularioAcceso
+
+GLOBAL = {"global_": True}
 
 urlpatterns = [
     path("", vistas.inicio, name="inicio"),
@@ -33,6 +36,19 @@ urlpatterns = [
         "trabajos/<uuid:pk>/correspondencias/borrar/",
         trabajos.borrar_correspondencias,
         name="borrar_correspondencias",
+    ),
+    path("tipos-de-dato/", catalogo.infotipos, name="infotipos"),
+    path("tipos-de-dato/nuevo/", catalogo.infotipo, name="infotipo"),
+    path("tipos-de-dato/<uuid:pk>/", catalogo.infotipo, name="infotipo"),
+    path("tipos-de-dato/<uuid:pk>/borrar/", catalogo.borrar_infotipo, name="borrar_infotipo"),
+    path("administracion/tipos-de-dato/", catalogo.infotipos, GLOBAL, name="infotipos_globales"),
+    path("administracion/tipos-de-dato/nuevo/", catalogo.infotipo, GLOBAL, name="infotipo_globales"),
+    path("administracion/tipos-de-dato/<uuid:pk>/", catalogo.infotipo, GLOBAL, name="infotipo_globales"),
+    path(
+        "administracion/tipos-de-dato/<uuid:pk>/borrar/",
+        catalogo.borrar_infotipo,
+        GLOBAL,
+        name="borrar_infotipo_globales",
     ),
     path("salir/", LogoutView.as_view(), name="salir"),
 ]
