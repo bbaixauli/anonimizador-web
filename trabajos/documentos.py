@@ -10,9 +10,11 @@ from collections.abc import Callable
 
 from motor.aislado import Limite, ejecutar
 from motor.extraccion import Extraido, tachaduras
+from motor.formatos import FORMATOS
 
 from . import consumo
 from .errores import ErrorProceso
+from .ficheros import procesar_fichero_texto
 from .lectura import leer_escaneadas
 from .models import Contenido, Documento
 from .procesadores import Salida
@@ -33,10 +35,17 @@ def opciones_de_salida(configuracion: dict) -> dict:
 
 
 def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> Salida:
+    clase = FORMATOS[documento.formato].clase
+    if clase == "texto":
+        return procesar_fichero_texto(documento, avanzar)
     trabajo = documento.trabajo
     configuracion = trabajo.configuracion
     proceso, idiomas = configuracion["proceso"], configuracion["lectura"]["idiomas"]
     salida = opciones_de_salida(configuracion)
+    imagen = clase == "imagen"
+    if imagen:
+        # Una imagen se trata siempre en modo seguro: el resultado se rehace desde los píxeles (motor.imagenes).
+        salida |= {"modo_seguro": True, "capa_texto": False}
 
     def aislado(funcion: str, datos: bytes, fallo: str, **argumentos):
         try:
@@ -47,6 +56,8 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
             raise ErrorProceso("documento_complejo" if e.motivo in ("memoria", "tiempo") else fallo) from None
 
     original = documento.abrir(Contenido.Tipo.ORIGINAL)
+    if imagen:
+        _info, original = aislado("motor.imagenes:a_pdf", original, "documento_no_valido")
     info, preparado = aislado("motor.redaccion:preparar", original, "documento_no_valido")
     del original
     avanzar(5)
@@ -87,12 +98,21 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
         _raster, resultado = aislado(
             "motor.rasterizar:rasterizar", resultado, "redaccion_fallo", capa_texto=salida["capa_texto"]
         )
-        avisos.append("modo_seguro_texto" if salida["capa_texto"] else "modo_seguro")
+        if not imagen:
+            avisos.append("modo_seguro_texto" if salida["capa_texto"] else "modo_seguro")
     avanzar(85)
 
     sustitutos = [s for s in transformado.sustitutos if s and not set(s) <= {"█"}]
     verificacion = verificar_pdf(resultado, valores, sustitutos, trabajo)
     log.info("verificación del documento %s: %s", documento.pk, verificacion)
+    if imagen:
+        # Se entrega en el formato original, rehecho con los píxeles verificados, y se vuelve a verificar tal
+        # como se entrega.
+        _info, resultado = aislado(
+            "motor.imagenes:de_pdf", resultado, "redaccion_fallo", formato=documento.formato
+        )
+        _info, comprobado = aislado("motor.imagenes:a_pdf", resultado, "verificacion_imposible")
+        verificar_pdf(comprobado, valores, sustitutos, trabajo)
     if info.get("firmado"):
         avisos.append("firmado")
     return Salida(

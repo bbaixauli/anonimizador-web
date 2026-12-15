@@ -5,6 +5,7 @@ from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext_lazy
 
+from motor.formatos import ACEPTA
 from motor.sustitucion import MODOS, Modo, Procedimiento
 from parametros.valores import leer
 
@@ -182,8 +183,8 @@ class Ficheros(forms.Form):
     """Subida de documentos. Cada fichero se valida por su contenido: ver `trabajos.subida`."""
 
     ficheros = CampoFicheros(
-        label=_("Documentos PDF"),
-        widget=VariosFicheros(attrs={"accept": "application/pdf,.pdf"}),
+        label=_("Documentos"),
+        widget=VariosFicheros(attrs={"accept": ACEPTA}),
         error_messages={"required": _("Elige al menos un documento.")},
     )
 
@@ -202,15 +203,18 @@ class Ficheros(forms.Form):
         self.maximo = maximo or documentos.ficheros
         campo = self.fields["ficheros"]
         if self.maximo == 1:
-            campo.label = _("Documento PDF")
-            campo.widget = forms.FileInput(attrs={"accept": "application/pdf,.pdf"})
-            campo.help_text = _("De %(mb)s MB y %(paginas)s páginas como mucho.") % {
+            campo.label = _("Documento")
+            campo.widget = forms.FileInput(attrs={"accept": ACEPTA})
+            campo.help_text = _(
+                "PDF, TXT, CSV, Markdown, JPG, PNG o TIFF, de %(mb)s MB y %(paginas)s páginas como mucho."
+            ) % {
                 "mb": documentos.tamano,
                 "paginas": documentos.paginas,
             }
         else:
             campo.help_text = _(
-                "Hasta %(n)s documentos de %(mb)s MB y %(paginas)s páginas como mucho cada uno."
+                "Hasta %(n)s documentos PDF, TXT, CSV, Markdown, JPG, PNG o TIFF, de %(mb)s MB y %(paginas)s "
+                "páginas como mucho cada uno."
             ) % {"n": self.maximo, "mb": documentos.tamano, "paginas": documentos.paginas}
         if subidos and anadir:
             campo.required = False

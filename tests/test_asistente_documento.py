@@ -87,7 +87,7 @@ def test_anonimizar_un_pdf(client, cola):
     descarga = Registro.objects.get(operacion="descargar_resultado")
     assert descarga.trabajo == t.pk and descarga.detalle == {"tipo": "documento", "orden": 1}
     html = client.get(f"/trabajos/{t.pk}/").content.decode()
-    assert "Revisa el resultado antes de usarlo" in html and "Descargar el PDF" in html
+    assert "Revisa el resultado antes de usarlo" in html and "Descargar el resultado" in html
     assert "expediente" not in html  # el nombre del fichero no aparece en el resultado
 
 
@@ -217,7 +217,7 @@ def test_con_navegador(web, cola, ancho, tmp_path):
     p.get_by_role("navigation").get_by_role("link", name="Anonimizar un documento").click()
     expect(titulo).to_have_text("Documento")
     comprobar()
-    p.get_by_label("Documento PDF").set_input_files(fichero)
+    p.get_by_label(re.compile(r"^Documento:?$")).set_input_files(fichero)
     continuar.click()
     expect(titulo).to_have_text("Cómo ocultar los datos")
     p.get_by_label("Indicar el tipo de dato", exact=False).first.check()
@@ -228,9 +228,26 @@ def test_con_navegador(web, cola, ancho, tmp_path):
     expect(p.get_by_role("progressbar")).to_be_visible()
     comprobar()
     procesar(cola.pop())
-    expect(p.get_by_role("link", name="Descargar el PDF")).to_be_visible()
+    expect(p.get_by_role("link", name="Descargar el resultado")).to_be_visible()
     expect(p.locator("#anuncios")).to_have_text("Terminado")
     comprobar()
     with p.expect_download() as descarga:
-        p.get_by_role("link", name="Descargar el PDF").click()
+        p.get_by_role("link", name="Descargar el resultado").click()
     assert descarga.value.suggested_filename == "documento-001-anonimizado.pdf"
+
+
+def test_un_csv_por_el_asistente(client, cola):
+    entrar(client, "usuario")
+    datos = b"nombre,lugar\nAna Ruiz,Albacete\n"
+    r = client.post("/documento/", {"ficheros": SimpleUploadedFile("lista.csv", datos, "text/csv")})
+    base = r["Location"].removesuffix("modo/")
+    client.post(f"{base}modo/", {"modo": "anonimizar:tokenizar"})
+    r = client.post(f"{base}datos/", {"infotipos": ["PERSONA", "LUGAR"]})
+    t = Trabajo.objects.get(pk=r["Location"].split("/")[2])
+    procesar(cola.pop())
+    t.refresh_from_db()
+    assert t.estado == "terminado", t.documentos.get().error
+    r = client.get(f"/trabajos/{t.pk}/documentos/1/")
+    assert r["Content-Type"] == "text/csv" and r["X-Content-Type-Options"] == "nosniff"
+    assert r["Content-Disposition"] == 'attachment; filename="documento-001-anonimizado.csv"'
+    assert r.content.decode() == "nombre,lugar\n[PER],[LUG]\n"

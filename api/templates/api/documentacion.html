@@ -3,7 +3,7 @@
 {% block contenido %}
 <h1>{% translate "API de lotes" %}</h1>
 {% if not activa %}<div class="aviso aviso-warning"><p>{% translate "La API no está activada en esta instalación." %}</p></div>{% endif %}
-<p>{% translate "Permite enviar lotes de documentos PDF desde otra aplicación. La configuración (qué datos ocultar y cómo) se fija al crear el token; las peticiones solo envían los ficheros. Se aplican las mismas comprobaciones, la misma verificación, los mismos límites y los mismos plazos de borrado que en la web." %}</p>
+<p>{% translate "Permite enviar lotes de documentos desde otra aplicación: PDF, TXT, CSV, Markdown, JPG, PNG y TIFF. Cada resultado se entrega en el formato de su original. La configuración (qué datos ocultar y cómo) se fija al crear el token; las peticiones solo envían los ficheros. Se aplican las mismas comprobaciones, la misma verificación, los mismos límites y los mismos plazos de borrado que en la web." %}</p>
 <p><a href="{% url 'tokens' %}">{% translate "Gestiona tus tokens" %}</a> · <a href="{% url 'openapi' %}">{% translate "Especificación OpenAPI" %}</a></p>
 <h2>{% translate "Autenticación" %}</h2>
 <p>{% translate "Envía el token en la cabecera «Authorization: Bearer …». Deja de funcionar si caduca, si lo revocas o si tu cuenta pierde el acceso a la aplicación." %}</p>

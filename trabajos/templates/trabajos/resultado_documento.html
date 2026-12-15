@@ -5,7 +5,7 @@
 </div>
 <h2>{% translate "Resultado" %}</h2>
 <div class="acciones">
-  <a class="boton" href="{% url 'descargar_documento' trabajo.pk pdf.orden %}" download>{% translate "Descargar el PDF" %}</a>
+  <a class="boton" href="{% url 'descargar_documento' trabajo.pk pdf.orden %}" download>{% translate "Descargar el resultado" %}</a>
   <a class="boton secundario" href="{% url 'documento' %}">{% translate "Procesar otro documento" %}</a>
 </div>
 <p>{% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}El documento original ya se ha borrado. El resultado se borrará el {{ fecha }}.{% endblocktranslate %}</p>
