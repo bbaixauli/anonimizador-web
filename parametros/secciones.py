@@ -103,11 +103,13 @@ class Proceso(Seccion):
     titulo = _("Proceso")
 
     umbral = _entero(
-        _("Confianza mínima de las detecciones, en porcentaje"),
+        _("Confianza mínima de las reglas, en porcentaje"),
         50,
         0,
         100,
-        _("Un valor más bajo oculta más datos, también alguno que no lo es."),
+        _(
+            "Un valor más bajo oculta más datos, también alguno que no lo es. No afecta a lo que encuentra el modelo."
+        ),
     )
     modo_seguro = _opciones(
         _("Modo seguro"),

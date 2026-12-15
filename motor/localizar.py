@@ -45,9 +45,7 @@ class Localizador:
         for banderas in (0, re.IGNORECASE):
             if tramos := [m.span() for m in re.finditer(patron, self.texto, banderas)]:
                 return tramos
-        if self._simple is None:
-            self._simple = simplificar(self.texto)
-        simple, posiciones = self._simple
+        simple, posiciones = self.simple
         objetivo = simplificar(valor)[0]
         if len(objetivo) < 3:
             return []
@@ -55,9 +53,36 @@ class Localizador:
         tramos = [t for t in tramos if self._limites(*t)] or self._aproximado(objetivo)
         return [(posiciones[a], posiciones[b - 1] + 1) for a, b in tramos]
 
+    @property
+    def simple(self) -> tuple[str, list[int]]:
+        if self._simple is None:
+            self._simple = simplificar(self.texto)
+        return self._simple
+
+    def todas(self, valor: str) -> list[tuple[int, int]]:
+        """Todas las apariciones, sin distinguir mayúsculas, tildes, espacios ni signos.
+
+        Si el valor es una sola palabra, debe empezar por mayúscula: «Rosa» es un nombre y «rosa» no.
+        """
+        simple, posiciones = self.simple
+        objetivo = simplificar(valor)[0]
+        if len(objetivo) < 3:
+            return []
+        palabra = valor.strip().isalpha()
+        tramos, i = [], -1
+        while (i := simple.find(objetivo, i + 1)) >= 0:
+            a, b = posiciones[i], posiciones[i + len(objetivo) - 1] + 1
+            if not self._limites(i, i + len(objetivo)) or (palabra and self.texto[a].islower()):
+                continue
+            # Los signos del valor («S.L.») también forman parte de él.
+            if cola := re.search(r"[^\w\s]+$", valor):
+                b += len(cola[0]) if self.texto.startswith(cola[0], b) else 0
+            tramos.append((a, b))
+        return tramos
+
     def _limites(self, a: int, b: int) -> bool:
         """No empieza ni acaba en mitad de una palabra: «Ana» no está en «Anabel»."""
-        simple, posiciones = self._simple
+        simple, posiciones = self.simple
         antes = a == 0 or posiciones[a] - posiciones[a - 1] != 1
         return antes and (b == len(simple) or posiciones[b] - posiciones[b - 1] != 1)
 
@@ -65,7 +90,7 @@ class Localizador:
         """Con una letra distinta, añadida o perdida, o dos a partir de 16. Los valores cortos, no."""
         if len(objetivo) < 6:
             return []
-        return aproximado(self._simple[0], objetivo, 1 + (len(objetivo) >= 16))
+        return aproximado(self.simple[0], objetivo, 1 + (len(objetivo) >= 16))
 
 
 def aproximado(texto: str, objetivo: str, errores: int) -> list[tuple[int, int]]:
