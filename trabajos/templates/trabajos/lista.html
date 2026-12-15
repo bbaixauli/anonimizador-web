@@ -3,6 +3,7 @@
 {% block cabeza %}{% if activos %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}{% endblock %}
 {% block contenido %}
 <h1>{% translate "Mis trabajos" %}</h1>
+<p><a href="{% url 'consumo' %}">{% translate "Consulta tu consumo y tus límites" %}</a></p>
 {% for t, frase in nuevos %}
 <div class="aviso {% if t.estado == 'terminado' %}aviso-success{% elif t.estado == 'parcial' %}aviso-warning{% else %}aviso-error{% endif %}">
   <p><a href="{% url 'trabajo' t.pk %}">{% blocktranslate with tipo=t.get_tipo_display fecha=t.creado|date:"j \d\e F, H:i" %}Tu trabajo de tipo «{{ tipo }}» del {{ fecha }}{% endblocktranslate %}</a> {{ frase }}.</p>

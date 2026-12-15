@@ -15,6 +15,9 @@ class Salida:
     contenidos: dict[Contenido.Tipo, bytes | str | list | dict]
     resumen: dict[str, int] = field(default_factory=dict)
     avisos: list[str] = field(default_factory=list)
+    uso: dict[str, int] = field(
+        default_factory=dict
+    )  # páginas, caracteres y tokens (ver `consumo.confirmar`)
 
 
 PROCESADORES: dict[str, Callable[[Documento, Callable[[int], None]], Salida]] = {}

@@ -11,6 +11,7 @@ from collections.abc import Callable
 from motor.aislado import Limite, ejecutar
 from motor.extraccion import Extraido, tachaduras
 
+from . import consumo
 from .errores import ErrorProceso
 from .lectura import leer_escaneadas
 from .models import Contenido, Documento
@@ -51,10 +52,10 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
     avanzar(5)
     extraido = Extraido(aislado("motor.extraccion:extraer", preparado, "documento_no_valido"))
     avanzar(10)
-    avisos, _uso = leer_escaneadas(preparado, extraido, configuracion)
+    avisos, uso_vision = leer_escaneadas(preparado, extraido, configuracion)
     avanzar(30)
 
-    hallazgos, avisos_deteccion = detectar(
+    hallazgos, avisos_deteccion, uso_deteccion = detectar(
         extraido.texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
     )
     avisos += avisos_deteccion
@@ -98,4 +99,6 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
         {Contenido.Tipo.RESULTADO: resultado},
         dict(Counter(h.infotipo for h in hallazgos)),
         list(dict.fromkeys(avisos)),
+        {"paginas": len(extraido.paginas), "caracteres": len(extraido.texto)}
+        | consumo.de_uso(uso_deteccion, uso_vision),
     )

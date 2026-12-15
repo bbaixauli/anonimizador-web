@@ -18,9 +18,9 @@ from motor.limpieza import nombre_de_salida
 from nucleo.asistente import estados
 from usuarios.roles import Permiso
 
-from . import avisos, empaquetado
+from . import avisos, consumo, empaquetado
 from . import correspondencias as tabla
-from .asistentes import ASISTENTES, repetir_lote
+from .asistentes import ASISTENTES, limites_superados, repetir_lote
 from .formularios import Ficheros
 from .models import Contenido, Correspondencias, Documento, Trabajo
 
@@ -93,6 +93,12 @@ FILTROS_ESTADO = {
     "cancelados": (gettext_lazy("Cancelados"), (Trabajo.Estado.CANCELADO,)),
 }
 POR_PAGINA = 20
+
+
+@usuario
+@require_safe
+def mi_consumo(request):
+    return render(request, "trabajos/consumo.html", {"filas": consumo.resumen(request.user)})
 
 
 @usuario
@@ -187,7 +193,11 @@ def repetir(request, pk):
         raise Http404
     form = Ficheros(request.POST or None, request.FILES or None, request=request, maximo=len(fallidos))
     if request.method == "POST" and form.is_valid():
-        nuevo = repetir_lote(t, form.cleaned_data["ficheros"], request)
+        try:
+            nuevo = repetir_lote(t, form.cleaned_data["ficheros"], request)
+        except consumo.LimiteSuperado as e:
+            limites_superados(request, e.superados, bloqueo=True, trabajo=None)
+            return redirect("repetir", t.pk)
         return redirect("trabajo", nuevo.pk)
     return render(request, "trabajos/repetir.html", {"trabajo": t, "fallidos": fallidos, "form": form})
 

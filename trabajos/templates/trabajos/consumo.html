@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Mi consumo" %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "Mi consumo" %}</h1>
+<p>{% translate "Lo que has procesado. Los documentos que fallan o se cancelan no cuentan." %}</p>
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-consumo">
+<table class="estrecha">
+  <caption id="titulo-consumo">{% translate "Consumo y límites" %}</caption>
+  <thead><tr><th scope="col">{% translate "Periodo" %}</th><th scope="col">{% translate "Medida" %}</th><th scope="col" class="numero">{% translate "Consumido" %}</th><th scope="col" class="numero">{% translate "Límite" %}</th></tr></thead>
+  <tbody>{% for f in filas %}<tr><td>{{ f.periodo|capfirst }}</td><td>{{ f.medida }}</td><td class="numero">{{ f.valor }}</td><td class="numero">{% if f.limite %}{{ f.limite }}{% else %}{% translate "Sin límite" %}{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+<p><a href="{% url 'mis_trabajos' %}">{% translate "Volver a mis trabajos" %}</a></p>
+{% endblock %}

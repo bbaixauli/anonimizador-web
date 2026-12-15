@@ -93,7 +93,7 @@ def guardar(trabajo: Trabajo, aceptados: list[Aceptado]) -> list[Documento]:
     inicio = trabajo.documentos.count()
     creados = []
     for i, a in enumerate(aceptados, start=inicio + 1):
-        d = Documento.objects.create(trabajo=trabajo, orden=i)
+        d = Documento.objects.create(trabajo=trabajo, orden=i, paginas=a.paginas)
         d.guardar(Contenido.Tipo.NOMBRE, a.nombre)
         d.guardar(Contenido.Tipo.ORIGINAL, a.datos)
         creados.append(d)
