@@ -10,7 +10,7 @@ from django.core.mail import get_connection
 from django.utils.translation import gettext as _
 
 from motor import red
-from usuarios.ldap import bases_inexistentes, motivo
+from usuarios.ldap import bases_inexistentes, grupos_con_problemas, motivo
 
 from .valores import leer
 
@@ -31,28 +31,19 @@ def directorio() -> str:
         if settings.AUTH_LDAP_START_TLS:
             c.start_tls_s()
         c.simple_bind_s(settings.AUTH_LDAP_BIND_DN, settings.AUTH_LDAP_BIND_PASSWORD)
-        bases = bases_inexistentes(c)
-        vacios = []
-        for grupos in settings.AUTH_LDAP_GRUPOS_POR_ROL.values():
-            for dn in grupos:
-                try:
-                    c.search_s(dn, ldap.SCOPE_BASE, attrlist=["cn"])
-                except ldap.NO_SUCH_OBJECT:
-                    vacios.append(dn)
+        problemas = bases_inexistentes(c) + grupos_con_problemas(c)
     except ldap.INVALID_CREDENTIALS as e:
         raise Fallo(_("El directorio rechaza la cuenta de consulta.")) from e
     except ldap.LDAPError as e:
         raise Fallo(_("No hay conexión con el directorio (%(error)s).") % {"error": motivo(e)}) from e
     finally:
         c.unbind_s()
-    if bases:
-        raise Fallo("; ".join(bases) + ".")
-    if vacios:
-        raise Fallo(_("No existen estos grupos: %(grupos)s.") % {"grupos": "; ".join(sorted(vacios))})
+    if problemas:
+        raise Fallo("; ".join(problemas) + ".")
     cifrado = settings.AUTH_LDAP_START_TLS or "ldap://" not in settings.AUTH_LDAP_SERVER_URI
     if not cifrado:
         return _("Hay conexión, pero NO está cifrada: las contraseñas viajan en claro por la red.")
-    return _("Hay conexión cifrada y existen todos los grupos configurados.")
+    return _("Hay conexión cifrada y la búsqueda encuentra todos los grupos configurados.")
 
 
 def modelo() -> str:

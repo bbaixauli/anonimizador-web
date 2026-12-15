@@ -76,7 +76,7 @@ El directorio LDAP no usa el proxy: su certificado se indica aparte, en `LDAP_CE
 
 **Más detalle en los logs.** Pon `NIVEL_LOGS=DEBUG` en `.env`, aplica el cambio con `docker compose -f compose.yaml up --detach` y sigue los logs con `docker compose -f compose.yaml logs -f web worker`. Se añaden la búsqueda de cada persona en el directorio y las conexiones salientes (proxy, TLS). Incluye nombres de usuario y DN del directorio: vuelve a dejarlo vacío al terminar.
 
-**Una persona no puede entrar.** Este comando explica cómo la ve el directorio: si la encuentra, en qué grupos está y qué roles le dan. Con `--clave` comprueba también su contraseña. No crea ninguna cuenta.
+**Una persona no puede entrar.** Este comando comprueba primero la configuración: que existen `LDAP_BASE_USUARIOS` y `LDAP_BASE_GRUPOS`, y que cada grupo de `LDAP_GRUPOS_*` existe, está dentro de `LDAP_BASE_GRUPOS` y cumple `LDAP_FILTRO_GRUPOS` (si no, nadie conseguiría ese rol). Después explica cómo ve el directorio a la persona: si la encuentra, en qué grupos está y qué roles le dan. Con `--clave` comprueba también su contraseña. No crea ninguna cuenta. El botón «Comprobar la conexión» de la administración hace las mismas comprobaciones de la configuración.
 
 ```sh
 docker compose -f compose.yaml exec web python manage.py comprobar_ldap nombre.usuario --clave

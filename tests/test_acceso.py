@@ -383,6 +383,7 @@ def _comprobar_ldap(*args, clave=None, monkeypatch=None):
 def test_comprobar_ldap_explica_por_que_no_entra(settings, monkeypatch):
     salida, error = _comprobar_ldap("usuario", "--clave", clave="desarrollo", monkeypatch=monkeypatch)
     assert not error and "Encontrada: uid=usuario" in salida and "Roles: usuario" in salida
+    assert "la búsqueda de grupos los encuentra" in salida
     assert "La contraseña es correcta" in salida
     assert (
         "rechaza la contraseña"
@@ -397,6 +398,10 @@ def test_comprobar_ldap_explica_por_que_no_entra(settings, monkeypatch):
     salida, error = _comprobar_ldap("ajeno")
     assert not error and "No está en ningún grupo que dé acceso" in salida
     grupos = settings.AUTH_LDAP_GROUP_SEARCH
+    settings.AUTH_LDAP_GROUP_SEARCH = LDAPSearch(grupos.base_dn, grupos.scope, "(objectClass=person)")
+    salida, error = _comprobar_ldap("usuario")
+    assert "LDAP_GRUPOS_USUARIO: el grupo «cn=anonimizador-usuarios" in salida
+    assert "no cumple LDAP_FILTRO_GRUPOS" in salida and "Encontrada: uid=usuario" in salida
     settings.AUTH_LDAP_GROUP_SEARCH = LDAPSearch(f"ou=otros,{BASE}", grupos.scope, grupos.filterstr)
     error = _comprobar_ldap("usuario")[1]
     assert (

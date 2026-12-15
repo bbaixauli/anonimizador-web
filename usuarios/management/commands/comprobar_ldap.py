@@ -11,7 +11,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django_auth_ldap.backend import _LDAPUser
 
-from usuarios.ldap import AccesoLDAP, ServicioNoDisponible, bases_inexistentes, motivo
+from usuarios.ldap import AccesoLDAP, ServicioNoDisponible, bases_inexistentes, grupos_con_problemas, motivo
 from usuarios.roles import DAN_ACCESO
 
 
@@ -29,10 +29,16 @@ class Command(BaseCommand):
         persona = _LDAPUser(backend, username=usuario)
         try:
             bases = bases_inexistentes(persona.connection)
+            grupos = grupos_con_problemas(persona.connection) if not bases else []
         except ldap.LDAPError as e:
             raise CommandError(f"El directorio no responde: {motivo(e)}") from None
         if bases:
             raise CommandError("\n".join(bases))
+        # Un grupo mal configurado no impide comprobar los demás: se avisa y se sigue.
+        for problema in grupos:
+            self.stdout.write(self.style.WARNING(problema))
+        if not grupos:
+            self.stdout.write("Los grupos de LDAP_GRUPOS_* existen y la búsqueda de grupos los encuentra.")
         try:
             dn = persona.dn
         except ServicioNoDisponible as e:

@@ -40,6 +40,35 @@ def bases_inexistentes(conexion) -> list[str]:
     return salida
 
 
+def grupos_con_problemas(conexion) -> list[str]:
+    """Los grupos de LDAP_GRUPOS_* con los que nadie conseguiría el rol, explicados: no existen, están fuera de
+    LDAP_BASE_GRUPOS o no cumplen LDAP_FILTRO_GRUPOS. En los dos últimos casos el grupo existe, pero la búsqueda
+    de los grupos de cada persona no lo encuentra nunca."""
+    busqueda = settings.AUTH_LDAP_GROUP_SEARCH
+    base = normalizar_dn(busqueda.base_dn)
+    salida = []
+    for rol, grupos in settings.AUTH_LDAP_GRUPOS_POR_ROL.items():
+        variable = f"LDAP_GRUPOS_{Rol(rol).name}"
+        for dn in sorted(grupos):
+            try:
+                existe = conexion.search_s(dn, ldap.SCOPE_BASE, attrlist=["1.1"])
+                cumple = existe and conexion.search_s(
+                    dn, ldap.SCOPE_BASE, busqueda.filterstr, attrlist=["1.1"]
+                )
+            except ldap.NO_SUCH_OBJECT:
+                salida.append(f"{variable}: no existe el grupo «{dn}»")
+                continue
+            if dn != base and not dn.endswith("," + base):
+                salida.append(
+                    f"{variable}: el grupo «{dn}» está fuera de LDAP_BASE_GRUPOS «{busqueda.base_dn}»"
+                )
+            elif not cumple:
+                salida.append(
+                    f"{variable}: el grupo «{dn}» no cumple LDAP_FILTRO_GRUPOS «{busqueda.filterstr}»"
+                )
+    return salida
+
+
 class SinPermiso(Exception):
     """Las credenciales son correctas, pero la cuenta no puede usar la aplicación."""
 

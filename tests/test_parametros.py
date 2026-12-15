@@ -64,10 +64,27 @@ def test_solo_para_administradores(client, usuario):
 def test_comprobar_el_directorio(settings):
     assert comprobar("directorio") == (
         True,
-        "Hay conexión cifrada y existen todos los grupos configurados.",
+        "Hay conexión cifrada y la búsqueda encuentra todos los grupos configurados.",
     )
+    grupos, roles = settings.AUTH_LDAP_GROUP_SEARCH, settings.AUTH_LDAP_GRUPOS_POR_ROL
+    usuarios_ = "cn=anonimizador-usuarios,ou=grupos,dc=ejemplo,dc=test"
+    settings.AUTH_LDAP_GRUPOS_POR_ROL = {"usuario": {usuarios_}}
+    settings.AUTH_LDAP_GROUP_SEARCH = LDAPSearch(
+        "ou=personas,dc=ejemplo,dc=test", grupos.scope, grupos.filterstr
+    )
+    assert comprobar("directorio")[1] == (
+        f"LDAP_GRUPOS_USUARIO: el grupo «{usuarios_}» está fuera de LDAP_BASE_GRUPOS «ou=personas,dc=ejemplo,dc=test»."
+    )
+    settings.AUTH_LDAP_GROUP_SEARCH = LDAPSearch(grupos.base_dn, grupos.scope, "(objectClass=person)")
+    assert comprobar("directorio")[1] == (
+        f"LDAP_GRUPOS_USUARIO: el grupo «{usuarios_}» no cumple LDAP_FILTRO_GRUPOS «(objectClass=person)»."
+    )
+    settings.AUTH_LDAP_GROUP_SEARCH = grupos
     settings.AUTH_LDAP_GRUPOS_POR_ROL = {"usuario": {"cn=otro,dc=ejemplo,dc=test"}}
-    assert "No existen estos grupos: cn=otro" in comprobar("directorio")[1]
+    assert (
+        comprobar("directorio")[1] == "LDAP_GRUPOS_USUARIO: no existe el grupo «cn=otro,dc=ejemplo,dc=test»."
+    )
+    settings.AUTH_LDAP_GRUPOS_POR_ROL = roles
     usuarios = settings.AUTH_LDAP_USER_SEARCH
     settings.AUTH_LDAP_USER_SEARCH = LDAPSearch(
         "ou=nadie,dc=ejemplo,dc=test", usuarios.scope, usuarios.filterstr
