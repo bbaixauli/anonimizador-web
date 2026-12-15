@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
+from nucleo import estado as supervision
 
 from . import avisos, consumo
 from .errores import Cancelado, ErrorProceso
@@ -179,6 +180,7 @@ def cerrar(trabajo: Trabajo) -> None:
 @shared_task
 def recuperar() -> None:
     """Devuelve a la cola lo que dejó a medias un worker que ya no existe. Se ejecuta cada minuto."""
+    supervision.latir()  # demuestra que el planificador y algún worker funcionan
     ahora = timezone.now()
     for d in Documento.objects.filter(estado=Estado.EN_PROCESO, latido__lt=ahora - SIN_VIDA):
         log.warning("se recupera el documento %s", d.pk)

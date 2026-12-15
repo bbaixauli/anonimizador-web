@@ -49,7 +49,7 @@ jobs:
   contenedores:
     name: Arranque con Docker Compose
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,11 +64,52 @@ jobs:
             --data "csrfmiddlewaretoken=$ficha&username=usuario&password=desarrollo" \
             http://localhost:8000/acceso/ | grep "Usuario de Prueba"
           docker compose down --volumes
-      - name: Servidor
+      - name: Servidor con proxy TLS
         run: |
-          export CLAVES_CIFRADO=$(openssl rand -hex 32)
-          export CLAVE_SECRETA=$(openssl rand -base64 48) POSTGRES_PASSWORD=$(openssl rand -hex 24) POSTGRES_CLAVE_APP=$(openssl rand -hex 24)
-          docker compose -f compose.yaml up --detach --wait --wait-timeout 180
-          curl --fail --silent --show-error -H "X-Forwarded-Proto: https" http://localhost:8000/acceso/
+          {
+            echo "CLAVES_CIFRADO=$(openssl rand -hex 32)"
+            echo "CLAVE_SECRETA=$(openssl rand -base64 48)"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "POSTGRES_CLAVE_APP=$(openssl rand -hex 24)"
+            echo "TOKEN_SUPERVISION=$(openssl rand -hex 32)"
+            echo "HOSTS_PERMITIDOS=anonimizador.test"
+            echo "COMPOSE=docker compose -f compose.yaml --profile proxy"
+          } >> "$GITHUB_ENV"
+      - run: |
+          mkdir certificados
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=anonimizador.test \
+            -addext subjectAltName=DNS:anonimizador.test -keyout certificados/servidor.key -out certificados/servidor.crt
+          chmod 644 certificados/*
+          $COMPOSE up --detach --wait --wait-timeout 180
+          https="--fail --silent --show-error --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1"
+          curl $https --dump-header cabeceras https://anonimizador.test/acceso/ > /dev/null
+          grep -i "^strict-transport-security" cabeceras
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' --resolve anonimizador.test:80:127.0.0.1 http://anonimizador.test/)" = 301
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1 https://anonimizador.test/metricas/)" = 404
+          if curl --silent --tls-max 1.1 --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1 https://anonimizador.test/; then exit 1; fi
+          curl --fail --silent --show-error -H "Authorization: Bearer $TOKEN_SUPERVISION" http://localhost:8000/metricas/ | grep anonimizador_componente_correcto
+      - name: Copia y restauración
+        run: |
+          $COMPOSE run --rm -T migrar python manage.py shell -c "
+          from datetime import timedelta
+          from django.utils import timezone
+          from api.models import Token
+          from usuarios.models import Usuario
+          Token.crear(Usuario.objects.create(username='copia'), {'prueba': 'cifrado'}, nombre='copia', caduca=timezone.now() + timedelta(days=1))"
+          copia=$(./docker/copias/copiar.sh copias)
+          $COMPOSE run --rm -T migrar python manage.py shell -c "
+          from usuarios.models import Usuario
+          Usuario.objects.get(username='copia').tokens.all().delete(); Usuario.objects.filter(username='copia').delete()"
+          ./docker/copias/restaurar.sh "$copia"
+          $COMPOSE run --rm -T migrar python manage.py shell -c "
+          from api.models import Token
+          assert Token.objects.get(nombre='copia').abrir_privado() == {'prueba': 'cifrado'}"
+          curl --fail --silent --show-error --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1 https://anonimizador.test/acceso/ > /dev/null
+      - name: Vulnerabilidades de la imagen
+        run: |
+          docker save anonimizador-web -o imagen.tar
+          docker run --rm -v "$PWD/imagen.tar:/imagen.tar:ro" \
+            aquasec/trivy@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c \
+            image --input /imagen.tar --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress
       - if: failure()
         run: docker compose logs

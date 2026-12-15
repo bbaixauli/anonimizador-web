@@ -1,0 +1,47 @@
+# Proxy con TLS delante de la aplicación. El certificado y la clave, servidor.crt y servidor.key, están en la
+# carpeta CERTIFICADOS de `.env`.
+# La aplicación ya envía HSTS, CSP y las demás cabeceras de seguridad.
+server_tokens off;
+
+server {
+    listen 8080;
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 8443 ssl;
+    http2 on;
+
+    ssl_certificate /etc/certificados/servidor.crt;
+    ssl_certificate_key /etc/certificados/servidor.key;
+    # Configuración «intermedia» de Mozilla: TLS 1.2 y 1.3, con cifrados con secreto perfecto hacia adelante.
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:TLS:10m;
+    ssl_session_tickets off;
+
+    # Un lote completo va en una sola petición: 100 documentos del tamaño máximo configurado.
+    client_max_body_size ${PETICION_MAXIMA};
+    client_body_temp_path /tmp/cuerpos;
+    proxy_request_buffering on;
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+
+    # La supervisión solo se consulta desde dentro, directamente en web:8000.
+    location = /metricas/ { return 404; }
+    location = /salud/servicios/ { return 404; }
+
+    # Se resuelve en cada petición: al reiniciar `web` cambia su dirección.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $aplicacion http://web:8000;
+
+    location / {
+        proxy_pass $aplicacion;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;  # sustituye la cabecera del cliente: PROXIES=1
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_redirect off;
+    }
+}

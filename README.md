@@ -60,13 +60,15 @@ DEPURACION=1 CLAVE_SECRETA=desarrollo POSTGRES_PASSWORD=desarrollo uv run python
 
 ## Servidor
 
-La guía de despliegue está pendiente ([#37](https://github.com/bbaixauli/anonimizador-web/issues/37)). Para probarlo sin los valores de desarrollo, rellena `.env` a partir de `.env.example` y ejecuta:
+La instalación, la actualización, el proxy TLS, la supervisión, las copias de seguridad y la capacidad se explican en [docs/despliegue.md](docs/despliegue.md). En resumen: rellena `.env` a partir de `.env.example`, coloca el certificado en `certificados/` y ejecuta:
 
 ```sh
-docker compose -f compose.yaml up --build --detach --wait
+docker compose -f compose.yaml --profile proxy up --build --detach --wait
 ```
 
-Sin `-f compose.yaml` se aplicaría la configuración de desarrollo, que no es segura. La aplicación solo escucha en `127.0.0.1` y exige HTTPS: necesita delante un proxy que termine TLS y que **siempre sobrescriba** la cabecera `X-Forwarded-Proto` y añada `X-Forwarded-For`.
+Sin `-f compose.yaml` se aplicaría la configuración de desarrollo, que no es segura. La aplicación solo escucha en `127.0.0.1` y exige HTTPS. Con `--profile proxy` se arranca un nginx que termina TLS. Sin ese perfil, hace falta un proxy propio que **siempre sobrescriba** la cabecera `X-Forwarded-Proto` y añada `X-Forwarded-For`.
+
+Manuales: [uso](docs/manual-usuario.md) y [administración](docs/manual-administracion.md). Revisión previa a la puesta en servicio: [docs/revision-seguridad.md](docs/revision-seguridad.md).
 
 ### Acceso
 

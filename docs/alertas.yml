@@ -1,0 +1,51 @@
+# Reglas de alerta de Prometheus para el anonimizador. Ver docs/despliegue.md («Supervisión»).
+groups:
+  - name: anonimizador
+    rules:
+      - alert: AnonimizadorServicioCaido
+        expr: anonimizador_componente_correcto == 0 or up{job="anonimizador"} == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "El servicio {{ $labels.componente }} del anonimizador no funciona"
+
+      - alert: AnonimizadorColaParada
+        # Hay documentos esperando y ninguno ha terminado en 15 minutos.
+        expr: >
+          sum(anonimizador_documentos_pendientes) > 0
+          and increase(anonimizador_documentos_terminados_total[15m]) == 0
+          and increase(anonimizador_documentos_fallidos_total[15m]) == 0
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: "La cola del anonimizador no avanza"
+
+      - alert: AnonimizadorEsperaLarga
+        expr: anonimizador_espera_maxima_segundos > 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Hay documentos esperando más de una hora: puede faltar capacidad"
+
+      - alert: AnonimizadorMuchosFallos
+        expr: >
+          sum(increase(anonimizador_documentos_fallidos_total[1h]))
+          / (sum(increase(anonimizador_documentos_fallidos_total[1h])) + increase(anonimizador_documentos_terminados_total[1h]))
+          > 0.1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Más del 10 % de los documentos fallan"
+
+      - alert: AnonimizadorVerificacionFallida
+        # Un resultado contenía todavía algún dato y no se entregó: conviene revisar el motivo.
+        expr: increase(anonimizador_documentos_fallidos_total{error="verificacion_fallo"}[1h]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Algún documento no ha superado la verificación final"
+
+      - alert: AnonimizadorModeloNoResponde
+        expr: increase(anonimizador_documentos_fallidos_total{error=~"modelo_no_disponible|modelo_respuesta|modelo_rechaza"}[30m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Fallan documentos por el modelo de lenguaje"

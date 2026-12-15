@@ -1,0 +1,19 @@
+# Añade el modelo simulado a la instalación de servidor, solo para la prueba de carga (ver README.md):
+#   docker compose -f compose.yaml -f evaluacion/carga/compose.yaml up -d --wait
+services:
+  modelo-falso:
+    image: python:3.13-slim
+    command: python /modelo_falso.py
+    environment:
+      LATENCIA: ${LATENCIA:-1.5}
+    volumes: ["./evaluacion/carga/modelo_falso.py:/modelo_falso.py:ro"]
+    networks: [exterior]
+    read_only: true
+    cap_drop: [ALL]
+
+  worker:
+    environment:
+      LITELLM_BASE_URL: http://modelo-falso:8080/v1
+      LITELLM_API_KEY: simulado
+    depends_on:
+      modelo-falso: { condition: service_started }

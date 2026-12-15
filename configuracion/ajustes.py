@@ -106,6 +106,8 @@ AUTHENTICATION_BACKENDS = []
 
 # Antivirus (clamd), opcional: servidor:puerto. Si está, ningún fichero se acepta sin analizarlo.
 CLAMAV = os.environ.get("CLAMAV", "").strip()
+# Token para /salud/servicios/ y /metricas/. Sin él, no responden.
+TOKEN_SUPERVISION = os.environ.get("TOKEN_SUPERVISION", "").strip()
 
 # Documentos de lote de cada usuario que pueden estar en la cola a la vez: el resto espera su turno, y así
 # un lote grande no retrasa los trabajos de los demás. Conviene que sea menor que los procesos del worker.
@@ -255,7 +257,8 @@ CELERY_BEAT_SCHEDULE = {
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
-    SECURE_REDIRECT_EXEMPT = [r"^salud/$"]
+    # La supervisión puede consultarse dentro de la red de los contenedores, sin TLS.
+    SECURE_REDIRECT_EXEMPT = [r"^salud/$", r"^salud/servicios/$", r"^metricas/$"]
     SECURE_HSTS_SECONDS = 365 * 24 * 3600
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
