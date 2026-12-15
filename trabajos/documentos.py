@@ -18,6 +18,7 @@ from .errores import ErrorProceso
 from .ficheros import procesar_fichero_texto
 from .lectura import leer_escaneadas
 from .models import Contenido, Documento
+from .ofimatica import procesar_word
 from .procesadores import Salida
 from .proceso import detectar, transformar
 from .revision import pendiente, pide_revision, revisado
@@ -40,6 +41,8 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
     clase = FORMATOS[documento.formato].clase
     if clase == "texto":
         return procesar_fichero_texto(documento, avanzar)
+    if clase == "word":
+        return procesar_word(documento, avanzar)
     trabajo = documento.trabajo
     configuracion = trabajo.configuracion
     proceso, idiomas = configuracion["proceso"], configuracion["lectura"]["idiomas"]

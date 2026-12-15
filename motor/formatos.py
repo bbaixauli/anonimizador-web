@@ -2,14 +2,16 @@
 que no tienen ninguna marca propia."""
 
 import codecs
+import io
 import re
+import zipfile
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class Formato:
     codigo: str
-    clase: str  # pdf, texto o imagen
+    clase: str  # pdf, texto, imagen o word
     extension: str
     tipo: str  # tipo MIME del resultado
 
@@ -24,10 +26,17 @@ FORMATOS = {
         Formato("png", "imagen", "png", "image/png"),
         Formato("jpeg", "imagen", "jpg", "image/jpeg"),
         Formato("tiff", "imagen", "tif", "image/tiff"),
+        Formato(
+            "docx", "word", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ),
     )
 }
 EXTENSIONES_TEXTO = {"txt": "txt", "text": "txt", "csv": "csv", "md": "md", "markdown": "md"}
-ACEPTA = ".pdf,.txt,.csv,.md,.markdown,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,text/plain,text/csv,image/png,image/jpeg,image/tiff"
+ACEPTA = (
+    ".pdf,.docx,.txt,.csv,.md,.markdown,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,text/plain,text/csv,image/png,"
+    "image/jpeg,image/tiff,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+)
+MAXIMO_TIPOS = 1024**2  # tamaño de `[Content_Types].xml` que se lee para reconocer un documento de Office
 
 
 class NoEsTexto(ValueError):
@@ -45,6 +54,14 @@ def reconocer(datos: bytes, nombre: str) -> str | None:
     if datos[:4] in (b"II*\x00", b"MM\x00*"):
         return "tiff"
     extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else ""
+    if datos.startswith(b"PK\x03\x04"):
+        return (
+            "docx"
+            if b"wordprocessingml" in _tipos_office(datos) or b"ms-word" in _tipos_office(datos)
+            else None
+        )
+    if datos.startswith(b"\xd0\xcf\x11\xe0") and extension in ("docx", "dotx"):
+        return "docx"  # un .docx cifrado: se rechaza al analizarlo, con un motivo que se entiende
     if extension in EXTENSIONES_TEXTO:
         try:
             decodificar(datos)
@@ -52,6 +69,16 @@ def reconocer(datos: bytes, nombre: str) -> str | None:
             return None
         return EXTENSIONES_TEXTO[extension]
     return None
+
+
+def _tipos_office(datos: bytes) -> bytes:
+    """`[Content_Types].xml` de un paquete de Office, o nada. Solo se lee esa parte, si es pequeña."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(datos)) as z:
+            info = z.getinfo("[Content_Types].xml")
+            return z.read(info) if info.file_size <= MAXIMO_TIPOS else b""
+    except (KeyError, zipfile.BadZipFile, OSError, NotImplementedError, RuntimeError):
+        return b""
 
 
 # Controles que no aparecen en un texto: todos los C0 salvo tabulador y saltos, y los C1.
