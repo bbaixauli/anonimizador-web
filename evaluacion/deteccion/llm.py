@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from .deteccion import Deteccion, fusionar
-from .infotipos import INFOTIPOS
+from motor.deteccion import Deteccion, fusionar
+from motor.infotipos import INFOTIPOS
 
 SISTEMA = """Eres un detector de datos personales en documentos administrativos españoles.
 Devuelve todos los datos del texto que correspondan a alguno de estos infotipos:
