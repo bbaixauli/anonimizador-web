@@ -7,7 +7,10 @@ from collections import Counter
 from datetime import timedelta
 
 from celery import shared_task
+from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import DatabaseError, close_old_connections, connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from auditoria.models import Operacion, Resultado
@@ -29,6 +32,33 @@ def encolar(pk, espera: int = 0) -> None:
     """Se puede llamar varias veces con el mismo documento: solo lo procesará una tarea."""
     Documento.objects.filter(pk=pk).update(encolado=timezone.now())
     transaction.on_commit(lambda: procesar.apply_async([str(pk)], countdown=espera))
+
+
+def turno(usuario_id) -> None:
+    """Envía a la cola los siguientes documentos de los lotes del usuario, sin pasar de `LOTE_EN_PARALELO`.
+
+    Así un lote grande no deja esperando a los trabajos de los demás: cada usuario ocupa pocos puestos a la vez
+    y el siguiente documento entra en la cola cuando termina uno. Los trabajos de un solo documento no esperan.
+    """
+    with transaction.atomic():
+        # Bloquea al usuario: dos documentos que terminan a la vez no envían más de la cuenta.
+        get_user_model().objects.select_for_update().filter(pk=usuario_id).exists()
+        lotes = Documento.objects.filter(
+            trabajo__propietario_id=usuario_id,
+            trabajo__tipo=Trabajo.Tipo.LOTE,
+            trabajo__estado__in=Trabajo.ACTIVOS,
+        )
+        ocupados = lotes.filter(
+            Q(estado=Estado.EN_PROCESO) | Q(estado=Estado.EN_COLA, encolado__isnull=False)
+        ).count()
+        libres = settings.LOTE_EN_PARALELO - ocupados
+        if libres <= 0:
+            return
+        siguientes = lotes.filter(estado=Estado.EN_COLA, encolado__isnull=True).order_by(
+            "trabajo__creado", "orden"
+        )
+        for pk in siguientes.values_list("pk", flat=True)[:libres]:
+            encolar(pk)
 
 
 class _Latido(threading.Thread):
@@ -96,6 +126,8 @@ def procesar(pk: str) -> None:
         _fallar(vigente, "interno", reintentable=False)
     finally:
         latido.fin.set()
+        if documento.trabajo.tipo == Trabajo.Tipo.LOTE:
+            turno(documento.trabajo.propietario_id)
     cerrar(documento.trabajo)
 
 
@@ -155,6 +187,12 @@ def recuperar() -> None:
     )
     for pk in perdidos.values_list("pk", flat=True):
         encolar(pk)
+    # Si se perdió el aviso de que un documento había terminado, el lote seguiría esperando.
+    esperando = Documento.objects.filter(
+        estado=Estado.EN_COLA, encolado__isnull=True, trabajo__estado__in=Trabajo.ACTIVOS
+    )
+    for usuario in set(esperando.values_list("trabajo__propietario_id", flat=True)):
+        turno(usuario)
 
 
 @shared_task

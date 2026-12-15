@@ -3,6 +3,7 @@
 import logging
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 
 from motor import reglas, verificacion
 from motor.analisis import Excepcion, Hallazgo, analizar
@@ -74,8 +75,14 @@ def detectar(
     return analizar(texto, por_reglas, por_modelo, excepciones=excepciones), avisos
 
 
-def transformar(texto: str, hallazgos: list[Hallazgo], trabajo: Trabajo) -> Transformado:
+def transformar(
+    texto: str, hallazgos: list[Hallazgo], trabajo: Trabajo, documento: Documento | None = None
+) -> Transformado:
+    """Sustituye los datos. En un lote, el mismo dato tiene el mismo seudónimo en todos los documentos, salvo
+    que se haya pedido lo contrario: entonces cada documento tiene los suyos y no se pueden relacionar."""
     c = trabajo.configuracion
+    if documento is not None and not c.get("coherente", True):
+        hallazgos = [replace(h, entidad=f"{documento.orden}:{h.entidad}") for h in hallazgos]
     procedimiento, modo = Procedimiento(c["procedimiento"]), Modo(c["modo"])
     opciones = {
         "mascara": c["mascara"],

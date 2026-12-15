@@ -100,6 +100,10 @@ AUTHENTICATION_BACKENDS = []
 # Antivirus (clamd), opcional: servidor:puerto. Si está, ningún fichero se acepta sin analizarlo.
 CLAMAV = os.environ.get("CLAMAV", "").strip()
 
+# Documentos de lote de cada usuario que pueden estar en la cola a la vez: el resto espera su turno, y así
+# un lote grande no retrasa los trabajos de los demás. Conviene que sea menor que los procesos del worker.
+LOTE_EN_PARALELO = max(1, int(os.environ.get("LOTE_EN_PARALELO", "2")))
+
 # Cuenta de emergencia, por si falla el directorio. Va primero para no depender de él.
 if os.environ.get("ACCESO_LOCAL", "") == "1":
     AUTHENTICATION_BACKENDS.append("django.contrib.auth.backends.ModelBackend")

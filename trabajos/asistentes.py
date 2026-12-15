@@ -15,7 +15,14 @@ from nucleo.asistente import Asistente, Paso
 from parametros.valores import leer
 
 from . import subida
-from .formularios import ConfiguracionDocumento, Ficheros, FormaDeOcultar, QueOcultar, Texto
+from .formularios import (
+    ConfiguracionDocumento,
+    ConfiguracionLote,
+    Ficheros,
+    FormaDeOcultar,
+    QueOcultar,
+    Texto,
+)
 from .models import Contenido, Documento, Trabajo
 
 
@@ -48,7 +55,7 @@ class AsistenteTrabajo(Asistente):
                 return redirect("trabajo", pk)
         return super().dispatch(request, *args, **kwargs)
 
-    def opciones(self, paso) -> dict:
+    def opciones(self, paso, anteriores) -> dict:
         """Argumentos adicionales del formulario de un paso."""
         return {}
 
@@ -61,7 +68,7 @@ class AsistenteTrabajo(Asistente):
                 inicial = {k: v[0] if k in ("perfil", "excepciones") else v for k, v in d.items()}
             return paso.formulario(
                 datos,
-                **self.opciones(paso),
+                **self.opciones(paso, anteriores or {}),
                 initial=inicial,
                 disponibles=disponibles(self.request.user),
                 listas=[
@@ -177,26 +184,45 @@ class AsistenteDocumento(AsistenteTrabajo):
             return []
         return [d.abrir(Contenido.Tipo.NOMBRE).decode() for d in self.trabajo.documentos.all()]
 
-    def opciones(self, paso) -> dict:
+    anadir = False  # los ficheros nuevos se añaden a los ya subidos, en vez de sustituirlos
+
+    def opciones(self, paso, anteriores) -> dict:
         return {"obligatorio": leer("proceso").modo_seguro == "obligatorio"}
+
+    def ficheros(self, *datos) -> Ficheros:
+        subidos = self.subidos()
+        if self.anadir:
+            return Ficheros(*datos, request=self.request, ya=len(subidos), subidos=subidos, anadir=True)
+        return Ficheros(*datos, request=self.request, maximo=1, subidos=subidos)
 
     def formulario(self, paso, datos=None, anteriores=None):
         if paso.formulario is Ficheros:
-            return Ficheros(datos, request=self.request, maximo=1, subidos=self.subidos())
+            return self.ficheros(datos)
         return super().formulario(paso, datos, anteriores)
 
     def post(self, request, **kwargs):
         if self.paso.formulario is not Ficheros:
             return super().post(request, **kwargs)
-        f = Ficheros(request.POST, request.FILES, request=request, maximo=1, subidos=self.subidos())
+        if "vaciar" in request.POST and self.trabajo:
+            self.trabajo.documentos.all().delete()
+            return redirect(self.url(self.paso.clave))
+        f = self.ficheros(request.POST, request.FILES)
         if not f.is_valid():
             return self._mostrar(f)
         if aceptados := f.cleaned_data["ficheros"]:
             with transaction.atomic():
                 self.guardar(self.paso.clave, {"subido": ["1"]})
-                self.trabajo.documentos.all().delete()
+                if not self.anadir:
+                    self.trabajo.documentos.all().delete()
                 subida.guardar(self.trabajo, aceptados)
+        if "anadir" in request.POST:  # para seguir añadiendo ficheros
+            return redirect(self.url(self.paso.clave))
         return redirect(self.url(self.pasos[1].clave))
+
+    def contexto(self) -> dict:
+        if self.anadir and self.paso.formulario is Ficheros:
+            return {"subidos": self.subidos(), "anadir": True}
+        return super().contexto()
 
     def preparar(self, trabajo, limpios):
         return trabajo.documentos.count()
@@ -207,4 +233,45 @@ class AsistenteDocumento(AsistenteTrabajo):
         return super().configuracion(limpios) | {"salida": salida}
 
 
-ASISTENTES = {Trabajo.Tipo.TEXTO: AsistenteTexto, Trabajo.Tipo.DOCUMENTO: AsistenteDocumento}
+class AsistenteLote(AsistenteDocumento):
+    """Varios PDF con la misma configuración. Cada uno se procesa por separado: si uno falla, los demás siguen."""
+
+    tipo = Trabajo.Tipo.LOTE
+    vista = "lote"
+    pasos = (
+        Paso("fichero", _("Documentos"), Ficheros),
+        *PASOS_COMUNES[:1],
+        Paso("datos", _("Qué datos ocultar"), ConfiguracionLote),
+    )
+    anadir = True
+
+    def opciones(self, paso, anteriores) -> dict:
+        procedimiento = anteriores.get("modo", {}).get("modo", {}).get("procedimiento")
+        return super().opciones(paso, anteriores) | {"pseudonimizar": procedimiento == "pseudonimizar"}
+
+    def configuracion(self, limpios):
+        return super().configuracion(limpios) | {"coherente": limpios["datos"].get("coherente", True)}
+
+
+ASISTENTES = {
+    Trabajo.Tipo.TEXTO: AsistenteTexto,
+    Trabajo.Tipo.DOCUMENTO: AsistenteDocumento,
+    Trabajo.Tipo.LOTE: AsistenteLote,
+}
+
+
+FIJAS = ("modelo", "lectura", "proceso", "retencion")  # secciones que se vuelven a leer al enviar
+
+
+def repetir_lote(anterior: Trabajo, aceptados: list, request) -> Trabajo:
+    """Crea y envía un lote con la configuración de `anterior` y los ficheros ya validados."""
+    with transaction.atomic():
+        t = Trabajo.borrador(request.user, Trabajo.Tipo.LOTE)
+        subida.guardar(t, aceptados)
+        privado = anterior.abrir_privado()
+        t.guardar_privado({"infotipos": privado["infotipos"], "excepciones": privado["excepciones"]})
+        t.enviar({k: v for k, v in anterior.configuracion.items() if k not in FIJAS})
+        registrar(
+            Operacion.CREAR_TRABAJO, request=request, trabajo=t.pk, tipo=t.tipo, documentos=len(aceptados)
+        )
+    return t
