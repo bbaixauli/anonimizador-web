@@ -16,7 +16,13 @@ def entrar_en(web, usuario):
     expect(web.get_by_role("heading", level=1)).to_have_text("Anonimizador")
 
 
+HTMX_OCUPADO = ".htmx-request, .htmx-swapping, .htmx-settling, .htmx-added"
+
+
 def revisar(page):
+    # Mientras HTMX cambia la página, axe puede ver a la vez la parte nueva y la antigua.
+    page.wait_for_function(f"!document.querySelector({HTMX_OCUPADO!r})")
     page.evaluate(AXE)  # por el protocolo de depuración: la política de contenido no lo bloquea
     r = page.evaluate("n => axe.run({runOnly: {type: 'tag', values: n}})", NIVELES)
-    assert not [(v["id"], [n["html"] for n in v["nodes"]]) for v in r["violations"]]
+    infracciones = [(v["id"], [n["html"] for n in v["nodes"]]) for v in r["violations"]]
+    assert not infracciones, infracciones
