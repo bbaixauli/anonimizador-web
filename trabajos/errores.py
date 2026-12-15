@@ -13,9 +13,17 @@ MENSAJES = {
         "Una expresión regular de un tipo de dato propio tarda demasiado con este documento. Simplifícala."
     ),
     "patron_no_valido": _("Una expresión regular de un tipo de dato propio no es válida."),
+    "ocr_no_disponible": _(
+        "El servidor no tiene instalado el reconocimiento de texto en castellano. Avisa a soporte."
+    ),
+    "ocr_fallo": _("No se ha podido leer alguna página escaneada. Prueba con un escaneo de más calidad."),
 }
 
 AVISOS = {
+    "ocr_baja_confianza": _(
+        "Alguna página escaneada se ha leído con poca seguridad y puede quedar algún dato sin ocultar. Revisa "
+        "el resultado con atención."
+    ),
     "entidad_no_localizada": _(
         "El modelo ha señalado algún dato que no se ha encontrado en el texto. Revisa el resultado con atención."
     ),

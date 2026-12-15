@@ -9,7 +9,7 @@ import unicodedata
 from dataclasses import dataclass
 
 # Origen de cada carácter
-VISIBLE, OCULTO, FORMULARIO, ANOTACION = "t", "o", "f", "a"
+VISIBLE, OCULTO, FORMULARIO, ANOTACION, RECONOCIDO = "t", "o", "f", "a", "r"
 
 # Una imagen menor que esta parte de la página no se considera contenido que leer (iconos, adornos).
 IMAGEN_MINIMA = 0.02
@@ -386,3 +386,35 @@ class Extraido:
 
     def necesita_ocr(self) -> list[int]:
         return [i for i, p in enumerate(self.paginas) if p["ocr"]]
+
+    def anadir_ocr(self, lectura: dict) -> None:
+        """Añade al final del texto lo leído con `motor.ocr.reconocer` en una página.
+
+        Cada carácter ocupa la caja de su palabra: así se tacha la palabra entera.
+        """
+        n = lectura["pagina"]
+        self.paginas[n]["confianza_ocr"] = lectura["confianza"]
+        if not lectura["palabras"]:
+            return
+        base = max((p[6] for p in self.posiciones if p), default=0)
+        texto, posiciones = list(self.texto), self.posiciones
+        if texto:
+            texto += "\n\n"
+            posiciones += [None, None]
+        anterior = None
+        for palabra, x0, y0, x1, y1, _confianza, linea in lectura["palabras"]:
+            if anterior is not None:
+                texto.append(" " if linea == anterior else "\n")
+                posiciones.append(None)
+            texto += palabra
+            posiciones += [[n, x0, y0, x1, y1, RECONOCIDO, base + linea]] * len(palabra)
+            anterior = linea
+        self.texto = "".join(texto)
+
+    def dudosas(self, minima: float) -> list[int]:
+        """Páginas leídas con OCR con una confianza media menor que `minima`."""
+        return [
+            i
+            for i, p in enumerate(self.paginas)
+            if p.get("confianza_ocr") is not None and p["confianza_ocr"] < minima
+        ]

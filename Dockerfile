@@ -9,7 +9,10 @@ RUN uv sync --frozen --no-default-groups
 
 FROM python:3.13-slim
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DIRECTORIO_ESTATICOS=/opt/estaticos
-RUN apt-get update && apt-get install -y --no-install-recommends libldap2 && rm -rf /var/lib/apt/lists/*
+# Tesseract con castellano, catalán y valenciano, gallego, euskera e inglés, y la detección de orientación
+RUN apt-get update && apt-get install -y --no-install-recommends libldap2 \
+    tesseract-ocr tesseract-ocr-spa tesseract-ocr-cat tesseract-ocr-glg tesseract-ocr-eus tesseract-ocr-osd \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home app
 COPY --from=dependencias /opt/venv /opt/venv
 WORKDIR /app
