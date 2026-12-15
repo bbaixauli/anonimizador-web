@@ -248,3 +248,227 @@ def trampa() -> bytes:
 
 
 RESTOS = [NOMBRE, "Ruiz", DNI, CORREO, "aruiz", "Juan", "Pérez"]
+
+
+# --- PowerPoint
+
+P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+TIPO_P = "application/vnd.openxmlformats-officedocument.presentationml"
+ESPACIOS_P = (
+    f'xmlns:p="{P}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+)
+
+
+def ap(*runs: str) -> str:
+    return f"<a:p>{''.join(runs)}</a:p>"
+
+
+def ar(texto: str, propiedades: str = "") -> str:
+    return f'<a:r><a:rPr lang="es-ES"{propiedades}/><a:t>{texto}</a:t></a:r>'
+
+
+def caja(n: int, *parrafos: str, nombre: str = "Texto", descr: str = "") -> str:
+    return (
+        f'<p:sp><p:nvSpPr><p:cNvPr id="{n}" name="{nombre}" descr="{descr}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+        '<p:spPr><a:xfrm><a:off x="457200" y="457200"/><a:ext cx="8000000" cy="800000"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+        f"<p:txBody><a:bodyPr/><a:lstStyle/>{''.join(parrafos)}</p:txBody></p:sp>"
+    )
+
+
+def diapositiva(*formas: str, oculta: bool = False, nombre: str = "") -> str:
+    mostrar = ' show="0"' if oculta else ""
+    return (
+        f"{DECL}<p:sld {ESPACIOS_P}{mostrar}><p:cSld{f' name="{nombre}"' if nombre else ''}><p:spTree>"
+        '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
+        f"{''.join(formas)}</p:spTree></p:cSld></p:sld>"
+    )
+
+
+def pptx(diapositivas: list[tuple[str, list]], *, partes: dict | None = None, tipos: list | None = None,
+         paquete: list | None = None, relaciones: list | None = None, patron: str = "") -> bytes:  # fmt: skip
+    """`diapositivas`: (XML, relaciones de la diapositiva). Lleva un patrón y un diseño mínimos."""
+    partes = dict(partes or {})
+    rels_pres = [("rIdPatron", "slideMaster", "slideMasters/slideMaster1.xml"), *(relaciones or [])]
+    ids, overrides = [], [("ppt/presentation.xml", f"{TIPO_P}.presentation.main+xml")]
+    for i, (xml, rels) in enumerate(diapositivas, start=1):
+        partes[f"ppt/slides/slide{i}.xml"] = xml
+        partes[f"ppt/slides/_rels/slide{i}.xml.rels"] = _rels(
+            [("rIdDiseno", "slideLayout", "../slideLayouts/slideLayout1.xml"), *rels]
+        )
+        rels_pres.append((f"rIdS{i}", "slide", f"slides/slide{i}.xml"))
+        ids.append(f'<p:sldId id="{255 + i}" r:id="rIdS{i}"/>')
+        overrides.append((f"ppt/slides/slide{i}.xml", f"{TIPO_P}.slide+xml"))
+    arbol = (
+        '<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        f"<p:grpSpPr/>{patron}</p:spTree></p:cSld>"
+    )
+    partes["ppt/slideMasters/slideMaster1.xml"] = (
+        f'{DECL}<p:sldMaster {ESPACIOS_P}>{arbol}<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" '
+        'accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" '
+        'folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rIdD1"/></p:sldLayoutIdLst>'
+        "</p:sldMaster>"
+    )
+    partes["ppt/slideMasters/_rels/slideMaster1.xml.rels"] = _rels(
+        [("rIdD1", "slideLayout", "../slideLayouts/slideLayout1.xml")]
+    )
+    partes["ppt/slideLayouts/slideLayout1.xml"] = (
+        f"{DECL}<p:sldLayout {ESPACIOS_P}>{arbol.replace(patron, '')}</p:sldLayout>"
+    )
+    partes["ppt/slideLayouts/_rels/slideLayout1.xml.rels"] = _rels(
+        [("rIdP", "slideMaster", "../slideMasters/slideMaster1.xml")]
+    )
+    overrides += [
+        ("ppt/slideMasters/slideMaster1.xml", f"{TIPO_P}.slideMaster+xml"),
+        ("ppt/slideLayouts/slideLayout1.xml", f"{TIPO_P}.slideLayout+xml"),
+        *(tipos or []),
+    ]
+    partes["ppt/presentation.xml"] = (
+        f'{DECL}<p:presentation {ESPACIOS_P}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdPatron"/>'
+        f'</p:sldMasterIdLst><p:sldIdLst>{"".join(ids)}</p:sldIdLst><p:sldSz cx="9144000" cy="6858000"/>'
+        '<p:notesSz cx="6858000" cy="9144000"/></p:presentation>'
+    )
+    partes["ppt/_rels/presentation.xml.rels"] = _rels(rels_pres)
+    partes["_rels/.rels"] = _rels([("rId1", "officeDocument", "ppt/presentation.xml"), *(paquete or [])])
+    partes["[Content_Types].xml"] = (
+        f'{DECL}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="png" ContentType="image/png"/>'
+        '<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>'
+        + "".join(f'<Override PartName="/{n}" ContentType="{t}"/>' for n, t in overrides)
+        + "</Types>"
+    )
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", partes.pop("[Content_Types].xml"))
+        for nombre, contenido in partes.items():
+            z.writestr(nombre, contenido)
+    return salida.getvalue()
+
+
+def imagen_p(n: int, rid: str, *, recorte: str = "", descr: str = "") -> str:
+    return (
+        f'<p:pic><p:nvPicPr><p:cNvPr id="{n}" name="Imagen {n}" descr="{descr}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
+        f'<p:blipFill><a:blip r:embed="{rid}"/>{recorte}<a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+        '<p:spPr><a:xfrm><a:off x="457200" y="3000000"/><a:ext cx="4000000" cy="700000"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+    )
+
+
+def png_dos_mitades(izquierda: str, derecha: str) -> bytes:
+    """Una imagen con un texto a cada lado: se recorta la mitad derecha."""
+    img = Image.new("RGB", (1800, 160), "white")
+    try:
+        fuente = ImageFont.truetype("DejaVuSans.ttf", 64)
+    except OSError:
+        fuente = ImageFont.load_default(64)
+    dibujo = ImageDraw.Draw(img)
+    dibujo.text((30, 40), izquierda, fill="black", font=fuente)
+    dibujo.text((930, 40), derecha, fill="black", font=fuente)
+    salida = io.BytesIO()
+    img.save(salida, "PNG")
+    return salida.getvalue()
+
+
+def trampa_pptx() -> bytes:
+    tabla = (
+        '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Tabla"/><p:cNvGraphicFramePr/><p:nvPr/>'
+        '</p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="6000000" cy="700000"/></p:xfrm><a:graphic>'
+        '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>'
+        '<a:gridCol w="3000000"/><a:gridCol w="3000000"/></a:tblGrid><a:tr h="370840">'
+        f"<a:tc><a:txBody><a:bodyPr/>{ap(ar('Interesada'))}</a:txBody></a:tc>"
+        f"<a:tc><a:txBody><a:bodyPr/>{ap(ar(NOMBRE))}</a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic>"
+        "</p:graphicFrame>"
+    )
+    grafico = (
+        '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="6" name="Gráfico"/><p:cNvGraphicFramePr/><p:nvPr/>'
+        '</p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="6000000" cy="3000000"/></p:xfrm><a:graphic>'
+        '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+        '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdGraf"/>'
+        "</a:graphicData></a:graphic></p:graphicFrame>"
+    )
+    video = (
+        '<p:pic><p:nvPicPr><p:cNvPr id="7" name="Vídeo"/><p:cNvPicPr/><p:nvPr><a:videoFile r:link="rIdVideo"/>'
+        '</p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill><p:spPr/></p:pic>'
+    )
+    etiquetas = '<p:custDataLst><p:tags r:id="rIdTags"/></p:custDataLst>'
+    primera = diapositiva(
+        caja(2, ap(ar("D. "), ar("Juan Pé", ' b="1"'), ar("rez Gil", ' i="1"'), ar(f", DNI {DNI}"))),
+        caja(
+            3,
+            ap(ar(f"Contacto: {CORREO}")),
+            ap('<a:r><a:rPr lang="es-ES"><a:hlinkClick r:id="rIdLink"/></a:rPr><a:t>escribir</a:t></a:r>'),
+        ),
+        tabla,
+        imagen_p(5, "rIdImg", recorte='<a:srcRect r="50000"/>', descr=f"Foto de {NOMBRE}"),
+        grafico,
+        video,
+        nombre=f"Caso {NOMBRE}",
+    )
+    primera = primera.replace("<p:nvPr/></p:nvSpPr>", f"<p:nvPr>{etiquetas}</p:nvPr></p:nvSpPr>", 1)
+    oculta = diapositiva(caja(2, ap(ar(f"Borrador: {NOMBRE}, {DNI}"))), oculta=True)
+    notas = (
+        f'{DECL}<p:notes {ESPACIOS_P}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/>'
+        f"<p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{caja(2, ap(ar(f'Recordar llamar a {NOMBRE}')))}</p:spTree></p:cSld></p:notes>"
+    )
+    comentarios = (
+        f'{DECL}<p:cmLst {ESPACIOS_P}><p:cm authorId="0" idx="1"><p:pos x="10" y="10"/>'
+        f"<p:text>Revisar el DNI {DNI}</p:text></p:cm></p:cmLst>"
+    )
+    autores = f'{DECL}<p:cmAuthorLst {ESPACIOS_P}><p:cmAuthor id="0" name="{NOMBRE}" initials="AR" lastIdx="1" clrIdx="0"/></p:cmAuthorLst>'
+    tags = f'{DECL}<p:tagLst {ESPACIOS_P}><p:tag name="interesada" val="{NOMBRE}"/></p:tagLst>'
+    chart = (
+        f'{DECL}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:chart>'
+        f"<c:title><c:tx><c:rich><a:bodyPr/>{ap(ar(f'Pagos a {NOMBRE}'))}</c:rich></c:tx></c:title>"
+        '<c:plotArea><c:barChart><c:ser><c:idx val="0"/><c:cat><c:strRef><c:f>Hoja1!$A$2</c:f><c:strCache>'
+        f'<c:ptCount val="1"/><c:pt idx="0"><c:v>{NOMBRE}</c:v></c:pt></c:strCache></c:strRef></c:cat>'
+        '<c:val><c:numRef><c:f>Hoja1!$B$2</c:f><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>1200</c:v>'
+        "</c:pt></c:numCache></c:numRef></c:val></c:ser></c:barChart></c:plotArea></c:chart>"
+        '<c:externalData r:id="rIdDatos"/></c:chartSpace>'
+    )
+    rels = [
+        ("rIdNotas", "notesSlide", "../notesSlides/notesSlide1.xml"),
+        ("rIdCom", "comments", "../comments/comment1.xml"),
+        ("rIdImg", "image", "../media/image1.png"),
+        ("rIdGraf", "chart", "../charts/chart1.xml"),
+        ("rIdTags", "tags", "../tags/tag1.xml"),
+        ("rIdLink", "hyperlink", f"mailto:{CORREO}", "External"),
+        ("rIdVideo", "video", "file:///C:/Users/aruiz/video.mp4", "External"),
+    ]
+    partes = {
+        "ppt/notesSlides/notesSlide1.xml": notas,
+        "ppt/comments/comment1.xml": comentarios,
+        "ppt/commentAuthors.xml": autores,
+        "ppt/tags/tag1.xml": tags,
+        "ppt/media/image1.png": png_dos_mitades("Sin datos", NOMBRE),
+        "ppt/charts/chart1.xml": chart,
+        "ppt/charts/_rels/chart1.xml.rels": _rels([("rIdDatos", "package", "../embeddings/Hoja1.xlsx")]),
+        "ppt/embeddings/Hoja1.xlsx": NOMBRE.encode() * 20,
+        "docProps/core.xml": f'{DECL}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>{NOMBRE}</dc:creator></cp:coreProperties>',
+    }
+    tipos = [
+        ("ppt/notesSlides/notesSlide1.xml", f"{TIPO_P}.notesSlide+xml"),
+        ("ppt/comments/comment1.xml", f"{TIPO_P}.comments+xml"),
+        ("ppt/commentAuthors.xml", f"{TIPO_P}.commentAuthors+xml"),
+        ("ppt/tags/tag1.xml", f"{TIPO_P}.tags+xml"),
+        ("ppt/charts/chart1.xml", "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"),
+    ]
+    patron = caja(9, ap(ar(f"Preparado por {NOMBRE}")), nombre="Pie")
+    return pptx(
+        [(primera, rels), (oculta, [])],
+        partes=partes,
+        tipos=tipos,
+        relaciones=[("rIdAutores", "commentAuthors", "commentAuthors.xml")],
+        paquete=[
+            (
+                "rId2",
+                "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties",
+                "docProps/core.xml",
+            )
+        ],
+        patron=patron,
+    )

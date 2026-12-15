@@ -86,6 +86,11 @@ AVISOS = {
     "imagenes_quitadas": _(
         "Se han quitado algunas imágenes en un formato que no se puede leer, como EMF, WMF o SVG."
     ),
+    "recortes": _(
+        "Algunas imágenes estaban recortadas: se han recortado de verdad, y lo que no se veía ya no está en el "
+        "fichero."
+    ),
+    "diapositivas_ocultas": _("Se han quitado las diapositivas ocultas."),
     "entidad_no_localizada": _(
         "El modelo ha señalado algún dato que no se ha encontrado en el texto. Revisa el resultado con atención."
     ),

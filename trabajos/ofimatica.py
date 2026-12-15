@@ -1,4 +1,4 @@
-"""Proceso de un documento Word: preparar, leer el texto y las imágenes, detectar, sustituir y verificar.
+"""Proceso de un documento de Office (Word, PowerPoint): preparar, leer el texto y las imágenes, detectar, sustituir y verificar.
 
 Las imágenes del documento se tratan como un escaneado, con el mismo proceso que una imagen suelta (#41): se
 convierten en una página de PDF, se leen con OCR, se tachan en sus píxeles, se limpian, se rasterizan, se
@@ -32,7 +32,11 @@ log = logging.getLogger(__name__)
 SEPARADOR = "\n\n"
 
 
-def procesar_word(documento: Documento, avanzar: Callable[[int], None]) -> Salida:
+MODULOS = {"docx": "motor.word", "pptx": "motor.powerpoint"}
+
+
+def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> Salida:
+    modulo = MODULOS[documento.formato]
     trabajo = documento.trabajo
     configuracion = trabajo.configuracion
     proceso, idiomas = configuracion["proceso"], configuracion["lectura"]["idiomas"]
@@ -47,9 +51,9 @@ def procesar_word(documento: Documento, avanzar: Callable[[int], None]) -> Salid
             raise ErrorProceso("documento_complejo" if e.motivo in ("memoria", "tiempo") else fallo) from None
 
     info, preparado = aislado(
-        "motor.word:preparar", documento.abrir(Contenido.Tipo.ORIGINAL), "documento_no_valido"
+        f"{modulo}:preparar", documento.abrir(Contenido.Tipo.ORIGINAL), "documento_no_valido"
     )
-    leido = aislado("motor.word:leer", preparado, "documento_no_valido")
+    leido = aislado(f"{modulo}:leer", preparado, "documento_no_valido")
     avanzar(10)
 
     # Cada imagen, como una página escaneada. Su texto va detrás del del documento.
@@ -57,7 +61,7 @@ def procesar_word(documento: Documento, avanzar: Callable[[int], None]) -> Salid
     rev = revisado(documento)
     lecturas = rev.extra["imagenes"] if rev else {}
     for i, nombre in enumerate(leido["imagenes"]):
-        meta, contenido = aislado("motor.word:imagen", preparado, "documento_no_valido", nombre=nombre)
+        meta, contenido = aislado(f"{modulo}:imagen", preparado, "documento_no_valido", nombre=nombre)
         _info, pdf = aislado("motor.imagenes:a_pdf", contenido, "documento_no_valido")
         if nombre in lecturas:
             extraido = Extraido(lecturas[nombre])
@@ -128,10 +132,10 @@ def procesar_word(documento: Documento, avanzar: Callable[[int], None]) -> Salid
     avanzar(80)
 
     _info, resultado = aislado(
-        "motor.word:escribir", preparado, "redaccion_fallo", tramos=tramos, imagenes=nuevas
+        f"{modulo}:escribir", preparado, "redaccion_fallo", tramos=tramos, imagenes=nuevas
     )
     avanzar(90)
-    restos = aislado("motor.word:textos", resultado, "verificacion_imposible")
+    restos = aislado(f"{modulo}:textos", resultado, "verificacion_imposible")
     fugas = verificacion.comprobar(
         restos["lugares"],
         verificados,
