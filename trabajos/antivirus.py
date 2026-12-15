@@ -38,3 +38,13 @@ def analizar(datos: bytes, espera: float = 120) -> str | None:
     if texto.endswith(" FOUND"):
         return texto.removeprefix("stream:").removesuffix("FOUND").strip()
     raise NoDisponible(texto[:100])
+
+
+def responde(espera: float = 3) -> bool:
+    servidor, _, puerto = settings.CLAMAV.rpartition(":")
+    try:
+        with socket.create_connection((servidor, int(puerto)), timeout=espera) as s:
+            s.sendall(b"zPING\0")
+            return s.recv(16).rstrip(b"\0") == b"PONG"
+    except (OSError, ValueError):
+        return False

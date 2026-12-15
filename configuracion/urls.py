@@ -16,6 +16,8 @@ GLOBAL = {"global_": True}
 urlpatterns = [
     path("", vistas.inicio, name="inicio"),
     path("salud/", vistas.salud, name="salud"),
+    path("salud/servicios/", vistas.servicios, name="servicios"),
+    path("metricas/", vistas.metricas, name="metricas"),
     path("accesibilidad/", vistas.accesibilidad, name="accesibilidad"),
     path(
         "acceso/",

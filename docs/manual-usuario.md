@@ -1,0 +1,111 @@
+# Manual de uso
+
+La aplicación oculta los datos personales de textos y documentos PDF antes de difundirlos o reutilizarlos. Entra con tu usuario y tu contraseña corporativos. Si no ves alguna de las opciones de este manual, tu cuenta no tiene ese permiso: pídelo a quien administre la aplicación.
+
+> **El resultado siempre debe revisarlo una persona.** La detección combina reglas y un modelo de lenguaje y es muy completa, pero no es infalible. Además, una persona puede ser reconocible por el contexto aunque no aparezca su nombre: eso no lo detecta ninguna herramienta.
+
+## Anonimizar o pseudonimizar
+
+| Procedimiento | Qué hace | Cuándo usarlo |
+| --- | --- | --- |
+| **Anonimizar** | Oculta cada dato sin que se pueda saber si dos datos ocultos son el mismo | Para publicar: transparencia, sentencias, resoluciones |
+| **Pseudonimizar** | Sustituye cada dato siempre por el mismo seudónimo, como `[PER_1]` | Para estudiar o reutilizar documentos sin ver los datos, pero sabiendo que dos menciones son de la misma persona |
+
+Un documento pseudonimizado **sigue conteniendo datos personales** según el RGPD: trátalo como tal.
+
+Formas de ocultar los datos:
+
+- **Anonimizar:**
+  - con asteriscos;
+  - con una barra negra;
+  - con el tipo de dato, como `[PER]`;
+  - con datos ficticios distintos en cada aparición.
+- **Pseudonimizar:**
+  - con el tipo de dato y un número, como `[PER_1]`;
+  - con datos ficticios, siempre el mismo para cada dato.
+
+## Un texto
+
+1. En el menú, elige «Anonimizar un texto».
+2. Pega el texto y elige la forma de ocultar los datos.
+3. Elige qué tipos de dato ocultar y, si quieres, excepciones: palabras que no se deben ocultar, como el nombre del organismo.
+4. Al terminar, revisa el resultado. Puedes copiarlo o descargarlo.
+
+## Un documento PDF
+
+1. En el menú, elige «Anonimizar un documento».
+2. Sube el PDF. Se comprueba su contenido: no se aceptan ficheros dañados, cifrados ni de otro tipo, aunque tengan la extensión `.pdf`.
+3. Elige la forma de ocultar, los tipos de dato y las excepciones, igual que con un texto.
+4. Opciones del resultado:
+   - **Modo seguro.** Convierte cada página en una imagen. Reduce al mínimo los restos ocultos, pero el documento pierde calidad y deja de ser accesible con un lector de pantalla. Puede añadir una capa de texto para buscar y seleccionar. Úsalo si la limpieza normal falla. La administración puede haberlo hecho obligatorio.
+   - **Conservar los códigos QR y de barras.** Por defecto se tapan, porque pueden contener datos personales que no se ven.
+5. Cuando termine, descarga el resultado: `documento-001-anonimizado.pdf` (o `-pseudonimizado`).
+
+Las páginas escaneadas se leen con reconocimiento de texto. Si alguna se lee con poca confianza, el resultado lo avisa: revísala con especial cuidado.
+
+### Qué se hace con el documento
+
+- Los datos detectados **se eliminan del fichero**, no solo se tapan.
+- Se eliminan también:
+  - los metadatos;
+  - los comentarios y los adjuntos;
+  - las capas ocultas y el texto invisible;
+  - los formularios y el código;
+  - las miniaturas y las versiones anteriores.
+- Antes de entregarlo, se vuelve a leer el resultado en todos sus elementos, incluidas las imágenes. Si aún aparece algún dato, **no se entrega**: el trabajo falla y explica qué hacer, normalmente probar con el modo seguro.
+- Un documento firmado electrónicamente pierde la firma, porque se modifica.
+
+## Varios documentos: lotes
+
+1. En el menú, elige «Anonimizar un lote».
+2. Sube los documentos, hasta 100. Puedes subirlos en varias veces con «Subir y elegir más».
+3. Elige la configuración, igual que para un documento. Al pseudonimizar, puedes usar el mismo seudónimo para el mismo dato en todos los documentos, o seudónimos distintos en cada uno.
+4. Los documentos se procesan de uno en uno o de dos en dos, para no retrasar a las demás personas. Puedes cerrar la página: el trabajo continúa.
+5. Al terminar, descarga un ZIP con:
+   - los documentos que han superado la verificación, nombrados por su posición en el lote;
+   - un informe con el resultado de cada uno.
+
+   Si alguno falla, el resto se entrega igualmente.
+
+## Mis trabajos
+
+«Mis trabajos» muestra tus trabajos, con su estado y cuándo se borran. El menú indica cuántos han terminado desde la última vez que los consultaste. Si la administración lo ha activado, recibes también un correo, sin ningún dato del documento.
+
+- Los **resultados se borran** a las 24 horas de terminar, salvo que la administración haya fijado otro plazo. Descárgalos antes.
+- Puedes **borrar** un trabajo antes de que caduque.
+- Para **repetir** un trabajo con la misma configuración hay que volver a subir los documentos: los originales se borran siempre al terminar.
+
+## Tabla de correspondencias
+
+Al pseudonimizar, las personas con permiso pueden descargar la tabla que relaciona cada seudónimo con el dato original. Contiene los datos personales del documento:
+
+- no la guardes junto al resultado ni la envíes con él;
+- bórrala cuando ya no la necesites;
+- se borra sola a los 30 días, salvo que la administración haya fijado otro plazo.
+
+Cada descarga queda registrada.
+
+## Mis ajustes
+
+- **Perfiles:** guardan una configuración (tipos de dato y excepciones) para no elegirla cada vez.
+- **Listas de excepciones:** términos que no se deben ocultar nunca, como nombres de organismos o de cargos públicos.
+- **Tipos de dato propios:** por ejemplo, el número de expediente de tu unidad. Se definen con ejemplos, palabras o una expresión regular. Puedes probarlos antes de usarlos.
+
+## Consumo y límites
+
+En «Mis trabajos → Consulta tu consumo y tus límites» ves los documentos, las páginas y los tokens del modelo que has usado hoy y este mes, y los límites que se aplican. Un documento que falla no cuenta.
+
+## API para otras aplicaciones
+
+Si la administración la ha activado, en «Mis trabajos → Tokens de la API» puedes crear un token para que otra aplicación envíe lotes en tu nombre. La configuración (qué ocultar y cómo) se fija al crear el token y no se puede cambiar.
+
+- El token se muestra **una sola vez**: cópialo y guárdalo en un lugar seguro.
+- Puedes limitarlo a unas direcciones IP y a un número de documentos al día o al mes.
+- Revócalo en cuanto deje de hacer falta o si crees que alguien lo conoce.
+- La documentación técnica está en la página «Cómo usar la API».
+
+## Privacidad
+
+- La aplicación no guarda el contenido de los documentos más allá de lo necesario para entregarte el resultado.
+- La auditoría registra quién hace cada operación, pero nunca el contenido, los datos detectados ni los nombres de los ficheros.
+- Lo consulta solo el personal de auditoría.

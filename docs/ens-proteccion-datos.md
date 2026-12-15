@@ -103,17 +103,17 @@ Solo se incluyen las medidas del anexo II en las que interviene la aplicación. 
 | op.exp.6 Protección frente a código dañino | Solo se aceptan PDF, por su contenido y no por la extensión. Antivirus ClamAV opcional (`CLAMAV`): si está configurado y no responde, no se acepta nada. Cada PDF se lee en un proceso aparte, sin las claves y con límites de memoria y tiempo | #22 | Hecho. **A decidir:** activar el antivirus |
 | op.exp.8 Registro de la actividad | Auditoría de solo inserción | #8 | Hecho |
 | op.exp.10 Protección de claves criptográficas | AES-256-GCM. Claves fuera de la base de datos y con posibilidad de renovarlas | #12 | Hecho |
-| op.mon.3 Vigilancia | Estado, métricas y alertas | #37 | Pendiente |
-| mp.com.2 Confidencialidad de las comunicaciones | HTTPS obligatorio. LDAP cifrado, con un aviso si no lo está | #5, #6 | A decidir |
+| op.mon.3 Vigilancia | Estado de los servicios, métricas para Prometheus, reglas de alerta y cuadro de mando ([despliegue.md](despliegue.md#supervisión)) | #37, #40 | Hecho |
+| mp.com.2 Confidencialidad de las comunicaciones | HTTPS obligatorio, con un proxy TLS 1.2 o superior incluido. LDAP cifrado, con un aviso si no lo está | #5, #6, #37 | A decidir: LDAP sin cifrar |
 | mp.com.3 Integridad y autenticidad | Se comprueban los certificados | #6 | Hecho |
 | mp.com.4 Separación de flujos en la red | La base de datos y Redis están en una red sin salida | #5 | Hecho |
 | mp.sw.1 Desarrollo de aplicaciones | Tests y datos de prueba sintéticos | #1, #5 | Hecho |
-| mp.sw.2 Aceptación y puesta en servicio | Revisión de seguridad y accesibilidad | #37 | Pendiente |
-| mp.info.1 Datos personales | Este documento, la retención y la minimización | #11, #36 | Pendiente |
-| mp.info.5 Limpieza de documentos | Se eliminan metadatos y elementos ocultos, y se comprueba | #3, #27, #29 | Pendiente |
-| mp.info.6 Copias de seguridad | Criterio de copia y restauración probada | #36, #37 | Pendiente |
+| mp.sw.2 Aceptación y puesta en servicio | [Revisión de seguridad y accesibilidad](revision-seguridad.md), con análisis automáticos en cada cambio | #37 | Hecho. **Pendiente:** prueba de intrusión independiente y revisión manual de la accesibilidad |
+| mp.info.1 Datos personales | Este documento, la retención y el borrado automáticos, y la minimización | #11, #36 | Hecho |
+| mp.info.5 Limpieza de documentos | Se eliminan metadatos y elementos ocultos, y una verificación independiente lo comprueba antes de entregar | #3, #27, #29 | Hecho |
+| mp.info.6 Copias de seguridad | Scripts de copia y restauración. La restauración se prueba en cada cambio | #36, #37 | Hecho. La organización programa las copias y las custodia aparte de las claves |
 | mp.s.2 Protección de servicios web | Política de contenido, protección CSRF y validación de entradas | #5, #10 | Hecho |
-| mp.s.4 Protección frente a denegación de servicio | Límites de tamaño, uso y tiempo de proceso | #22, #34 | Pendiente |
+| mp.s.4 Protección frente a denegación de servicio | Límites de tamaño, uso, memoria y tiempo de proceso; reparto justo de la cola; límite de las peticiones en el proxy | #22, #34, #37 | Hecho |
 
 «Hecho» indica que la función existe y tiene tests. La eficacia de la medida la valora la auditoría.
 

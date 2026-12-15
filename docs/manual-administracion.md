@@ -1,0 +1,102 @@
+# Manual de administración
+
+Para las personas con los roles de administración y auditoría. La instalación, la actualización, las copias y la supervisión del servidor están en [despliegue.md](despliegue.md).
+
+## Roles y acceso
+
+Los roles se asignan con grupos del directorio (variables `LDAP_GRUPOS_*`, ver el README):
+
+| Rol | Puede |
+| --- | --- |
+| Usuario | Procesar textos, documentos y lotes y ver sus propios trabajos |
+| Correspondencias | Además, descargar las tablas de correspondencias de sus trabajos |
+| Administración | Configurar la aplicación y ver el cuadro de mando |
+| Auditoría | Consultar y exportar la auditoría, el informe de consumo y el cuadro de mando |
+
+Los roles no se incluyen unos a otros. La administración no ve los trabajos de nadie ni la auditoría. La auditoría no puede cambiar la configuración.
+
+- Para dar de alta a alguien, añádelo al grupo del directorio. Su cuenta se crea la primera vez que entra.
+- Para darlo de baja, quítalo del grupo. Ya no podrá volver a entrar, y en unos minutos dejan de funcionar sus tokens de la API. Si hay que cortar ya una sesión abierta, reduce temporalmente la duración de las sesiones o reinicia la aplicación.
+
+Si el directorio falla, la cuenta de emergencia permite entrar (ver el README). Su uso queda en la auditoría.
+
+## Configuración
+
+En «Configuración» hay una sección para cada grupo de parámetros. Los cambios se aplican a los trabajos que se envíen a partir de ese momento: un trabajo enviado conserva la configuración que tenía. Cada cambio queda en la auditoría, con quién lo hizo y qué parámetros cambió.
+
+| Sección | Qué se decide |
+| --- | --- |
+| Modelo de lenguaje | Nombre del modelo de detección en LiteLLM y, si lo hay, del modelo con visión. Tiempo de espera, reintentos, peticiones simultáneas y tamaño de los fragmentos |
+| Lectura de escaneados | Si se usa el modelo con visión para leer las páginas escaneadas |
+| Documentos | Tamaño, páginas y caracteres máximos, y documentos por lote |
+| Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, y si el modo seguro es opcional u obligatorio |
+| Retención | Cuánto se conservan los resultados, los trabajos sin enviar, las tablas de correspondencias y la auditoría |
+| Tipos de dato predefinidos | Los que no se ofrecen a nadie |
+| Seguridad | Intentos de acceso fallidos por persona y por dirección, espera tras superarlos, inactividad y duración máxima de la sesión |
+| Avisos por correo | Si se avisa por correo al terminar un trabajo |
+| Límites de uso | Documentos, páginas y tokens del modelo al día y al mes, por persona y en total, y si se avisa o se impide procesar |
+| API | Si está activada y la validez máxima de los tokens |
+
+### Catálogos comunes
+
+Lo que se crea en «Configuración» está disponible para todas las personas:
+
+- **Tipos de dato:** por ejemplo, números de expediente o referencias propias de la organización. Hay plantillas para los habituales en la Administración. Se pueden probar con un texto de ejemplo antes de guardarlos.
+- **Listas de excepciones:** términos que no se ocultan nunca, como los nombres de los organismos o los cargos públicos. Se pueden importar desde un fichero de texto o CSV.
+- **Perfiles:** configuraciones habituales, como «Resoluciones para publicar».
+
+Cada persona puede además tener los suyos en «Mis ajustes».
+
+### Decisiones recomendadas antes de empezar
+
+- **Modelo.** Usa un modelo que se ejecute en infraestructura propia, o con un contrato de encargo del tratamiento que impida conservar los textos. Ver [ens-proteccion-datos.md](ens-proteccion-datos.md).
+- **Modo seguro.** Hazlo obligatorio si los documentos van a publicarse y no importa perder la accesibilidad del PDF.
+- **Retención.** Usa los plazos más cortos que permita el trabajo de las unidades.
+- **Límites.** Empieza en modo aviso para conocer el uso real, y pasa a bloqueo si hace falta.
+- **Antivirus.** Actívalo si los documentos llegan de fuera de la organización.
+
+## Cuadro de mando
+
+«Cuadro de mando» muestra, para un periodo y un grupo:
+
+- **Uso:** trabajos, documentos, páginas y personas activas, con su desglose por procedimiento, forma de ocultar, tipo de trabajo y tipo de dato.
+- **Errores y tiempos:** documentos fallidos por motivo y tiempos de proceso.
+- **Estado actual:** la cola y los límites que llevan consumido el 80 % o más.
+
+Solo contiene cifras. Coincide con el informe de consumo: los dos cuentan lo que ha terminado correctamente.
+
+Qué mirar:
+
+- **Muchos fallos de verificación (`verificacion_fallo`).** Algún tipo de documento deja restos que la limpieza no elimina. Recomienda el modo seguro para esos documentos o hazlo obligatorio, y comunica el caso a quien mantenga la aplicación.
+- **Fallos del modelo (`modelo_*`).** Revisa el servidor LiteLLM.
+- **Tiempos que crecen o una cola larga.** Falta capacidad: ver «Capacidad» en [despliegue.md](despliegue.md).
+
+## Auditoría
+
+«Auditoría» permite buscar por fechas, persona, operación y resultado, y exportar a CSV. Registra:
+
+- las entradas y las salidas, incluidos los intentos fallidos;
+- los accesos denegados;
+- cada trabajo, descarga, borrado y cambio de configuración;
+- las operaciones hechas con la API, con el identificador del token.
+
+Nunca contiene textos, datos detectados ni nombres de fichero. La consulta y la exportación también se registran.
+
+El «Informe de consumo» da el uso por persona en un periodo.
+
+La aplicación no puede modificar ni borrar la auditoría. Los registros más antiguos que el plazo de retención se eliminan con una orden que usa la cuenta propietaria de la base de datos. Prográmala, por ejemplo una vez al mes:
+
+```sh
+docker compose -f compose.yaml run --rm migrar python manage.py caducar_auditoria
+```
+
+## Incidencias habituales
+
+| Síntoma | Causa probable | Qué hacer |
+| --- | --- | --- |
+| Nadie puede entrar | El directorio no responde o ha cambiado su certificado | Revisa el log del servicio `web` y las variables `LDAP_*`. Si es urgente, usa la cuenta de emergencia |
+| Los trabajos se quedan en espera | Las tareas están paradas | `/salud/servicios/` indicará `tareas: false`: revisa los servicios `worker` y `planificador` |
+| Todos los documentos fallan con «modelo» | LiteLLM no responde o el modelo ha cambiado de nombre | Revisa LiteLLM y «Configuración → Modelo de lenguaje» |
+| No se acepta ningún fichero | El antivirus está configurado y no responde | Revisa el servicio `clamav`. Tarda varios minutos en arrancar |
+| Una persona no ve una opción | Le falta el rol | Añádela al grupo del directorio. El cambio se aplica la próxima vez que entre |
+| Aparece «ALERTA» en el log | No se ha podido borrar algo caducado | Se reintenta solo. Si se repite, revisa la base de datos |

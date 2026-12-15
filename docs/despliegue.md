@@ -1,0 +1,230 @@
+# Despliegue en producción
+
+Guía para instalar, actualizar, vigilar y hacer copias de seguridad de la aplicación con Docker Compose en un servidor. Los manuales de uso están en [manual-usuario.md](manual-usuario.md) y [manual-administracion.md](manual-administracion.md).
+
+## Requisitos
+
+| Recurso | Mínimo | Recomendado para la carga prevista |
+| --- | --- | --- |
+| CPU | 2 núcleos | 4 núcleos |
+| Memoria | 4 GB | 8 GB (12 GB con el antivirus) |
+| Disco | 20 GB | 50 GB, más el espacio de las copias |
+| Sistema | Linux con Docker Engine 24 o posterior y Docker Compose 2.24 o posterior | |
+
+También hacen falta:
+
+- un servidor LiteLLM con el modelo de detección;
+- un directorio LDAP o Active Directory;
+- un nombre en el DNS y un certificado TLS para él;
+- opcionalmente, un servidor de correo para los avisos.
+
+Ver «Capacidad» para dimensionar.
+
+## Instalación
+
+1. Descarga el código de la versión que vas a instalar y entra en su carpeta:
+
+   ```sh
+   git clone https://github.com/bbaixauli/anonimizador-web.git && cd anonimizador-web
+   git checkout <versión>
+   ```
+
+2. Crea `.env` a partir de `.env.example` y rellénalo. Los secretos se generan así:
+
+   ```sh
+   openssl rand -base64 48   # CLAVE_SECRETA
+   openssl rand -hex 32      # CLAVES_CIFRADO y TOKEN_SUPERVISION
+   openssl rand -hex 24      # POSTGRES_PASSWORD y POSTGRES_CLAVE_APP, distintas
+   chmod 600 .env
+   ```
+
+   Pon en `HOSTS_PERMITIDOS` el nombre con el que se accede, en `URL_PUBLICA` la dirección completa (`https://…`) y las variables `LDAP_*` de tu directorio (ver el README).
+
+3. Coloca el certificado y su clave en `certificados/servidor.crt` y `certificados/servidor.key`. El certificado debe incluir la cadena intermedia. Si usas otra carpeta, indícala en `CERTIFICADOS`.
+
+4. Arranca. La primera vez se construye la imagen, se crean las tablas y la cuenta de base de datos de la aplicación:
+
+   ```sh
+   docker compose -f compose.yaml --profile proxy up --build --detach --wait
+   ```
+
+5. Entra con una cuenta del grupo de administración y, en «Configuración → Modelo de lenguaje», escribe el nombre del modelo de detección. Hasta entonces no se puede procesar nada.
+
+6. Comprueba que todos los servicios funcionan (ver «Supervisión»):
+
+   ```sh
+   curl -H "Authorization: Bearer $TOKEN_SUPERVISION" http://127.0.0.1:8000/salud/servicios/
+   ```
+
+Usa siempre `-f compose.yaml`: sin esa opción se añade `compose.override.yaml`, que tiene los valores de desarrollo.
+
+### Proxy TLS
+
+El perfil `proxy` arranca nginx sin privilegios delante de la aplicación. Escucha en el 443, redirige el 80 a HTTPS y acepta solo TLS 1.2 y 1.3 con cifrados con secreto perfecto hacia adelante. La aplicación añade HSTS, la política de contenido y las demás cabeceras de seguridad.
+
+| Variable | Por defecto | Uso |
+| --- | --- | --- |
+| `CERTIFICADOS` | `./certificados` | Carpeta con `servidor.crt` y `servidor.key` |
+| `PUERTO_HTTPS`, `PUERTO_HTTP` | 443, 80 | Puertos del servidor |
+| `PETICION_MAXIMA` | `5g` | Tamaño máximo de una petición. Debe ser, como mínimo, el número de documentos por lote multiplicado por el tamaño máximo de cada uno |
+
+Si la organización ya tiene un proxy o un balanceador, omite `--profile proxy` y configúralo para que:
+
+- dirija el tráfico a `127.0.0.1:8000`;
+- **sobrescriba siempre** `X-Forwarded-Proto` y `X-Forwarded-For`, sin añadir a lo que envíe el cliente. Si hay varios proxies encadenados, indica cuántos en `PROXIES`;
+- admita peticiones de `PETICION_MAXIMA` y espere al menos 300 segundos la respuesta;
+- no publique `/metricas/` ni `/salud/servicios/`.
+
+Para renovar el certificado, sustituye los ficheros y ejecuta `docker compose -f compose.yaml --profile proxy restart proxy`.
+
+### Seguridad de los contenedores
+
+- Todos los contenedores de la aplicación y el proxy funcionan sin privilegios: sin capacidades (`cap_drop: ALL`), sin poder ganar privilegios (`no-new-privileges`) y con el sistema de ficheros de solo lectura.
+- La aplicación funciona con un usuario sin privilegios (uid 10001).
+- PostgreSQL y Redis están en una red interna, sin salida al exterior, y no publican ningún puerto.
+- La aplicación se conecta a la base de datos con una cuenta que no puede modificar ni borrar la auditoría.
+
+## Actualización
+
+1. Lee las notas de la versión y haz una copia de seguridad (ver más abajo).
+2. Descarga la versión nueva y vuelve a arrancar. Las migraciones se aplican solas antes de que arranque la aplicación:
+
+   ```sh
+   git fetch && git checkout <versión>
+   docker compose -f compose.yaml --profile proxy up --build --detach --wait
+   ```
+
+3. Comprueba `/salud/servicios/`.
+
+Los trabajos en curso no se pierden. Un documento que estuviera procesándose vuelve a la cola en un par de minutos y empieza de nuevo.
+
+Reconstruye la imagen (`--build --pull`) al menos una vez al mes, aunque no cambie la versión, para incorporar las actualizaciones de seguridad del sistema base. La integración continua analiza la imagen con Trivy y falla si encuentra vulnerabilidades altas o críticas con solución publicada.
+
+## Copias de seguridad
+
+Solo hace falta copiar la base de datos. Redis contiene la cola, que la aplicación reconstruye sola. Los secretos de `.env` no forman parte de la copia.
+
+```sh
+./docker/copias/copiar.sh /ruta/de/las/copias     # crea anonimizador-AAAAMMDD-HHMMSS.dump
+```
+
+Prográmalo, por ejemplo cada noche, con cron:
+
+```cron
+30 2 * * * cd /opt/anonimizador-web && ./docker/copias/copiar.sh /copias && find /copias -name 'anonimizador-*.dump' -mtime +30 -delete
+```
+
+Ten en cuenta lo explicado en el README («Retención y copias de seguridad»):
+
+- guarda `CLAVES_CIFRADO` aparte de las copias;
+- conserva las copias el menor tiempo posible;
+- sin esas claves, una copia no permite leer ningún contenido.
+
+### Restauración
+
+```sh
+./docker/copias/restaurar.sh /copias/anonimizador-AAAAMMDD-HHMMSS.dump
+```
+
+El script:
+
+1. detiene la aplicación;
+2. sustituye **todos** los datos por los de la copia;
+3. aplica las migraciones y los permisos de la cuenta de la aplicación;
+4. borra lo que ha caducado desde que se hizo la copia;
+5. vuelve a arrancar.
+
+Necesita las mismas `CLAVES_CIFRADO` que había al hacer la copia. Si las claves se han renovado después, conserva también la anterior en la lista.
+
+La integración continua prueba en cada cambio que una copia se restaura en una instalación nueva y que los datos cifrados se siguen leyendo.
+
+## Supervisión
+
+| Dirección | Para qué | Acceso |
+| --- | --- | --- |
+| `/salud/` | Comprobación básica de que la aplicación responde y llega a la base de datos y a Redis. La usa Docker | Pública |
+| `/salud/servicios/` | Estado de cada servicio. Responde 503 si alguno falla | Con `TOKEN_SUPERVISION` |
+| `/metricas/` | Métricas en el formato de Prometheus | Con `TOKEN_SUPERVISION` |
+
+Las dos últimas solo responden con la cabecera `Authorization: Bearer <TOKEN_SUPERVISION>`. Sin ese token configurado no responden, y el proxy no las publica. Consúltalas desde la red de los contenedores o en `127.0.0.1:8000`.
+
+`/salud/servicios/` comprueba:
+
+- la base de datos y Redis;
+- las tareas: el planificador y algún worker han funcionado en los últimos 3 minutos;
+- que quede al menos 1 GB libre en la carpeta temporal;
+- que el modelo esté configurado;
+- el antivirus, si se usa.
+
+No muestra el motivo de un fallo, que va al log.
+
+### Métricas
+
+Todas son cifras: no incluyen contenido, nombres de fichero ni nombres de persona.
+
+| Métrica | Tipo | Significado |
+| --- | --- | --- |
+| `anonimizador_componente_correcto{componente}` | gauge | 1 si el servicio funciona |
+| `anonimizador_documentos_pendientes{estado}` | gauge | Documentos en espera y en proceso |
+| `anonimizador_trabajos_activos` | gauge | Trabajos en espera o en proceso |
+| `anonimizador_espera_maxima_segundos` | gauge | Lo que lleva en la cola de tareas el documento que más espera. Los documentos de un lote entran en ella poco a poco, por el reparto justo |
+| `anonimizador_documentos_terminados_total` | counter | Documentos terminados correctamente |
+| `anonimizador_documentos_fallidos_total{error}` | counter | Documentos fallidos, por código de error |
+| `anonimizador_paginas_total` | counter | Páginas procesadas |
+| `anonimizador_proceso_segundos_total` | counter | Tiempo total de proceso |
+| `anonimizador_tokens_modelo_total{tipo}` | counter | Tokens del modelo, de entrada y de salida |
+
+Ejemplo de configuración de Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: anonimizador
+    metrics_path: /metricas/
+    authorization: { credentials_file: /etc/prometheus/token-anonimizador }
+    static_configs: [{ targets: ["anonimizador.interno:8000"] }]
+```
+
+### Alertas
+
+Las reglas de [alertas.yml](alertas.yml) avisan de:
+
+- un servicio caído;
+- una cola que no avanza;
+- más de un 10 % de documentos fallidos en una hora;
+- documentos que no superan la verificación.
+
+Además, vigila en el log las líneas con `ALERTA`, que indican un borrado que ha fallado (ver el README), y los avisos de LDAP sin cifrar.
+
+Los logs se escriben en la salida estándar de cada contenedor (`docker compose -f compose.yaml logs`). Para conservarlos, configura en Docker un controlador de logs que los envíe a la plataforma de la organización. No contienen textos ni datos de los documentos.
+
+## Capacidad
+
+La prueba de carga (ver [evaluacion/carga/README.md](../evaluacion/carga/README.md)) envía a la vez lotes completos por la API y espera a que terminen. Mide:
+
+- el tiempo que se tarda en aceptar un lote;
+- el ritmo de proceso;
+- los errores.
+
+El modelo está simulado, con una latencia fija por petición: los tiempos reales dependen sobre todo del modelo.
+
+Resultados del 15 de diciembre de 2026, con la instalación de servidor completa (proxy TLS incluido) en un equipo de 16 núcleos y 32 GB:
+
+- documentos de 2 páginas de texto, con nombres, DNI, teléfonos y correos;
+- modelo simulado con 1,5 s por petición;
+- sin antivirus.
+
+| Tareas en paralelo (`TAREAS_SIMULTANEAS`) | Carga | Documentos terminados | Fallos | Duración | Ritmo | Aceptar un lote |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 (por defecto) | 5 personas a la vez, un lote de 100 cada una | 500 | 0 | 21,9 min | 22,8 documentos/min (45,7 páginas/min) | Hasta 51 s |
+| 4 | 3 personas a la vez, un lote de 100 cada una | 300 | 0 | 7,4 min | 40,3 documentos/min (80,7 páginas/min) | Hasta 24 s |
+
+El worker usó menos de 400 MB y la aplicación web unos 300 MB. Con estas cifras, la carga prevista (varios cientos de personas registradas, pocas a la vez y lotes de hasta 100 documentos) cabe con holgura en un servidor de 4 núcleos y 8 GB con 2 o 4 tareas en paralelo. Una persona sola tiene como mucho `LOTE_EN_PARALELO` documentos en proceso (2 por defecto). Con el ritmo medido en la prueba corta (unos 14 documentos por minuto con 2 en paralelo), su lote de 100 tarda unos 7 minutos. Si suele haber tareas libres, sube `LOTE_EN_PARALELO`.
+
+Con un modelo real, cada documento tarda además lo que el modelo tarde en responder sus fragmentos, de 3000 caracteres por defecto y 4 en paralelo. Los documentos escaneados tardan bastante más, porque cada página se lee con OCR. Repite la prueba con tu modelo y con documentos parecidos a los reales antes de la puesta en servicio.
+
+Para dimensionar:
+
+- **Tareas en paralelo.** Cada tarea procesa un documento y necesita hasta `memoria` MB (configuración «Proceso», 1024 por defecto) más unos 300 MB. Aumenta `TAREAS_SIMULTANEAS` si hay memoria y CPU libres. El ritmo crece casi en proporción hasta llegar al número de núcleos o al límite de peticiones simultáneas del modelo.
+- **Reparto justo.** Los lotes se reparten entre las personas: cada una tiene como mucho `LOTE_EN_PARALELO` documentos en la cola (2 por defecto). Un lote grande no bloquea a las demás.
+- **Lo que más tarda** es la lectura OCR de las páginas escaneadas y la del resultado al verificarlo, que dependen de la CPU. Le siguen las peticiones al modelo, que dependen del servidor LiteLLM.
+- **Antivirus.** Si se usa, añade unos 3 GB de memoria y algo de tiempo en cada subida.

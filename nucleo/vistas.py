@@ -1,13 +1,16 @@
+import hmac
 import logging
 
 import redis
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.db import DatabaseError, connection
-from django.http import JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
+
+from . import estado
 
 log = logging.getLogger(__name__)
 
@@ -37,3 +40,34 @@ def salud(request):
         log.error("servicio no disponible: %s", type(e).__name__)
         return JsonResponse({"estado": "error"}, status=503)
     return JsonResponse({"estado": "correcto"})
+
+
+def _supervision(request) -> None:
+    """Las comprobaciones detalladas y las métricas solo responden con el token de supervisión."""
+    esperado = settings.TOKEN_SUPERVISION
+    if not esperado:
+        raise Http404
+    dado = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(dado.encode(), esperado.encode()):
+        raise Http404
+
+
+@login_not_required
+@never_cache
+@require_safe
+def servicios(request):
+    """Cada servicio que necesita la aplicación. 503 si alguno falla."""
+    _supervision(request)
+    componentes = estado.componentes()
+    bien = all(componentes.values())
+    return JsonResponse(
+        {"estado": "correcto" if bien else "error", "componentes": componentes}, status=200 if bien else 503
+    )
+
+
+@login_not_required
+@never_cache
+@require_safe
+def metricas(request):
+    _supervision(request)
+    return HttpResponse(estado.metricas(), content_type="text/plain; version=0.0.4; charset=utf-8")
