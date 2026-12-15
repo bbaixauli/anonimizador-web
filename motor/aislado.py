@@ -29,7 +29,8 @@ class Limite(Exception):
 def ejecutar(funcion: str, datos: bytes, *, memoria_mb: int, segundos: int, **argumentos):
     """Llama a `funcion` («modulo:nombre») con los datos y los argumentos, que deben poder ir en JSON.
 
-    Devuelve lo que devuelva la función, que también debe poder ir en JSON.
+    Devuelve lo que devuelva la función, que también debe poder ir en JSON, o un par con eso y unos bytes,
+    como un fichero generado.
     """
     orden = json.dumps(
         {"funcion": funcion, "argumentos": argumentos, "memoria": memoria_mb, "segundos": segundos}
@@ -54,7 +55,11 @@ def ejecutar(funcion: str, datos: bytes, *, memoria_mb: int, segundos: int, **ar
         raise Limite("tiempo")
     if r.returncode != 0:
         raise Limite("fallo")
-    return json.loads(r.stdout)["resultado"]
+    (n,) = struct.unpack(">I", r.stdout[:4])
+    respuesta = json.loads(r.stdout[4 : 4 + n])
+    if respuesta.get("binario"):
+        return respuesta["resultado"], r.stdout[4 + n :]
+    return respuesta["resultado"]
 
 
 def _limitar(memoria_mb: int, segundos: int) -> None:
@@ -73,7 +78,7 @@ def principal() -> None:
     del entrada
     _limitar(orden["memoria"], orden["segundos"])
     # Lo que escriban las bibliotecas va a la salida de errores, que se descarta: la normal es la respuesta.
-    salida = os.fdopen(os.dup(1), "w")
+    salida = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)
     sys.stdout = sys.stderr
     try:
@@ -84,6 +89,10 @@ def principal() -> None:
     except Exception:  # noqa: BLE001
         # Sin el mensaje: podría contener parte del documento.
         os._exit(1)
-    salida.write(json.dumps({"resultado": resultado}))
+    binario = b""
+    if isinstance(resultado, tuple) and len(resultado) == 2 and isinstance(resultado[1], bytes):
+        resultado, binario = resultado
+    cabecera = json.dumps({"resultado": resultado, "binario": bool(binario)}).encode()
+    salida.buffer.write(struct.pack(">I", len(cabecera)) + cabecera + binario)
     salida.flush()
     os._exit(0)
