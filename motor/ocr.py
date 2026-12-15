@@ -187,6 +187,30 @@ def _resolucion_nativa(pagina, clip) -> float | None:
     return ppp
 
 
+def a_pagina(zona: dict, caja) -> tuple[float, float, float, float]:
+    """Lleva una caja en píxeles de la imagen enderezada a puntos de la página sin girar."""
+    m = np.array(zona["matriz"])
+    esquinas = [m @ (x, y, 1) for x in (caja[0], caja[2]) for y in (caja[1], caja[3])]
+    xs, ys = [e[0] for e in esquinas], [e[1] for e in esquinas]
+    x0, y0, escala = zona["clip"][0], zona["clip"][1], zona["escala"]
+    return (
+        round(x0 + min(xs) * escala, 2), round(y0 + min(ys) * escala, 2),
+        round(x0 + max(xs) * escala, 2), round(y0 + max(ys) * escala, 2),
+    )  # fmt: skip
+
+
+def _png(img: Image.Image, lado: int) -> str:
+    """La imagen reducida a `lado` píxeles como mucho, como URL `data:` para enviarla a un modelo."""
+    import base64
+
+    if max(img.size) > lado:
+        f = lado / max(img.size)
+        img = img.resize((round(img.width * f), round(img.height * f)), Image.Resampling.LANCZOS)
+    datos = io.BytesIO()
+    img.save(datos, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(datos.getvalue()).decode()
+
+
 def reconocer(
     datos: bytes,
     *,
@@ -195,15 +219,19 @@ def reconocer(
     idiomas: list[str],
     resolucion: int = 300,
     proveedor="tesseract",
+    imagen: int = 0,
 ) -> dict:
     """Lee las zonas de una página. Devuelve las palabras, cada una como
     `[texto, x0, y0, x1, y1, confianza, línea]` en puntos de la página sin girar, y la confianza media.
+
+    Con `imagen`, devuelve además en `zonas`, por cada zona, la imagen enderezada (con ese lado máximo),
+    sus palabras en píxeles y lo necesario para llevarlas a la página con `a_pagina`.
     """
     import pymupdf
 
     pymupdf.TOOLS.mupdf_display_errors(False)
     lector = PROVEEDORES[proveedor]()
-    palabras, todas, lineas = [], [], 0
+    palabras, todas, lineas, leidas_zonas = [], [], 0, []
     with pymupdf.open(stream=datos, filetype="pdf") as doc:
         p = doc[pagina]
         p.set_rotation(0)  # se renderiza sin girar: la orientación la corrige el OCR
@@ -213,26 +241,25 @@ def reconocer(
                 continue
             # Se renderiza a la resolución de la imagen escaneada, sin pasar de la de lectura.
             ppp = round(min(resolucion, _resolucion_nativa(p, clip) or resolucion))
-            escala = 72 / ppp
             pix = p.get_pixmap(dpi=ppp, clip=clip, colorspace=pymupdf.csGRAY, alpha=False)
             img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
             corregida = corregir(img, lector, resolucion / ppp)
             leidas = lector.leer(corregida.img, tuple(idiomas))
             todas += leidas
+            info = {"clip": list(clip), "escala": 72 / ppp, "matriz": corregida.matriz.tolist()}
             numeros: dict[int, int] = {}
             for w in leidas:
-                esquinas = [
-                    corregida.al_original(x, y)
-                    for x in (w.caja[0], w.caja[2])
-                    for y in (w.caja[1], w.caja[3])
-                ]
-                xs, ys = [e[0] for e in esquinas], [e[1] for e in esquinas]
-                caja = (
-                    clip.x0 + min(xs) * escala, clip.y0 + min(ys) * escala,
-                    clip.x0 + max(xs) * escala, clip.y0 + max(ys) * escala,
-                )  # fmt: skip
                 if w.linea not in numeros:
                     lineas += 1
                     numeros[w.linea] = lineas
-                palabras.append([w.texto, *(round(v, 2) for v in caja), w.confianza, numeros[w.linea]])
-    return {"pagina": pagina, "palabras": palabras, "confianza": _confianza(todas)}
+                palabras.append([w.texto, *a_pagina(info, w.caja), w.confianza, numeros[w.linea]])
+            if imagen:
+                info |= {
+                    "imagen": _png(corregida.img, imagen),
+                    "palabras": [[w.texto, *w.caja] for w in leidas],
+                }
+                leidas_zonas.append(info)
+    salida = {"pagina": pagina, "palabras": palabras, "confianza": _confianza(todas)}
+    if imagen:
+        salida["zonas"] = leidas_zonas
+    return salida

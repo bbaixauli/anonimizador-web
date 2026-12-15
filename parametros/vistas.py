@@ -15,7 +15,12 @@ from .secciones import SECCIONES
 from .valores import guardar, leer
 
 administrador = permission_required(Permiso.ADMINISTRAR, raise_exception=True)
-CONEXIONES = {"modelo": "modelo", "seguridad": "directorio", "avisos": "correo"}  # sección: servicio
+CONEXIONES = {
+    "modelo": "modelo",
+    "lectura": "vision",
+    "seguridad": "directorio",
+    "avisos": "correo",
+}  # sección: servicio
 
 
 @administrador

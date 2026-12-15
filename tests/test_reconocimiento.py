@@ -14,13 +14,13 @@ TEXTO = ["Resolución del expediente", "Comparece Ana Ruiz Gómez", "con DNI 123
 con_tesseract = pytest.mark.skipif(not shutil.which("tesseract"), reason="sin Tesseract")
 
 
-def escaneado(giro_contenido=0, giro_pagina=0, ppp=200) -> tuple[bytes, dict[str, pymupdf.Rect]]:
+def escaneado(giro_contenido=0, giro_pagina=0, ppp=200, texto=TEXTO) -> tuple[bytes, dict[str, pymupdf.Rect]]:
     """PDF con una página que solo es una imagen del texto, y dónde está cada línea en la página."""
     original = pymupdf.open()
     p = original.new_page()
-    for i, linea in enumerate(TEXTO):
+    for i, linea in enumerate(texto):
         p.insert_text((72, 100 + i * 30), linea, fontsize=14)
-    cajas = {linea: p.search_for(linea)[0] for linea in TEXTO}
+    cajas = {linea: p.search_for(linea)[0] for linea in texto}
     pix = p.get_pixmap(dpi=ppp)
     img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).rotate(giro_contenido, expand=True)
     doc = pymupdf.open()

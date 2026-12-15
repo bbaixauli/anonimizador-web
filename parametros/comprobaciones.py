@@ -73,6 +73,63 @@ def modelo() -> str:
     return _("Hay conexión y los modelos configurados están disponibles.")
 
 
+PRUEBA_VISION = "Expediente 4831 de prueba"
+
+
+def _imagen_de_prueba() -> str:
+    import base64
+
+    import pymupdf
+
+    doc = pymupdf.open()
+    p = doc.new_page(width=400, height=80)
+    p.insert_text((20, 50), PRUEBA_VISION, fontsize=20)
+    return "data:image/png;base64," + base64.b64encode(p.get_pixmap(dpi=150).tobytes("png")).decode()
+
+
+def _admite_imagenes(c: httpx.Client, nombre: str) -> bool | None:
+    """Lo que dice LiteLLM del modelo, si lo sabe."""
+    try:
+        r = c.get(f"{settings.LITELLM_BASE_URL}/model/info")
+        r.raise_for_status()
+        for m in r.json().get("data", []):
+            if m.get("model_name") == nombre:
+                return (m.get("model_info") or {}).get("supports_vision")
+    except (httpx.HTTPError, ValueError, AttributeError, TypeError):
+        pass
+    return None
+
+
+def vision() -> str:
+    """Envía una imagen con un texto conocido y comprueba que el modelo lo transcribe."""
+    from motor.llm import ErrorLLM, Modelo, Uso
+    from motor.vision import normalizar, transcribir
+
+    if not settings.LITELLM_BASE_URL:
+        raise Fallo(_("No está configurado: falta LITELLM_BASE_URL."))
+    p = leer("modelo")
+    if not p.vision:
+        raise Fallo(
+            _("Falta elegir el modelo con visión en «Modelo de lenguaje». Sin él se usa solo Tesseract.")
+        )
+    uso = Uso()
+    with httpx.Client(headers=settings.LITELLM_CABECERAS, timeout=min(p.espera, 60)) as c:
+        if _admite_imagenes(c, p.vision) is False:
+            raise Fallo(_("Según LiteLLM, el modelo %(modelo)s no admite imágenes.") % {"modelo": p.vision})
+        c.base_url = f"{settings.LITELLM_BASE_URL}/"
+        try:
+            lineas = transcribir(Modelo(c, p.vision, intentos=1), _imagen_de_prueba(), uso)
+        except ErrorLLM as e:
+            raise Fallo(
+                _("El modelo no ha transcrito la imagen de prueba (%(error)s).") % {"error": str(e)[:80]}
+            ) from e
+    if normalizar(PRUEBA_VISION) not in normalizar(" ".join(lineas)):
+        raise Fallo(
+            _("El modelo responde, pero no ha leído bien la imagen de prueba: puede que no admita imágenes.")
+        )
+    return _("El modelo lee imágenes: ha transcrito la prueba en %(s).1f s.") % {"s": sum(uso.latencias)}
+
+
 def correo() -> str:
     if not settings.EMAIL_HOST:
         raise Fallo(_("No está configurado: falta SMTP_SERVIDOR."))
@@ -87,7 +144,7 @@ def correo() -> str:
     return _("Hay conexión con el servidor de correo.")
 
 
-COMPROBACIONES = {"directorio": directorio, "modelo": modelo, "correo": correo}
+COMPROBACIONES = {"directorio": directorio, "modelo": modelo, "vision": vision, "correo": correo}
 
 
 def comprobar(nombre: str) -> tuple[bool, str]:

@@ -20,6 +20,18 @@ MENSAJES = {
 }
 
 AVISOS = {
+    "vision_no_disponible": _(
+        "La lectura con el modelo con visión está activada, pero no hay ningún modelo configurado: las páginas "
+        "escaneadas se han leído solo con Tesseract."
+    ),
+    "vision_fallo": _(
+        "El modelo con visión ha fallado y alguna página escaneada se ha leído solo con Tesseract. Revisa el "
+        "resultado con atención."
+    ),
+    "vision_sin_situar": _(
+        "El modelo con visión ha leído texto que no se ha podido situar en la página. Si contenía datos, se ha "
+        "ocultado toda la zona escaneada."
+    ),
     "ocr_baja_confianza": _(
         "Alguna página escaneada se ha leído con poca seguridad y puede quedar algún dato sin ocultar. Revisa "
         "el resultado con atención."
