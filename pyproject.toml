@@ -14,6 +14,7 @@ dependencies = [
     "httpx>=0.29.0",
     "numpy>=2",
     "psycopg[binary]>=3.3.10",
+    "pymupdf>=1.28.2,<2",
     "regex>=2026.12.10",
     "whitenoise>=6.12.0",
 ]

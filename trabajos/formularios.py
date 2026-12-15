@@ -7,6 +7,8 @@ from django.utils.translation import ngettext_lazy
 from motor.sustitucion import MODOS, Modo, Procedimiento
 from parametros.valores import leer
 
+from .subida import Rechazo, validar
+
 
 class Texto(forms.Form):
     texto = forms.CharField(
@@ -119,3 +121,61 @@ class QueOcultar(forms.Form):
     def clean_excepciones(self) -> list[str]:
         lineas = (" ".join(x.split()) for x in self.cleaned_data["excepciones"].splitlines())
         return list(dict.fromkeys(x for x in lineas if x))
+
+
+class VariosFicheros(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class CampoFicheros(forms.FileField):
+    widget = VariosFicheros
+
+    def clean(self, data, initial=None):
+        uno = super().clean
+        if isinstance(data, list | tuple):
+            return [uno(d, initial) for d in data if d] or uno(None, initial) or []
+        return [uno(data, initial)] if data else uno(None, initial) or []
+
+
+class Ficheros(forms.Form):
+    """Subida de documentos. Cada fichero se valida por su contenido: ver `trabajos.subida`."""
+
+    ficheros = CampoFicheros(
+        label=_("Documentos PDF"),
+        widget=VariosFicheros(attrs={"accept": "application/pdf,.pdf"}),
+        error_messages={"required": _("Elige al menos un documento.")},
+    )
+
+    def __init__(self, *args, request=None, ya: int = 0, **kw):
+        """`ya`: documentos que ya tiene el trabajo, que cuentan para el máximo por lote."""
+        super().__init__(*args, **kw)
+        self.request, self.ya = request, ya
+        documentos = leer("documentos")
+        self.fields["ficheros"].help_text = _(
+            "Hasta %(n)s documentos de %(mb)s MB y %(paginas)s páginas como mucho cada uno."
+        ) % {"n": documentos.ficheros, "mb": documentos.tamano, "paginas": documentos.paginas}
+
+    def clean_ficheros(self):
+        ficheros, maximo = self.cleaned_data["ficheros"], leer("documentos").ficheros
+        if self.ya + len(ficheros) > maximo:
+            raise forms.ValidationError(
+                ngettext_lazy(
+                    "Se admite %(n)s documento por trabajo.",
+                    "Se admiten %(n)s documentos por trabajo.",
+                    maximo,
+                )
+                % {"n": maximo}
+            )
+        aceptados, errores = [], []
+        for f in ficheros:
+            try:
+                aceptados.append(validar(f, self.request))
+            except Rechazo as r:
+                errores.append(
+                    forms.ValidationError(
+                        "«%(nombre)s» %(motivo)s", params={"nombre": f.name, "motivo": r.mensaje}
+                    )
+                )
+        if errores:
+            raise forms.ValidationError(errores)
+        return aceptados

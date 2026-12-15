@@ -113,6 +113,20 @@ class Proceso(Seccion):
             "Un valor más bajo oculta más datos, también alguno que no lo es. No afecta a lo que encuentra el modelo."
         ),
     )
+    memoria = _entero(
+        _("Memoria máxima para leer cada documento, en MB"),
+        1024,
+        256,
+        8192,
+        _("Un documento que necesite más se rechaza. Protege el servidor de ficheros mal formados."),
+    )
+    tiempo = _entero(
+        _("Tiempo máximo para leer cada documento, en segundos"),
+        300,
+        30,
+        3600,
+        _("Al subirlo, la comprobación inicial tiene como mucho 60 segundos."),
+    )
     modo_seguro = _opciones(
         _("Modo seguro"),
         "opcional",

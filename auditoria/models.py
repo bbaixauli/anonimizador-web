@@ -25,6 +25,7 @@ class Operacion(models.TextChoices):
     CREAR_PERFIL = "crear_perfil", _("Crear un perfil")
     CAMBIAR_PERFIL = "cambiar_perfil", _("Modificar un perfil")
     BORRAR_PERFIL = "borrar_perfil", _("Borrar un perfil")
+    RECHAZAR_FICHERO = "rechazar_fichero", _("Rechazar un fichero subido")
     PERFIL_POR_DEFECTO = "perfil_por_defecto", _("Cambiar el perfil por defecto")
     CAMBIAR_CONFIGURACION = "cambiar_configuracion", _("Cambiar la configuración")
     COMPROBAR_CONEXION = "comprobar_conexion", _("Comprobar una conexión")

@@ -50,6 +50,8 @@ Las líneas hacia LiteLLM son las únicas por las que salen de la aplicación te
 | Dato | Dónde | Protección | Plazo por defecto | Issue |
 | --- | --- | --- | --- | --- |
 | Original | PostgreSQL | Cifrado | Hasta terminar el proceso | #12, #22, #36 |
+| Nombre del fichero | PostgreSQL | Cifrado | Como el resultado | #22, #36 |
+| Fichero mientras se sube | `/tmp` del contenedor, en memoria (tmpfs) | Sin cifrar, solo durante la petición | Segundos | #22 |
 | Detecciones | PostgreSQL | Cifrado | Hasta terminar el proceso | #12, #36 |
 | Resultado | PostgreSQL | Cifrado | 24 horas | #12, #36 |
 | Tabla de correspondencias | PostgreSQL | Cifrado y permiso específico | 30 días | #17, #36 |
@@ -98,7 +100,7 @@ Solo se incluyen las medidas del anexo II en las que interviene la aplicación. 
 | op.exp.2 Configuración de seguridad | Valores seguros por defecto. No arranca sin los secretos | #5, #9 | Hecho |
 | op.exp.4 Mantenimiento y actualizaciones | Dependabot y revisión semanal de vulnerabilidades | #5 | Hecho |
 | op.exp.5 Gestión de cambios | Cambios por *pull request* con comprobaciones automáticas | #5 | Hecho |
-| op.exp.6 Protección frente a código dañino | Análisis de los ficheros recibidos | #22 | Pendiente |
+| op.exp.6 Protección frente a código dañino | Solo se aceptan PDF, por su contenido y no por la extensión. Antivirus ClamAV opcional (`CLAMAV`): si está configurado y no responde, no se acepta nada. Cada PDF se lee en un proceso aparte, sin las claves y con límites de memoria y tiempo | #22 | Hecho. **A decidir:** activar el antivirus |
 | op.exp.8 Registro de la actividad | Auditoría de solo inserción | #8 | Hecho |
 | op.exp.10 Protección de claves criptográficas | AES-256-GCM. Claves fuera de la base de datos y con posibilidad de renovarlas | #12 | Hecho |
 | op.mon.3 Vigilancia | Estado, métricas y alertas | #37 | Pendiente |

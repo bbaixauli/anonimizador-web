@@ -17,6 +17,7 @@ CLAVES = {
     "detecciones",  # número por infotipo
     "registros",  # número de registros afectados
     "hasta",  # fecha
+    "amenaza",  # nombre de la firma del antivirus
 }
 _CODIGO = re.compile(r"[\w.:-]{1,80}")
 
