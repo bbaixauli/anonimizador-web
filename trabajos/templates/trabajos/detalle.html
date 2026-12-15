@@ -20,6 +20,8 @@
 {% if resultado is not None %}{% include "trabajos/resultado_texto.html" %}{% endif %}
 {% if pdf %}{% include "trabajos/resultado_documento.html" %}{% endif %}
 {% if lote %}{% include "trabajos/resultado_lote.html" %}{% endif %}
+{% if not trabajo.activo %}<p><a class="boton secundario" href="{% url 'borrar_trabajo' trabajo.pk %}">{% translate "Borrar el trabajo ya" %}</a></p>{% endif %}
+{% if trabajo.estado == "caducado" %}<p>{% translate "El resultado ha caducado y se ha borrado." %}</p>{% endif %}
 {% if tabla_hasta %}
 <h2>{% translate "Tabla de correspondencias" %}</h2>
 <p>{% blocktranslate with fecha=tabla_hasta|date:"j \d\e F \d\e Y" %}Relaciona cada seudónimo con el dato original. Se borrará el {{ fecha }}.{% endblocktranslate %}</p>

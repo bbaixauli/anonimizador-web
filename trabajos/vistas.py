@@ -91,6 +91,7 @@ FILTROS_ESTADO = {
     "errores": (gettext_lazy("Con errores"), (Trabajo.Estado.PARCIAL, Trabajo.Estado.FALLIDO)),
     "borradores": (gettext_lazy("Sin enviar"), (Trabajo.Estado.BORRADOR,)),
     "cancelados": (gettext_lazy("Cancelados"), (Trabajo.Estado.CANCELADO,)),
+    "caducados": (gettext_lazy("Caducados"), (Trabajo.Estado.CADUCADO,)),
 }
 POR_PAGINA = 20
 
@@ -169,7 +170,9 @@ def detalle(request, pk):
     if asistente:
         titulos = [p.titulo for p in asistente.pasos] + [asistente.resultado]
         contexto["pasos"] = estados(titulos, len(titulos) - 1)
-    if t.tipo == Trabajo.Tipo.TEXTO:
+    if t.estado == Trabajo.Estado.CADUCADO:  # ya no queda nada que mostrar ni descargar
+        contexto["documentos"] = []
+    elif t.tipo == Trabajo.Tipo.TEXTO:
         contexto["resultado"] = _partes(_resultado(documentos[0])) if documentos else None
     elif t.tipo == Trabajo.Tipo.DOCUMENTO:
         contexto["pdf"] = next((d for d in documentos if d.estado == Documento.Estado.TERMINADO), None)
@@ -246,3 +249,20 @@ def borrar_correspondencias(request, pk):
     registrar(Operacion.BORRAR_CORRESPONDENCIAS, request=request, trabajo=pk)
     messages.success(request, _("La tabla de correspondencias se ha borrado."))
     return redirect("trabajo", pk)
+
+
+@usuario
+@require_http_methods(["GET", "HEAD", "POST"])
+def borrar(request, pk):
+    """Borra el trabajo con su resultado y su tabla de correspondencias. Si está en proceso, hay que cancelarlo."""
+    t = propio(request, pk)
+    if t.activo:
+        messages.info(request, _("Cancela el trabajo antes de borrarlo."))
+        return redirect("trabajo", pk)
+    if request.method != "POST":
+        return render(request, "trabajos/borrar.html", {"trabajo": t})
+    tipo = t.tipo
+    t.delete()
+    registrar(Operacion.BORRAR_TRABAJO, request=request, trabajo=pk, tipo=tipo)
+    messages.success(request, _("El trabajo se ha borrado."))
+    return redirect("mis_trabajos")

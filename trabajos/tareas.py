@@ -1,11 +1,13 @@
 """Ejecución en segundo plano. Por la cola solo pasa el identificador del documento."""
 
 import logging
+import tempfile
 import threading
 import time
 import uuid
 from collections import Counter
 from datetime import timedelta
+from pathlib import Path
 
 from celery import shared_task
 from django.conf import settings
@@ -19,7 +21,7 @@ from auditoria.registro import registrar
 
 from . import avisos, consumo
 from .errores import Cancelado, ErrorProceso
-from .models import Contenido, Correspondencias, Documento, Trabajo
+from .models import Consumo, Contenido, Correspondencias, Documento, Trabajo
 from .procesadores import PROCESADORES
 
 log = logging.getLogger(__name__)
@@ -207,3 +209,60 @@ def caducar_correspondencias() -> None:
     n, _ = Correspondencias.objects.filter(caduca__lte=timezone.now()).delete()
     if n:
         registrar(Operacion.CADUCAR_CORRESPONDENCIAS, registros=n)
+
+
+@shared_task
+def caducar_trabajos() -> None:
+    """Borra los resultados y los borradores caducados. Un fallo deja un error en el log, que debe vigilarse."""
+    ahora, hechos, fallos = timezone.now(), Counter(), 0
+    caducados = Trabajo.objects.filter(caduca__lte=ahora).exclude(estado__in=Trabajo.ACTIVOS)
+    # Los que quedaron sin contenido, cuando ya no tienen tabla de correspondencias vigente.
+    vacios = Trabajo.objects.filter(estado=Trabajo.Estado.CADUCADO).exclude(
+        correspondencias__caduca__gt=ahora
+    )
+    for t in [*caducados, *vacios]:
+        try:
+            hechos[t.caducar()] += 1
+        except Exception:
+            fallos += 1
+            log.exception("ALERTA: no se puede borrar el trabajo caducado %s", t.pk)
+    if hechos:
+        registrar(Operacion.CADUCAR_TRABAJOS, registros=sum(hechos.values()))
+    if fallos:
+        registrar(Operacion.CADUCAR_TRABAJOS, Resultado.ERROR, registros=fallos, motivo="borrado_fallido")
+
+
+def _ficheros_abandonados(carpeta: Path, antiguedad: timedelta) -> list[Path]:
+    """Ficheros temporales de subidas que Django no llegó a borrar, por ejemplo si se cortó el proceso."""
+    limite = time.time() - antiguedad.total_seconds()
+    return [f for f in carpeta.glob("*.upload*") if f.is_file() and f.stat().st_mtime < limite]
+
+
+@shared_task
+def limpiar_temporales() -> None:
+    """Borra lo que debería haberse borrado ya: contenidos temporales de documentos acabados, reservas de
+    consumo de documentos que ya no existen y ficheros de subidas abandonados."""
+    temporales = (
+        Contenido.objects.filter(tipo__in=Contenido.TEMPORALES)
+        .exclude(documento__estado__in=Documento.PENDIENTES)
+        .exclude(documento__trabajo__estado=Trabajo.Estado.BORRADOR)
+    )
+    contenidos, _ = temporales.delete()
+    reservas = (
+        Consumo.objects.filter(estado=Consumo.Estado.RESERVADO, fecha__lt=timezone.now() - timedelta(days=1))
+        .exclude(documento__in=Documento.objects.values("pk"))
+        .update(estado=Consumo.Estado.ANULADO)
+    )
+    ficheros, fallos = 0, 0
+    carpeta = Path(settings.FILE_UPLOAD_TEMP_DIR or tempfile.gettempdir())
+    for f in _ficheros_abandonados(carpeta, timedelta(hours=1)):
+        try:
+            f.unlink()
+            ficheros += 1
+        except OSError as e:
+            fallos += 1
+            log.error("ALERTA: no se puede borrar un fichero temporal: %s", type(e).__name__)
+    if contenidos or reservas or ficheros:
+        registrar(Operacion.LIMPIAR_TEMPORALES, registros=contenidos + reservas + ficheros)
+    if fallos:
+        registrar(Operacion.LIMPIAR_TEMPORALES, Resultado.ERROR, registros=fallos, motivo="borrado_fallido")

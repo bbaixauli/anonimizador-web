@@ -115,6 +115,28 @@ La aplicación usa una cuenta de base de datos que **no puede modificar ni borra
 docker compose -f compose.yaml run --rm migrar python manage.py caducar_auditoria
 ```
 
+### Retención y copias de seguridad
+
+Los plazos se cambian en «Configuración → Retención»:
+
+| Qué | Cuándo se borra |
+| --- | --- |
+| Documento o texto original y detecciones | Al terminar cada documento, también si falla o se cancela |
+| Resultados | 24 horas después de terminar el trabajo (por defecto) |
+| Trabajos sin enviar | 24 horas después de crearlos (por defecto) |
+| Tablas de correspondencias | 30 días después de terminar (por defecto); antes, si la persona la borra |
+| Auditoría | 730 días (por defecto), con `caducar_auditoria` |
+| Consumo | Se conserva: solo contiene cifras |
+
+Cada persona puede borrar sus trabajos antes de que caduquen. Las tareas periódicas `caducar_trabajos` (cada 10 minutos), `caducar_correspondencias` y `limpiar_temporales` (cada hora) hacen el resto. La última borra los contenidos temporales que hayan quedado tras un corte, las reservas de consumo huérfanas y los ficheros de subida abandonados en `CARPETA_TEMPORAL`. Todo borrado queda en la auditoría. Si alguno falla, se registra un error en la auditoría y una línea `ALERTA` en el log, que conviene vigilar.
+
+**Copias de seguridad.** Los contenidos se guardan cifrados con `CLAVES_CIFRADO`, pero una copia de la base de datos conserva los resultados y las tablas de correspondencias que había al hacerla. Por eso:
+
+- Guarda las claves de cifrado aparte de las copias. Sin ellas, la copia no permite leer ningún contenido.
+- Conserva las copias el menor tiempo posible. Si se puede, no más que las tablas de correspondencias (30 días).
+- Si las copias solo deben servir para recuperar la configuración, la auditoría y los catálogos, excluye las tablas `trabajos_contenido` y `trabajos_correspondencias`.
+- Tras restaurar una copia, ejecuta `python manage.py shell -c "from trabajos.tareas import caducar_trabajos, caducar_correspondencias; caducar_trabajos(); caducar_correspondencias()"` para borrar lo que ya había caducado.
+
 ## Licencia
 
 [AGPL-3.0](LICENSE)
