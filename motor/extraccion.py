@@ -394,7 +394,11 @@ class Extraido:
         """
         n = lectura["pagina"]
         self.paginas[n]["confianza_ocr"] = lectura["confianza"]
-        if not lectura["palabras"]:
+        self.anadir(n, [(w[0], tuple(w[1:5]), w[6]) for w in lectura["palabras"]])
+
+    def anadir(self, pagina: int, palabras: list[tuple[str, tuple, int]]) -> None:
+        """Añade al final del texto palabras leídas en una página, con su caja y su número de línea."""
+        if not palabras:
             return
         base = max((p[6] for p in self.posiciones if p), default=0)
         texto, posiciones = list(self.texto), self.posiciones
@@ -402,12 +406,12 @@ class Extraido:
             texto += "\n\n"
             posiciones += [None, None]
         anterior = None
-        for palabra, x0, y0, x1, y1, _confianza, linea in lectura["palabras"]:
+        for palabra, caja, linea in palabras:
             if anterior is not None:
                 texto.append(" " if linea == anterior else "\n")
                 posiciones.append(None)
             texto += palabra
-            posiciones += [[n, x0, y0, x1, y1, RECONOCIDO, base + linea]] * len(palabra)
+            posiciones += [[pagina, *caja, RECONOCIDO, base + linea]] * len(palabra)
             anterior = linea
         self.texto = "".join(texto)
 

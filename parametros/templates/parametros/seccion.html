@@ -10,8 +10,8 @@
     {% include "formulario.html" %}
     {% if conexion %}
     <h2>{% translate "Conexión" %}</h2>
-    <p>{% if conexion == "directorio" %}{% translate "Comprueba el directorio LDAP y los grupos que dan acceso." %}{% elif conexion == "modelo" %}{% translate "Comprueba el servidor y que ofrece los modelos guardados." %}{% else %}{% translate "Comprueba el servidor de correo, sin enviar ningún mensaje." %}{% endif %}</p>
-    <form method="post" action="{% url 'conexion' conexion %}">{% csrf_token %}<button class="secundario">{% translate "Comprobar la conexión" %}</button></form>
+    <p>{% if conexion == "directorio" %}{% translate "Comprueba el directorio LDAP y los grupos que dan acceso." %}{% elif conexion == "modelo" %}{% translate "Comprueba el servidor y que ofrece los modelos guardados." %}{% elif conexion == "vision" %}{% translate "Envía al modelo con visión una imagen con un texto conocido y comprueba que lo lee." %}{% else %}{% translate "Comprueba el servidor de correo, sin enviar ningún mensaje." %}{% endif %}</p>
+    <form method="post" action="{% url 'conexion' conexion %}">{% csrf_token %}<button class="secundario">{% if conexion == "vision" %}{% translate "Probar el modelo con visión" %}{% else %}{% translate "Comprobar la conexión" %}{% endif %}</button></form>
     {% endif %}
   </div>
 </div>
