@@ -19,6 +19,7 @@ from motor.extraccion import Extraido, extraer, tachaduras
 from motor.limpieza import limpiar, nombre_de_salida
 from motor.localizar import Localizador
 from motor.ocr import reconocer
+from motor.rasterizar import rasterizar
 from motor.redaccion import preparar, tachar
 
 
@@ -28,7 +29,7 @@ def corpus(tmp_path_factory):
     return destino, generar(destino, semilla=3, variantes=1)
 
 
-def anonimizar(datos: bytes, valores: list[str]) -> tuple[bytes, dict]:
+def anonimizar(datos: bytes, valores: list[str], seguro: bool = False) -> tuple[bytes, dict]:
     info, preparado = preparar(datos)
     e = Extraido(extraer(preparado))
     for n in e.necesita_ocr():
@@ -43,6 +44,8 @@ def anonimizar(datos: bytes, valores: list[str]) -> tuple[bytes, dict]:
     t = tachaduras(e, hallazgos, ["█"] * len(hallazgos))
     _informe, tachado = tachar(preparado, tachaduras=t)
     informe, limpio = limpiar(tachado, valores=valores)
+    if seguro:
+        _, limpio = rasterizar(limpio, capa_texto=True)
     return limpio, info | informe
 
 
@@ -52,12 +55,13 @@ def _trampas():
     return list(trampa.TRAMPAS | trampa.SOBRE_FICHERO)
 
 
+@pytest.mark.parametrize("seguro", [False, True], ids=["normal", "seguro"])
 @pytest.mark.parametrize("id", _trampas())
-def test_la_trampa_no_deja_datos(corpus, id):
+def test_la_trampa_no_deja_datos(corpus, id, seguro):
     destino, indice = corpus
     [t] = [t for t in indice["trampas"] if t["id"] == id]
     valores = list(dict.fromkeys([a["valor"] for a in t["anotaciones"]] + t["ocultos"]))
-    resultado, informe = anonimizar((destino / t["pdf"]).read_bytes(), valores)
+    resultado, informe = anonimizar((destino / t["pdf"]).read_bytes(), valores, seguro)
     assert inspeccionar(resultado, valores) == {}
     if id == "firma_digital":
         assert informe["firmado"]

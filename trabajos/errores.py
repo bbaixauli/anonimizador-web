@@ -17,6 +17,14 @@ MENSAJES = {
         "El servidor no tiene instalado el reconocimiento de texto en castellano. Avisa a soporte."
     ),
     "ocr_fallo": _("No se ha podido leer alguna página escaneada. Prueba con un escaneo de más calidad."),
+    "limpieza_fallo": _(
+        "No se han podido limpiar los elementos ocultos del documento. Prueba con el modo seguro, que convierte "
+        "las páginas en imágenes."
+    ),
+    "verificacion_fallo": _(
+        "El resultado todavía contenía algún dato detectado y no se entrega. Prueba con el modo seguro y, si "
+        "continúa, avisa a soporte."
+    ),
 }
 
 AVISOS = {
@@ -35,6 +43,18 @@ AVISOS = {
     "ocr_baja_confianza": _(
         "Alguna página escaneada se ha leído con poca seguridad y puede quedar algún dato sin ocultar. Revisa "
         "el resultado con atención."
+    ),
+    "modo_seguro": _(
+        "Modo seguro: las páginas son imágenes. Se pierde calidad, el texto no se puede seleccionar como en el "
+        "original y el documento no se puede leer con un lector de pantalla."
+    ),
+    "modo_seguro_texto": _(
+        "Modo seguro con capa de texto: se puede buscar y seleccionar, pero la estructura del documento se pierde "
+        "y no es accesible con un lector de pantalla."
+    ),
+    "firmado": _("El documento original estaba firmado electrónicamente. El resultado ya no lleva la firma."),
+    "sustituto_pequeno": _(
+        "Algún dato ocupaba tan poco espacio que su sustituto se ha escrito con una letra muy pequeña."
     ),
     "entidad_no_localizada": _(
         "El modelo ha señalado algún dato que no se ha encontrado en el texto. Revisa el resultado con atención."
