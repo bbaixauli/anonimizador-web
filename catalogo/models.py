@@ -62,3 +62,26 @@ class InfotipoPropio(Elemento):
     @property
     def codigo(self) -> str:
         return f"PROPIO_{self.pk.hex[:12].upper()}"
+
+
+class ListaExcepciones(Elemento):
+    """Términos que no se transforman. La definición contiene los términos y las opciones de coincidencia."""
+
+    class Meta(Elemento.Meta):
+        verbose_name = "lista de excepciones"
+        verbose_name_plural = "listas de excepciones"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["propietario", "nombre"], name="lista_nombre_unico", nulls_distinct=False
+            )
+        ]
+
+    def excepciones(self) -> list[dict]:
+        """En el formato de `motor.analisis.Excepcion`, para guardarlas en el trabajo."""
+        d = self.abrir()
+        opciones = {k: d.get(k, False) for k in ("mayusculas", "tildes")} | {
+            "completa": d.get("completa", True)
+        }
+        return [
+            opciones | {"termino": t, "infotipos": d.get("infotipos") or None} for t in d.get("terminos", [])
+        ]

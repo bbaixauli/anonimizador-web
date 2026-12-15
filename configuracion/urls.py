@@ -50,5 +50,18 @@ urlpatterns = [
         GLOBAL,
         name="borrar_infotipo_globales",
     ),
+    path("excepciones/", catalogo.listas, name="listas"),
+    path("excepciones/nueva/", catalogo.lista, name="lista"),
+    path("excepciones/<uuid:pk>/", catalogo.lista, name="lista"),
+    path("excepciones/<uuid:pk>/borrar/", catalogo.borrar_lista, name="borrar_lista"),
+    path("administracion/excepciones/", catalogo.listas, GLOBAL, name="listas_globales"),
+    path("administracion/excepciones/nueva/", catalogo.lista, GLOBAL, name="lista_globales"),
+    path("administracion/excepciones/<uuid:pk>/", catalogo.lista, GLOBAL, name="lista_globales"),
+    path(
+        "administracion/excepciones/<uuid:pk>/borrar/",
+        catalogo.borrar_lista,
+        GLOBAL,
+        name="borrar_lista_globales",
+    ),
     path("salir/", LogoutView.as_view(), name="salir"),
 ]

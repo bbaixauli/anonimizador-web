@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from motor.propios import ErrorPatron, Propio, formato_a_patron
 from motor.sustitucion import ETIQUETAS
 
+from .importar import depurar, leer_fichero
 from .models import InfotipoPropio
 
 
@@ -174,3 +175,86 @@ class FormularioInfotipo(forms.Form):
             "descripcion": d.get("descripcion", ""),
             "patrones": "\n".join(d.get("expresiones", [])),
         } | {k: "\n".join(d.get(k, [])) for k in ("formatos", "terminos", "contexto", "ejemplos")}
+
+
+class FormularioLista(forms.Form):
+    nombre = forms.CharField(
+        label=_("Nombre"), max_length=100, help_text=_("Por ejemplo, «Organismos públicos».")
+    )
+    terminos = forms.CharField(
+        label=_("Términos"),
+        required=False,
+        widget=_area(10),
+        max_length=1_000_000,
+        help_text=_("Palabras o expresiones que no se deben ocultar, una por línea."),
+    )
+    fichero = forms.FileField(
+        label=_("Importar desde un fichero"),
+        required=False,
+        help_text=_(
+            "Texto con un término por línea, o CSV con los términos en la primera columna. Hasta 1 MB."
+        ),
+        widget=forms.ClearableFileInput(attrs={"accept": ".txt,.csv,text/plain,text/csv"}),
+    )
+    completa = forms.BooleanField(
+        label=_("Solo si coincide con el dato completo"),
+        required=False,
+        initial=True,
+        help_text=_(
+            "Si no, basta con que el dato contenga el término como palabras completas. Es más arriesgado."
+        ),
+    )
+    mayusculas = forms.BooleanField(label=_("Distinguir mayúsculas y minúsculas"), required=False)
+    tildes = forms.BooleanField(label=_("Distinguir tildes"), required=False)
+    infotipos = forms.MultipleChoiceField(
+        label=_("Aplicar solo a estos tipos de dato"),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text=_("Si no eliges ninguno, se aplica a todos."),
+    )
+
+    def __init__(self, *args, disponibles, existentes, actual=None, **kw):
+        super().__init__(*args, **kw)
+        self.fields["infotipos"].choices = [
+            (g, [(c, d["nombre"]) for c, d in infotipos.items()]) for g, infotipos in disponibles
+        ]
+        self.existentes = existentes.exclude(pk=getattr(actual, "pk", None))
+
+    def clean_nombre(self):
+        nombre = self.cleaned_data["nombre"].strip()
+        if self.existentes.filter(nombre__iexact=nombre).exists():
+            raise forms.ValidationError(_("Ya hay una lista con este nombre."))
+        return nombre
+
+    def clean_fichero(self):
+        f = self.cleaned_data["fichero"]
+        if f and f.size > 1024**2:
+            raise forms.ValidationError(_("El fichero ocupa más de 1 MB."))
+        return f
+
+    def clean(self):
+        d = super().clean()
+        if self.errors:
+            return d
+        lineas = d["terminos"].splitlines()
+        if d.get("fichero"):
+            lineas += leer_fichero(d["fichero"].read(), d["fichero"].name)
+        self.informe = depurar(lineas)
+        if not self.informe.terminos:
+            raise forms.ValidationError(_("La lista no tiene ningún término válido."))
+        return d
+
+    def definicion(self) -> dict:
+        d = self.cleaned_data
+        return {"terminos": self.informe.terminos, "infotipos": d["infotipos"]} | {
+            k: d[k] for k in ("completa", "mayusculas", "tildes")
+        }
+
+    @staticmethod
+    def iniciales(lista) -> dict:
+        d = lista.abrir()
+        return {
+            "nombre": lista.nombre,
+            "terminos": "\n".join(d.get("terminos", [])),
+            "infotipos": d.get("infotipos", []),
+        } | {k: d.get(k, k == "completa") for k in ("completa", "mayusculas", "tildes")}

@@ -1,6 +1,6 @@
 {% load i18n %}{% with vista=request.resolver_match.url_name %}
 <li><a href="{% url 'inicio' %}"{% if vista == "inicio" %} aria-current="page"{% endif %}>{% translate "Inicio" %}</a></li>
 {% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'texto' %}"{% if vista == "texto" %} aria-current="true"{% endif %}>{% translate "Anonimizar un texto" %}</a></li>{% endif %}
-{% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'infotipos' %}"{% if vista == "infotipos" or vista == "infotipo" or vista == "borrar_infotipo" %} aria-current="true"{% endif %}>{% translate "Mis ajustes" %}</a></li>{% endif %}
+{% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'infotipos' %}"{% if vista == "infotipos" or vista == "infotipo" or vista == "borrar_infotipo" or vista == "listas" or vista == "lista" or vista == "borrar_lista" %} aria-current="true"{% endif %}>{% translate "Mis ajustes" %}</a></li>{% endif %}
 {% if perms.usuarios.administrar %}<li><a href="{% url 'configuracion' %}"{% if vista == "configuracion" or "_globales" in vista %} aria-current="true"{% endif %}>{% translate "Configuración" %}</a></li>{% endif %}
 {% endwith %}
