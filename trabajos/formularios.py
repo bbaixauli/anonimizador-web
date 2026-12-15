@@ -80,6 +80,46 @@ class FormaDeOcultar(forms.Form):
         return {"procedimiento": procedimiento, "modo": modo, "mascara": mascara or "asteriscos"}
 
 
+class Salida(forms.Form):
+    """Cómo se genera el PDF resultante. El modo seguro puede ser obligatorio por decisión del administrador."""
+
+    modo_seguro = forms.BooleanField(
+        label=_("Modo seguro: convertir las páginas en imágenes"),
+        required=False,
+        help_text=_(
+            "Reduce al mínimo los restos ocultos. Se pierde calidad y el documento deja de ser accesible con un "
+            "lector de pantalla. Recomendado si la limpieza normal falla."
+        ),
+    )
+    capa_texto = forms.BooleanField(
+        label=_("Añadir una capa de texto para buscar y seleccionar"),
+        required=False,
+        initial=True,
+        help_text=_("Solo en modo seguro. Se genera con el texto ya tratado."),
+    )
+    conservar_codigos = forms.BooleanField(
+        label=_("Conservar los códigos QR y de barras"),
+        required=False,
+        help_text=_("Por defecto se tapan: pueden contener datos personales que no se ven a simple vista."),
+    )
+
+    def __init__(self, *args, obligatorio: bool = False, **kw):
+        super().__init__(*args, **kw)
+        self.obligatorio = obligatorio
+        if obligatorio:
+            campo = self.fields["modo_seguro"]
+            campo.initial, campo.disabled = True, True
+            campo.help_text = _("Obligatorio por decisión de la administración de la aplicación.")
+
+    def clean(self):
+        datos = super().clean()
+        if self.obligatorio:
+            datos["modo_seguro"] = True
+        if not datos.get("modo_seguro"):
+            datos["capa_texto"] = False
+        return datos
+
+
 class QueOcultar(forms.Form):
     # El perfil del que se partió, para mostrarlo al volver al paso. Lo que cuenta son los demás campos.
     perfil = forms.CharField(required=False, widget=forms.HiddenInput)
