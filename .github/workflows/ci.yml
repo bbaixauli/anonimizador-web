@@ -25,6 +25,8 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-osd libldap-dev libsasl2-dev
+      - name: LibreOffice, para abrir los resultados de Office
+        run: sudo apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui
       - run: docker compose up --build --detach --wait --wait-timeout 120 postgres ldap
       - run: uv sync --locked --python 3.13
       - run: uv run ruff check .
@@ -33,6 +35,8 @@ jobs:
         run: CLAVE_SECRETA=$(openssl rand -base64 48) uv run python manage.py check --deploy --fail-level WARNING
       - run: uv run playwright install --with-deps chromium
       - run: uv run pytest -rs
+        env:
+          REQUIERE_LIBREOFFICE: "1" # aquí las pruebas con LibreOffice no se omiten
 
   dependencias:
     name: Vulnerabilidades conocidas
