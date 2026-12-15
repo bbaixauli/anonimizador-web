@@ -17,6 +17,18 @@ MENSAJES = {
         "El servidor no tiene instalado el reconocimiento de texto en castellano. Avisa a soporte."
     ),
     "ocr_fallo": _("No se ha podido leer alguna página escaneada. Prueba con un escaneo de más calidad."),
+    "documento_no_valido": _(
+        "El PDF no se puede leer: puede estar dañado o protegido. Prueba a guardarlo de nuevo como PDF desde el "
+        "programa con el que se creó."
+    ),
+    "documento_complejo": _(
+        "El documento necesita más memoria o tiempo del permitido. Prueba a dividirlo en partes más pequeñas."
+    ),
+    "dato_sin_situar": _(
+        "Se ha detectado un dato que no se puede situar en el documento, así que no se puede ocultar con "
+        "garantías. Prueba con el modo seguro o avisa a soporte."
+    ),
+    "redaccion_fallo": _("No se ha podido generar el documento resultante. Prueba con el modo seguro."),
     "limpieza_fallo": _(
         "No se han podido limpiar los elementos ocultos del documento. Prueba con el modo seguro, que convierte "
         "las páginas en imágenes."

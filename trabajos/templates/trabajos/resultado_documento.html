@@ -1,0 +1,20 @@
+{% load i18n %}
+<div class="aviso aviso-warning">
+  <p class="aviso-titulo">{% translate "Revisa el resultado antes de usarlo" %}</p>
+  <p>{% if datos %}{% translate "Se ha comprobado que el documento ya no contiene los datos detectados, pero puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}{% else %}{% translate "No se ha encontrado ningún dato que ocultar. Se han eliminado igualmente los elementos ocultos del documento." %}{% endif %}</p>
+</div>
+<h2>{% translate "Resultado" %}</h2>
+<div class="acciones">
+  <a class="boton" href="{% url 'descargar_documento' trabajo.pk pdf.orden %}" download>{% translate "Descargar el PDF" %}</a>
+  <a class="boton secundario" href="{% url 'documento' %}">{% translate "Procesar otro documento" %}</a>
+</div>
+<p>{% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}El documento original ya se ha borrado. El resultado se borrará el {{ fecha }}.{% endblocktranslate %}</p>
+{% if datos %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-recuento">
+<table class="estrecha">
+  <caption id="titulo-recuento">{% translate "Datos ocultados" %}</caption>
+  <thead><tr><th scope="col">{% translate "Tipo de dato" %}</th><th scope="col" class="numero">{% translate "Veces" %}</th></tr></thead>
+  <tbody>{% for nombre, n in datos %}<tr><td>{{ nombre }}</td><td class="numero">{{ n }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endif %}

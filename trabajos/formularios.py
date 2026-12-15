@@ -1,6 +1,7 @@
 """Pasos comunes a los asistentes de texto y de documentos."""
 
 from django import forms
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext_lazy
 
@@ -186,17 +187,43 @@ class Ficheros(forms.Form):
         error_messages={"required": _("Elige al menos un documento.")},
     )
 
-    def __init__(self, *args, request=None, ya: int = 0, **kw):
-        """`ya`: documentos que ya tiene el trabajo, que cuentan para el máximo por lote."""
+    def __init__(self, *args, request=None, ya: int = 0, maximo: int | None = None, subidos=(), **kw):
+        """`ya`: documentos que ya tiene el trabajo, que cuentan para el máximo por lote.
+
+        `maximo`: documentos por trabajo; por defecto, el máximo por lote. `subidos`: nombres de los que ya se
+        han subido en un paso anterior. Si hay alguno, no hace falta elegir otro: uno nuevo los sustituye.
+        """
         super().__init__(*args, **kw)
-        self.request, self.ya = request, ya
         documentos = leer("documentos")
-        self.fields["ficheros"].help_text = _(
-            "Hasta %(n)s documentos de %(mb)s MB y %(paginas)s páginas como mucho cada uno."
-        ) % {"n": documentos.ficheros, "mb": documentos.tamano, "paginas": documentos.paginas}
+        self.request, self.ya = request, ya
+        self.maximo = maximo or documentos.ficheros
+        campo = self.fields["ficheros"]
+        if self.maximo == 1:
+            campo.label = _("Documento PDF")
+            campo.widget = forms.FileInput(attrs={"accept": "application/pdf,.pdf"})
+            campo.help_text = _("De %(mb)s MB y %(paginas)s páginas como mucho.") % {
+                "mb": documentos.tamano,
+                "paginas": documentos.paginas,
+            }
+        else:
+            campo.help_text = _(
+                "Hasta %(n)s documentos de %(mb)s MB y %(paginas)s páginas como mucho cada uno."
+            ) % {"n": self.maximo, "mb": documentos.tamano, "paginas": documentos.paginas}
+        if subidos:
+            campo.required = False
+            campo.help_text = format_lazy(
+                "{} {}",
+                ngettext_lazy(
+                    "Ya has subido «%(nombres)s». Si eliges otro, lo sustituye.",
+                    "Ya has subido «%(nombres)s». Si eliges otros, los sustituyen.",
+                    len(subidos),
+                )
+                % {"nombres": "», «".join(subidos)},
+                campo.help_text,
+            )
 
     def clean_ficheros(self):
-        ficheros, maximo = self.cleaned_data["ficheros"], leer("documentos").ficheros
+        ficheros, maximo = self.cleaned_data["ficheros"], self.maximo
         if self.ya + len(ficheros) > maximo:
             raise forms.ValidationError(
                 ngettext_lazy(
@@ -219,3 +246,17 @@ class Ficheros(forms.Form):
         if errores:
             raise forms.ValidationError(errores)
         return aceptados
+
+
+class ConfiguracionDocumento(QueOcultar, Salida):
+    """Qué datos ocultar y cómo se genera el PDF. Admite `obligatorio`, para el modo seguro (ver `Salida`)."""
+
+    field_order = (
+        "perfil",
+        "infotipos",
+        "listas",
+        "excepciones",
+        "modo_seguro",
+        "capa_texto",
+        "conservar_codigos",
+    )

@@ -11,12 +11,13 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from auditoria.models import Operacion
 from auditoria.registro import registrar
 from catalogo.predefinidos import NOMBRES
+from motor.limpieza import nombre_de_salida
 from nucleo.asistente import estados
 from usuarios.roles import Permiso
 
 from . import correspondencias as tabla
-from .asistentes import AsistenteTexto
-from .models import Contenido, Correspondencias, Trabajo
+from .asistentes import ASISTENTES
+from .models import Contenido, Correspondencias, Documento, Trabajo
 
 usuario = permission_required(Permiso.CREAR_TRABAJOS, raise_exception=True)
 
@@ -66,6 +67,21 @@ def descargar_texto(request, pk):
 
 @usuario
 @require_safe
+def descargar_documento(request, pk, orden):
+    t = propio(request, pk)
+    d = get_object_or_404(t.documentos, orden=orden, estado=Documento.Estado.TERMINADO)
+    pdf = d.abrir(Contenido.Tipo.RESULTADO)
+    if pdf is None:
+        raise Http404
+    if request.method == "GET":
+        registrar(Operacion.DESCARGAR_RESULTADO, request=request, trabajo=t.pk, tipo=t.tipo, orden=d.orden)
+    nombre = nombre_de_salida(d.orden, t.configuracion.get("procedimiento", ""))
+    cabeceras = {"Content-Disposition": f'attachment; filename="{nombre}"'}
+    return HttpResponse(pdf, content_type="application/pdf", headers=cabeceras)
+
+
+@usuario
+@require_safe
 def detalle(request, pk):
     t = propio(request, pk)
     # Solo quien puede descargar la tabla llega a saber que existe.
@@ -83,12 +99,16 @@ def detalle(request, pk):
             documentos, {c: i["nombre"] for c, i in t.abrir_privado().get("infotipos", {}).items()}
         ),
     }
+    asistente = ASISTENTES.get(t.tipo)
     if t.estado == Trabajo.Estado.BORRADOR:
-        return redirect(t.tipo, t.pk, "contenido")
-    if t.tipo == Trabajo.Tipo.TEXTO:
-        titulos = [p.titulo for p in AsistenteTexto.pasos] + [AsistenteTexto.resultado]
+        return redirect(t.tipo, t.pk, asistente.pasos[0].clave)
+    if asistente:
+        titulos = [p.titulo for p in asistente.pasos] + [asistente.resultado]
         contexto["pasos"] = estados(titulos, len(titulos) - 1)
+    if t.tipo == Trabajo.Tipo.TEXTO:
         contexto["resultado"] = _partes(_resultado(documentos[0])) if documentos else None
+    elif t.tipo == Trabajo.Tipo.DOCUMENTO:
+        contexto["pdf"] = next((d for d in documentos if d.estado == Documento.Estado.TERMINADO), None)
     return render(request, "trabajos/detalle.html", contexto)
 
 

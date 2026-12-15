@@ -12,8 +12,10 @@ from catalogo import perfiles
 from catalogo.infotipos import disponibles, todos
 from catalogo.models import ListaExcepciones
 from nucleo.asistente import Asistente, Paso
+from parametros.valores import leer
 
-from .formularios import FormaDeOcultar, QueOcultar, Texto
+from . import subida
+from .formularios import ConfiguracionDocumento, Ficheros, FormaDeOcultar, QueOcultar, Texto
 from .models import Contenido, Documento, Trabajo
 
 
@@ -46,15 +48,20 @@ class AsistenteTrabajo(Asistente):
                 return redirect("trabajo", pk)
         return super().dispatch(request, *args, **kwargs)
 
+    def opciones(self, paso) -> dict:
+        """Argumentos adicionales del formulario de un paso."""
+        return {}
+
     def formulario(self, paso, datos=None, anteriores=None):
-        if paso.formulario is QueOcultar:
+        if issubclass(paso.formulario, QueOcultar):
             listas = ListaExcepciones.objects.visibles(self.request.user)
             inicial = None
             if datos is None and (defecto := perfiles.por_defecto(self.request.user)):
                 d = perfiles.para_el_asistente(defecto, self.request.user)
                 inicial = {k: v[0] if k in ("perfil", "excepciones") else v for k, v in d.items()}
-            return QueOcultar(
+            return paso.formulario(
                 datos,
+                **self.opciones(paso),
                 initial=inicial,
                 disponibles=disponibles(self.request.user),
                 listas=[
@@ -65,7 +72,7 @@ class AsistenteTrabajo(Asistente):
         return super().formulario(paso, datos, anteriores)
 
     def post(self, request, **kwargs):
-        if "aplicar_perfil" in request.POST and self.paso.formulario is QueOcultar:
+        if "aplicar_perfil" in request.POST and issubclass(self.paso.formulario, QueOcultar):
             # Sustituye lo elegido en el paso por lo del perfil. Lo que se cambie después no modifica el perfil.
             elegido = request.POST.get("perfil")
             perfil = None
@@ -80,7 +87,7 @@ class AsistenteTrabajo(Asistente):
         return super().post(request, **kwargs)
 
     def contexto(self) -> dict:
-        if self.paso.formulario is not QueOcultar:
+        if not issubclass(self.paso.formulario, QueOcultar):
             return {}
         guardado = self.guardado.get(self.paso.clave)
         if guardado:
@@ -107,6 +114,10 @@ class AsistenteTrabajo(Asistente):
         """Crea los documentos y devuelve cuántos son."""
         raise NotImplementedError
 
+    def configuracion(self, limpios: dict[str, dict]) -> dict:
+        """La configuración del trabajo, que no se cifra: no puede contener datos personales."""
+        return limpios["modo"]["modo"]
+
     def completar(self, limpios):
         datos, elegibles = limpios["datos"], todos(self.request.user)
         with transaction.atomic():
@@ -131,7 +142,7 @@ class AsistenteTrabajo(Asistente):
                         ],
                     }
                 )
-                t.enviar(limpios["modo"]["modo"])
+                t.enviar(self.configuracion(limpios))
                 registrar(
                     Operacion.CREAR_TRABAJO, request=self.request, trabajo=t.pk, tipo=t.tipo, documentos=n
                 )
@@ -147,3 +158,53 @@ class AsistenteTexto(AsistenteTrabajo):
         d = Documento.objects.create(trabajo=trabajo)
         d.guardar(Contenido.Tipo.ORIGINAL, limpios["contenido"]["texto"])
         return 1
+
+
+class AsistenteDocumento(AsistenteTrabajo):
+    """El PDF se valida y se guarda, cifrado, al completar el primer paso. Volver a él permite cambiarlo."""
+
+    tipo = Trabajo.Tipo.DOCUMENTO
+    vista = "documento"
+    pasos = (
+        Paso("fichero", _("Documento"), Ficheros),
+        *PASOS_COMUNES[:1],
+        Paso("datos", _("Qué datos ocultar"), ConfiguracionDocumento),
+    )
+    resultado = _("Proceso y descarga")
+
+    def subidos(self) -> list[str]:
+        if not self.trabajo:
+            return []
+        return [d.abrir(Contenido.Tipo.NOMBRE).decode() for d in self.trabajo.documentos.all()]
+
+    def opciones(self, paso) -> dict:
+        return {"obligatorio": leer("proceso").modo_seguro == "obligatorio"}
+
+    def formulario(self, paso, datos=None, anteriores=None):
+        if paso.formulario is Ficheros:
+            return Ficheros(datos, request=self.request, maximo=1, subidos=self.subidos())
+        return super().formulario(paso, datos, anteriores)
+
+    def post(self, request, **kwargs):
+        if self.paso.formulario is not Ficheros:
+            return super().post(request, **kwargs)
+        f = Ficheros(request.POST, request.FILES, request=request, maximo=1, subidos=self.subidos())
+        if not f.is_valid():
+            return self._mostrar(f)
+        if aceptados := f.cleaned_data["ficheros"]:
+            with transaction.atomic():
+                self.guardar(self.paso.clave, {"subido": ["1"]})
+                self.trabajo.documentos.all().delete()
+                subida.guardar(self.trabajo, aceptados)
+        return redirect(self.url(self.pasos[1].clave))
+
+    def preparar(self, trabajo, limpios):
+        return trabajo.documentos.count()
+
+    def configuracion(self, limpios):
+        datos = limpios["datos"]
+        salida = {k: datos[k] for k in ("modo_seguro", "capa_texto", "conservar_codigos")}
+        return super().configuracion(limpios) | {"salida": salida}
+
+
+ASISTENTES = {Trabajo.Tipo.TEXTO: AsistenteTexto, Trabajo.Tipo.DOCUMENTO: AsistenteDocumento}

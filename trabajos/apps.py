@@ -6,7 +6,9 @@ class TrabajosConfig(AppConfig):
     verbose_name = "trabajos"
 
     def ready(self):
+        from .documentos import procesar_documento
         from .procesadores import PROCESADORES
         from .proceso import procesar_texto
 
         PROCESADORES["texto"] = procesar_texto
+        PROCESADORES["documento"] = procesar_documento

@@ -12,6 +12,7 @@ CLAVES = {
     "parametros",  # claves de configuración modificadas
     "tipo",  # de trabajo
     "documentos",  # número
+    "orden",  # número del documento dentro del trabajo
     "fallidos",  # número
     "errores",  # códigos de `trabajos.errores`
     "detecciones",  # número por infotipo
