@@ -126,10 +126,20 @@ def _neutralizar(pdf: pikepdf.Pdf, dueno, flujo) -> None:
         flujo.write(pikepdf.unparse_content_stream(salida))
 
 
+def _firmado(datos: bytes) -> bool:
+    """El documento lleva una firma digital, que el resultado ya no conservará."""
+    with pikepdf.open(io.BytesIO(datos)) as pdf:
+        formulario = pdf.Root.get("/AcroForm", Dictionary())
+        if int(formulario.get("/SigFlags", 0)) & 1:
+            return True
+        return any(c.get("/FT") == Name.Sig and "/V" in c for c in formulario.get("/Fields", Array()))
+
+
 def preparar(datos: bytes) -> tuple[dict, bytes]:
-    """Devuelve el número de capas ocultas que se han activado y el documento preparado."""
+    """Devuelve el número de capas ocultas que se han activado, si estaba firmado, y el documento preparado."""
     try:
         apagadas = _capas_apagadas(datos)
+        firmado = _firmado(datos)
     except (pikepdf.PdfError, pikepdf.PasswordError) as e:
         raise ErrorRedaccion("el PDF está dañado o protegido") from e
     with pymupdf.open(stream=datos, filetype="pdf") as pdf:
@@ -159,7 +169,7 @@ def preparar(datos: bytes) -> tuple[dict, bytes]:
         for obj in pdf.objects:
             if isinstance(obj, pikepdf.Stream) and obj.get("/Subtype") == Name.Form:
                 _neutralizar(pdf, obj, obj)
-        return {"capas_ocultas": sum(1 for x in capas if x in apagadas)}, _guardar(pdf)
+        return {"capas_ocultas": sum(1 for x in capas if x in apagadas), "firmado": firmado}, _guardar(pdf)
 
 
 # --- 2. Tachado

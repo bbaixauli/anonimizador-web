@@ -108,7 +108,7 @@ class Fijo:
     def orientacion(self, imagen):
         return 0
 
-    def leer(self, imagen, idiomas):
+    def leer(self, imagen, idiomas, modo=3):
         return [Palabra("Ana", (0, 0, 100, 50), 40.0, 1), Palabra("Ruiz", (110, 0, 200, 50), 50.0, 1)]
 
 

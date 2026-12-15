@@ -39,7 +39,9 @@ class Palabra:
 
 
 class Proveedor(Protocol):
-    def leer(self, imagen: Image.Image, idiomas: tuple[str, ...]) -> list[Palabra]: ...
+    def leer(self, imagen: Image.Image, idiomas: tuple[str, ...], modo: int = 3) -> list[Palabra]:
+        """`modo`: 3 para páginas; 11 para texto disperso (sellos, recortes de imágenes)."""
+        ...
 
     def orientacion(self, imagen: Image.Image) -> int:
         """Cuartos de vuelta, en sentido antihorario, para poner la página derecha."""
@@ -68,9 +70,9 @@ class Tesseract:
         )
         return r.stdout.decode()
 
-    def leer(self, imagen, idiomas):
+    def leer(self, imagen, idiomas, modo=3):
         idiomas = [i for i in idiomas if i in self.disponibles] or ["spa"]
-        tabla = self._ejecutar(imagen, "-l", "+".join(idiomas), "--psm", "3", "tsv")
+        tabla = self._ejecutar(imagen, "-l", "+".join(idiomas), "--psm", str(modo), "tsv")
         palabras = []
         for f in csv.DictReader(io.StringIO(tabla), delimiter="\t", quoting=csv.QUOTE_NONE):
             if f["level"] == "5" and (f["text"] or "").strip():
