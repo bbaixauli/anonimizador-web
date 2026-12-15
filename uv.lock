@@ -196,6 +196,7 @@ dependencies = [
     { name = "httpx" },
     { name = "numpy" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "pymupdf" },
     { name = "regex" },
     { name = "whitenoise" },
 ]
@@ -244,6 +245,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "numpy", specifier = ">=2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
+    { name = "pymupdf", specifier = ">=1.28.2,<2" },
     { name = "regex", specifier = ">=2026.12.10" },
     { name = "whitenoise", specifier = ">=6.12.0" },
 ]

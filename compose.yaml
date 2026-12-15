@@ -21,6 +21,7 @@ x-app: &app
     SMTP_CIFRADO: ${SMTP_CIFRADO:-}
     SMTP_USUARIO: ${SMTP_USUARIO:-}
     SMTP_CLAVE: ${SMTP_CLAVE:-}
+    CLAMAV: ${CLAMAV:-}
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   read_only: true
@@ -121,9 +122,25 @@ services:
       timeout: 5s
       retries: 10
 
+  # Antivirus opcional: `docker compose --profile antivirus up -d` y CLAMAV=clamav:3310 en `.env`.
+  # Necesita unos 3 GB de memoria y tarda unos minutos en descargar las firmas la primera vez.
+  clamav:
+    image: clamav/clamav:stable
+    profiles: [antivirus]
+    volumes: ["clamav:/var/lib/clamav", "./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro"]
+    networks: [datos, exterior]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10m
+
 volumes:
   postgres:
   redis:
+  clamav:
 
 networks:
   datos:
