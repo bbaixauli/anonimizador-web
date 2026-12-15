@@ -21,6 +21,7 @@ from motor.localizar import Localizador
 from motor.ocr import reconocer
 from motor.rasterizar import rasterizar
 from motor.redaccion import preparar, tachar
+from motor.verificacion import comprobar, contenido
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +30,7 @@ def corpus(tmp_path_factory):
     return destino, generar(destino, semilla=3, variantes=1)
 
 
-def anonimizar(datos: bytes, valores: list[str], seguro: bool = False) -> tuple[bytes, dict]:
+def tachar_valores(datos: bytes, valores: list[str]) -> tuple[bytes, dict]:
     info, preparado = preparar(datos)
     e = Extraido(extraer(preparado))
     for n in e.necesita_ocr():
@@ -43,6 +44,11 @@ def anonimizar(datos: bytes, valores: list[str], seguro: bool = False) -> tuple[
             fin = b
     t = tachaduras(e, hallazgos, ["█"] * len(hallazgos))
     _informe, tachado = tachar(preparado, tachaduras=t)
+    return tachado, info
+
+
+def anonimizar(datos: bytes, valores: list[str], seguro: bool = False) -> tuple[bytes, dict]:
+    tachado, info = tachar_valores(datos, valores)
     informe, limpio = limpiar(tachado, valores=valores)
     if seguro:
         _, limpio = rasterizar(limpio, capa_texto=True)
@@ -63,10 +69,24 @@ def test_la_trampa_no_deja_datos(corpus, id, seguro):
     valores = list(dict.fromkeys([a["valor"] for a in t["anotaciones"]] + t["ocultos"]))
     resultado, informe = anonimizar((destino / t["pdf"]).read_bytes(), valores, seguro)
     assert inspeccionar(resultado, valores) == {}
+    assert (
+        comprobar(contenido(resultado)["lugares"], valores) == []
+    )  # la verificación tampoco da falsos fallos
     if id == "firma_digital":
         assert informe["firmado"]
     if id == "codigo_qr":
         assert informe["codigos"] >= 1
+
+
+@pytest.mark.parametrize("id", _trampas())
+def test_la_verificacion_ve_lo_mismo_que_el_inspector(corpus, id):
+    """Sin la limpieza, varias trampas conservan el dato: la verificación lo encuentra donde el inspector."""
+    destino, indice = corpus
+    [t] = [t for t in indice["trampas"] if t["id"] == id]
+    valores = list(dict.fromkeys([a["valor"] for a in t["anotaciones"]] + t["ocultos"]))
+    tachado, _info = tachar_valores((destino / t["pdf"]).read_bytes(), valores)
+    vistos = {f["lugar"] for f in comprobar(contenido(tachado)["lugares"], valores)}
+    assert vistos == set(inspeccionar(tachado, valores))
 
 
 def test_el_resultado_solo_conserva_lo_necesario(corpus):

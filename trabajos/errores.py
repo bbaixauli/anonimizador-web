@@ -21,6 +21,10 @@ MENSAJES = {
         "No se han podido limpiar los elementos ocultos del documento. Prueba con el modo seguro, que convierte "
         "las páginas en imágenes."
     ),
+    "verificacion_imposible": _(
+        "No se ha podido comprobar que el resultado no contiene datos, así que no se entrega. Prueba con el modo "
+        "seguro o con un documento más pequeño."
+    ),
     "verificacion_fallo": _(
         "El resultado todavía contenía algún dato detectado y no se entrega. Prueba con el modo seguro y, si "
         "continúa, avisa a soporte."
