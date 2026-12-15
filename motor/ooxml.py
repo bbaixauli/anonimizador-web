@@ -33,6 +33,8 @@ NS = {
     "p14": "http://schemas.microsoft.com/office/powerpoint/2010/main",
     "c": "http://schemas.openxmlformats.org/drawingml/2006/chart",
     "dgm": "http://schemas.openxmlformats.org/drawingml/2006/diagram",
+    "x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    "xdr": "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing",
 }
 TIPO_RELACION = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
 DOCUMENTO_PRINCIPAL = TIPO_RELACION + "officeDocument"

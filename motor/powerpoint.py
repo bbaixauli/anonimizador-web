@@ -140,7 +140,7 @@ imagen = ofimatica.imagen
 
 
 def escribir(datos: bytes, *, tramos: list[list], imagenes: dict[str, str]) -> tuple[dict, bytes]:
-    return {}, ofimatica.escribir(datos, DIALECTO, tramos_=tramos, imagenes_=imagenes)
+    return ofimatica.escribir(datos, DIALECTO, tramos_=tramos, imagenes_=imagenes)
 
 
 def textos(datos: bytes) -> dict:

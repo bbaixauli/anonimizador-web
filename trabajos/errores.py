@@ -91,6 +91,24 @@ AVISOS = {
         "fichero."
     ),
     "diapositivas_ocultas": _("Se han quitado las diapositivas ocultas."),
+    "hojas_ocultas": _("Se han quitado las hojas ocultas."),
+    "filas_ocultas": _("Las filas y columnas ocultas se muestran: su contenido se ha tratado como el resto."),
+    "formulas": _(
+        "Las fórmulas se han cambiado por su último resultado: ya no se recalculan, para que no permitan "
+        "recuperar los datos ocultados."
+    ),
+    "formulas_sustituidas": _(
+        "El resultado de alguna fórmula contenía datos y se ha sustituido. Revisa los cálculos que dependían de "
+        "ellos."
+    ),
+    "nombres": _("Se han quitado los nombres definidos del libro."),
+    "tablas_dinamicas": _(
+        "Se han quitado las tablas dinámicas y su caché, que guarda una copia de los datos de origen."
+    ),
+    "vinculos_externos": _(
+        "Se han quitado los vínculos a otros libros y los valores que guardaban de ellos."
+    ),
+    "conexiones": _("Se han quitado las conexiones a datos externos y sus consultas."),
     "entidad_no_localizada": _(
         "El modelo ha señalado algún dato que no se ha encontrado en el texto. Revisa el resultado con atención."
     ),
