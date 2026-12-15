@@ -8,8 +8,9 @@ import re
 import secrets
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 import httpx
@@ -248,14 +249,23 @@ class DetectorLLM:
                 self.mensajes(fragmento), "entidades", esquema, lambda c: interpretar(c, self.infotipos), uso
             ), uso
 
+        # Nunca hay más peticiones enviadas que las simultáneas: tras un fallo o una cancelación no sale ninguna más.
+        pendientes, hechos = iter(fragmentos), 0
         ex = ThreadPoolExecutor(self.concurrencia)
         try:
-            for n, (pares, uso) in enumerate(ex.map(analizar, fragmentos), 1):
-                entidades.update(pares)
-                total.sumar(uso)
-                avanzar(n / len(fragmentos))
+            en_curso = {ex.submit(analizar, f) for f in islice(pendientes, self.concurrencia)}
+            while en_curso:
+                listos, en_curso = wait(en_curso, return_when=FIRST_COMPLETED)
+                for futuro in listos:
+                    pares, uso = futuro.result()
+                    entidades.update(pares)
+                    total.sumar(uso)
+                    hechos += 1
+                    avanzar(hechos / len(fragmentos))
+                    if (siguiente := next(pendientes, None)) is not None:
+                        en_curso.add(ex.submit(analizar, siguiente))
         finally:
-            ex.shutdown(cancel_futures=True)  # tras un fallo no se envía el resto
+            ex.shutdown(wait=False, cancel_futures=True)  # no espera las respuestas que ya no se usarán
         localizador, detecciones = Localizador(texto), []
         for infotipo, valor in sorted(entidades):
             tramos = localizador.buscar(valor)
