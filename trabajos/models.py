@@ -35,6 +35,7 @@ class Trabajo(models.Model):
         CANCELADO = "cancelado", _("Cancelado")
 
     ACTIVOS = (Estado.EN_COLA, Estado.EN_PROCESO)
+    ACABADOS = (Estado.TERMINADO, Estado.PARCIAL, Estado.FALLIDO)
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     propietario = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="trabajos")
@@ -45,6 +46,7 @@ class Trabajo(models.Model):
     iniciado = models.DateTimeField(null=True)
     terminado = models.DateTimeField(null=True)
     caduca = models.DateTimeField(null=True, db_index=True)
+    visto = models.BooleanField(default=False)  # su propietario ya ha consultado el resultado
     # Cifrado: lo introducido en el asistente y, al enviarlo, los infotipos y las excepciones.
     privado = models.BinaryField(null=True)
 
@@ -60,6 +62,11 @@ class Trabajo(models.Model):
     @property
     def activo(self) -> bool:
         return self.estado in self.ACTIVOS
+
+    @property
+    def nuevo(self) -> bool:
+        """Ha terminado y su propietario todavía no ha consultado el resultado."""
+        return self.estado in self.ACABADOS and not self.visto
 
     @property
     def progreso(self) -> int:

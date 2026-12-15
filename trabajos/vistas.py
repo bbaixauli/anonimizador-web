@@ -1,11 +1,14 @@
 import json
 from collections import Counter
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
+from django.core.paginator import Paginator
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from auditoria.models import Operacion
@@ -15,6 +18,7 @@ from motor.limpieza import nombre_de_salida
 from nucleo.asistente import estados
 from usuarios.roles import Permiso
 
+from . import avisos
 from . import correspondencias as tabla
 from .asistentes import ASISTENTES, repetir_lote
 from .formularios import Ficheros
@@ -81,10 +85,46 @@ def descargar_documento(request, pk, orden):
     return HttpResponse(pdf, content_type="application/pdf", headers=cabeceras)
 
 
+FILTROS_ESTADO = {
+    "activos": (gettext_lazy("En espera o en proceso"), Trabajo.ACTIVOS),
+    "terminados": (gettext_lazy("Terminados"), (Trabajo.Estado.TERMINADO,)),
+    "errores": (gettext_lazy("Con errores"), (Trabajo.Estado.PARCIAL, Trabajo.Estado.FALLIDO)),
+    "borradores": (gettext_lazy("Sin enviar"), (Trabajo.Estado.BORRADOR,)),
+    "cancelados": (gettext_lazy("Cancelados"), (Trabajo.Estado.CANCELADO,)),
+}
+POR_PAGINA = 20
+
+
+@usuario
+@require_safe
+def mis_trabajos(request):
+    trabajos = Trabajo.objects.de(request.user).prefetch_related("documentos").order_by("-creado")
+    estado, tipo = request.GET.get("estado", ""), request.GET.get("tipo", "")
+    if estado in FILTROS_ESTADO:
+        trabajos = trabajos.filter(estado__in=FILTROS_ESTADO[estado][1])
+    if tipo in Trabajo.Tipo.values:
+        trabajos = trabajos.filter(tipo=tipo)
+    pagina = Paginator(trabajos, POR_PAGINA).get_page(request.GET.get("pagina"))
+    filtros = {k: v for k, v in (("estado", estado), ("tipo", tipo)) if v}
+    contexto = {
+        "pagina": pagina,
+        "estados": [(k, v[0]) for k, v in FILTROS_ESTADO.items()],
+        "tipos": Trabajo.Tipo.choices,
+        "estado": estado,
+        "tipo": tipo,
+        "filtros": urlencode(filtros),
+        "activos": any(t.activo for t in pagina),
+        "nuevos": [(t, avisos.resultado(t)) for t in avisos.sin_ver(request.user)[:5]],
+    }
+    return render(request, "trabajos/lista.html", contexto)
+
+
 @usuario
 @require_safe
 def detalle(request, pk):
     t = propio(request, pk)
+    if t.estado in Trabajo.ACABADOS and not t.visto:
+        Trabajo.objects.filter(pk=t.pk).update(visto=True)
     # Solo quien puede descargar la tabla llega a saber que existe.
     tabla_hasta = None
     if request.user.has_perm(Permiso.DESCARGAR_CORRESPONDENCIAS):
