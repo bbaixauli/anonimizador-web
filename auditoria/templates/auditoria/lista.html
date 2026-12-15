@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Auditoría" %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "Auditoría" %}</h1>
+<p><a href="{% url 'informe_consumo' %}">{% translate "Informe de consumo por periodo" %}</a></p>
+{% include "errores_formulario.html" with form=filtro %}
+<form method="get" class="filtros" novalidate>
+  {% for campo in filtro %}{{ campo.as_field_group }}{% endfor %}
+  <div class="acciones"><button class="secundario">{% translate "Filtrar" %}</button></div>
+</form>
+{% if resumen %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-resumen">
+<table class="estrecha">
+  <caption id="titulo-resumen">{% translate "Resumen de lo filtrado" %}</caption>
+  <thead><tr><th scope="col">{% translate "Operación" %}</th><th scope="col">{% translate "Resultado" %}</th><th scope="col" class="numero">{% translate "Registros" %}</th></tr></thead>
+  <tbody>{% for operacion, resultado, n in resumen %}<tr><td>{{ operacion }}</td><td>{{ resultado }}</td><td class="numero">{{ n }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
+<div class="acciones"><a class="boton secundario" href="?{% if parametros %}{{ parametros }}&amp;{% endif %}formato=csv">{% translate "Exportar a CSV" %}</a></div>
+{% if registros %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-registros">
+<table>
+  <caption id="titulo-registros">{% translate "Registros, del más reciente al más antiguo" %}</caption>
+  <thead><tr><th scope="col">{% translate "Fecha" %}</th><th scope="col">{% translate "Usuario" %}</th><th scope="col">{% translate "Operación" %}</th><th scope="col">{% translate "Resultado" %}</th><th scope="col">{% translate "Detalle" %}</th></tr></thead>
+  <tbody>{% for r, detalle in registros %}<tr>
+    <td>{{ r.fecha|date:"d/m/Y H:i:s" }}</td>
+    <td>{% if r.usuario %}<a href="?usuario={{ r.usuario|urlencode }}">{{ r.usuario }}</a>{% endif %}{% if r.direccion %}<br><span class="nota">{{ r.direccion }}</span>{% endif %}</td>
+    <td>{{ r.nombre_operacion }}</td><td>{{ r.get_resultado_display }}</td>
+    <td>{{ detalle }}{% if r.trabajo %}<br><span class="nota">{% translate "Trabajo" %} {{ r.trabajo }}</span>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table>
+</div>
+<nav class="paginacion" aria-label="{% translate 'Páginas' %}"><ul>
+  {% if not primera %}<li><a href="?{{ parametros }}">{% translate "Más recientes" %}</a></li>{% endif %}
+  {% if siguiente %}<li><a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}antes={{ siguiente }}">{% translate "Más antiguos" %}</a></li>{% endif %}
+</ul></nav>
+{% else %}
+<p>{% translate "No hay ningún registro con estos filtros." %}</p>
+{% endif %}
+{% endblock %}

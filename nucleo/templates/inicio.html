@@ -9,6 +9,6 @@
   {% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'lote' %}">{% translate "Anonimizar o pseudonimizar varios documentos a la vez" %}</a></li>{% endif %}
   {% if perms.usuarios.descargar_correspondencias %}<li>{% translate "Descargar la tabla de correspondencias de tus trabajos" %}</li>{% endif %}
   {% if perms.usuarios.administrar %}<li><a href="{% url 'configuracion' %}">{% translate "Configurar la aplicación" %}</a></li>{% endif %}
-  {% if perms.usuarios.consultar_auditoria %}<li>{% translate "Consultar la auditoría" %}</li>{% endif %}
+  {% if perms.usuarios.consultar_auditoria %}<li><a href="{% url 'auditoria' %}">{% translate "Consultar la auditoría" %}</a></li>{% endif %}
 </ul>
 {% endblock %}

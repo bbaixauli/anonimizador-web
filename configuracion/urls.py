@@ -1,6 +1,7 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
+from auditoria import vistas as auditoria
 from catalogo import vistas as catalogo
 from nucleo import vistas
 from parametros import vistas as parametros
@@ -35,6 +36,8 @@ urlpatterns = [
     path("lote/", trabajos.usuario(AsistenteLote.as_view()), {"paso": "fichero"}, name="lote"),
     path("lote/<uuid:pk>/<slug:paso>/", trabajos.usuario(AsistenteLote.as_view()), name="lote"),
     path("trabajos/", trabajos.mis_trabajos, name="mis_trabajos"),
+    path("auditoria/", auditoria.auditoria, name="auditoria"),
+    path("auditoria/consumo/", auditoria.consumo, name="informe_consumo"),
     path("consumo/", trabajos.mi_consumo, name="consumo"),
     path("trabajos/<uuid:pk>/", trabajos.detalle, name="trabajo"),
     path("trabajos/<uuid:pk>/repetir/", trabajos.repetir, name="repetir"),
