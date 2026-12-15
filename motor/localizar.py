@@ -59,16 +59,17 @@ class Localizador:
             self._simple = simplificar(self.texto)
         return self._simple
 
-    def todas(self, valor: str) -> list[tuple[int, int]]:
+    def todas(self, valor: str, *, minusculas: bool = False) -> list[tuple[int, int]]:
         """Todas las apariciones, sin distinguir mayúsculas, tildes, espacios ni signos.
 
-        Si el valor es una sola palabra, debe empezar por mayúscula: «Rosa» es un nombre y «rosa» no.
+        Salvo que se admitan `minusculas`, una sola palabra debe empezar por mayúscula: «Rosa» es un nombre y
+        «rosa» no.
         """
         simple, posiciones = self.simple
         objetivo = simplificar(valor)[0]
         if len(objetivo) < 3:
             return []
-        palabra = valor.strip().isalpha()
+        palabra = valor.strip().isalpha() and not minusculas
         tramos, i = [], -1
         while (i := simple.find(objetivo, i + 1)) >= 0:
             a, b = posiciones[i], posiciones[i + len(objetivo) - 1] + 1

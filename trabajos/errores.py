@@ -9,6 +9,10 @@ MENSAJES = {
     "modelo_no_disponible": _("El modelo de detección no responde. Vuelve a intentarlo más tarde."),
     "modelo_respuesta": _("El modelo de detección no ha dado una respuesta válida. Vuelve a intentarlo."),
     "modelo_rechaza": _("El modelo de detección rechaza la petición. Avisa a soporte."),
+    "patron_costoso": _(
+        "Una expresión regular de un tipo de dato propio tarda demasiado con este documento. Simplifícala."
+    ),
+    "patron_no_valido": _("Una expresión regular de un tipo de dato propio no es válida."),
 }
 
 AVISOS = {
@@ -26,6 +30,10 @@ class ErrorProceso(Exception):
             raise ValueError("código de error desconocido")
         super().__init__(codigo)
         self.codigo, self.reintentable = codigo, reintentable
+
+    @property
+    def mensaje(self) -> str:
+        return str(MENSAJES[self.codigo])
 
 
 class Cancelado(Exception):

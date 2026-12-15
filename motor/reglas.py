@@ -150,7 +150,7 @@ _NACIMIENTO = _ctx(r"nacimiento|nacid[oa]")
 
 # Sustituciones de un carácter por otro, para no mover las posiciones: espacios especiales, guiones
 # tipográficos y saltos de línea, que pueden partir un número.
-_EQUIVALENTES = str.maketrans(
+EQUIVALENTES = str.maketrans(
     {c: " " for c in "\n\r\t\u00a0\u2002\u2003\u2007\u2009\u200a\u202f"}
     | {c: "-" for c in "\u00ad\u2010\u2011\u2012\u2013\u2014\u2212"}
 )
@@ -159,7 +159,7 @@ _EQUIVALENTES = str.maketrans(
 def detectar(texto: str, umbral: float = BAJA, infotipos: Collection[str] | None = None) -> list[Deteccion]:
     """Datos con una confianza mínima. `infotipos` limita los que se devuelven, no los que se buscan: un IBAN
     que no interesa no debe aparecer como otro tipo de cuenta."""
-    texto = texto.translate(_EQUIVALENTES)
+    texto = texto.translate(EQUIVALENTES)
     encontradas = []
     for regla in REGLAS:
         for m in regla.patron.finditer(texto):

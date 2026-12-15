@@ -5,10 +5,14 @@ from collections.abc import Callable
 
 from motor import reglas
 from motor.analisis import Excepcion, Hallazgo, analizar
+from motor.infotipos import INFOTIPOS
+from motor.llm import Uso
+from motor.propios import ErrorPatron, PatronCostoso, Propio
 from motor.sustitucion import Modo, Procedimiento, Sustituidor, Transformado
 
 from . import modelo
 from .correspondencias import entidades
+from .errores import ErrorProceso
 from .models import Contenido, Documento, Trabajo
 from .procesadores import Salida
 
@@ -19,10 +23,21 @@ def detectar(
     """Datos que hay que ocultar y avisos. `avanzar` recibe la parte completada, de 0 a 1."""
     privado, configuracion = trabajo.abrir_privado(), trabajo.configuracion
     infotipos = privado["infotipos"]
-    por_reglas = reglas.detectar(texto, configuracion["proceso"]["umbral"] / 100, infotipos.keys())
-    por_modelo, uso = modelo.detectar(
-        texto, configuracion, {c: i["descripcion"] for c, i in infotipos.items()}, avanzar
-    )
+    predefinidos = [c for c in infotipos if c in INFOTIPOS]
+    por_reglas = reglas.detectar(texto, configuracion["proceso"]["umbral"] / 100, predefinidos)
+    for codigo, i in infotipos.items():
+        if codigo not in INFOTIPOS and (i["patrones"] or i["terminos"]):
+            propio = Propio(codigo, tuple(i["patrones"]), tuple(i["terminos"]), tuple(i["contexto"]))
+            try:
+                por_reglas += propio.detectar(texto)
+            except PatronCostoso:
+                raise ErrorProceso("patron_costoso") from None
+            except ErrorPatron:
+                raise ErrorProceso("patron_no_valido") from None
+    descripciones = {c: i["descripcion"] for c, i in infotipos.items() if i["descripcion"]}
+    por_modelo, uso = [], Uso()
+    if descripciones:  # basta con las reglas si solo se buscan infotipos propios con formato o términos
+        por_modelo, uso = modelo.detectar(texto, configuracion, descripciones, avanzar)
     excepciones = [Excepcion(**e) for e in privado["excepciones"]]
     avisos = ["entidad_no_localizada"] if uso.no_localizadas else []
     return analizar(texto, por_reglas, por_modelo, excepciones=excepciones), avisos

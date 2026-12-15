@@ -10,6 +10,7 @@ from auditoria.registro import registrar
 from usuarios.roles import Permiso
 
 from .comprobaciones import COMPROBACIONES, comprobar
+from .navegacion import lateral
 from .secciones import SECCIONES
 from .valores import guardar, leer
 
@@ -31,11 +32,10 @@ def seccion(request, nombre="modelo"):
             return redirect("configuracion", nombre)
     else:
         f = SECCIONES[nombre](initial=vars(leer(nombre)))
-    secciones = [(n, s.titulo) for n, s in SECCIONES.items()]
     return render(
         request,
         "parametros/seccion.html",
-        {"form": f, "nombre": nombre, "secciones": secciones, "conexion": CONEXIONES.get(nombre)},
+        {"form": f, "nombre": nombre, "lateral": lateral(request, True), "conexion": CONEXIONES.get(nombre)},
     )
 
 

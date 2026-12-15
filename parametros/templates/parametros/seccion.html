@@ -2,11 +2,7 @@
 {% block titulo %}{{ form.titulo }} · {% translate "Configuración" %}{% endblock %}
 {% block contenido %}
 <div class="dos-columnas">
-  <nav aria-label="{% translate 'Secciones de configuración' %}" class="lateral">
-    <ul>
-      {% for n, titulo in secciones %}<li><a href="{% url 'configuracion' n %}"{% if n == nombre %} aria-current="page"{% endif %}>{{ titulo }}</a></li>{% endfor %}
-    </ul>
-  </nav>
+  {% include "lateral.html" %}
   <div>
     <h1>{{ form.titulo }}</h1>
     {% if form.descripcion %}<p>{{ form.descripcion }}</p>{% endif %}

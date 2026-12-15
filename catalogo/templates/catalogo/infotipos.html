@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% if global %}{% translate "Tipos de dato globales" %}{% else %}{% translate "Mis tipos de dato" %}{% endif %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  {% include "lateral.html" %}
+  <div>
+    <h1>{% if global %}{% translate "Tipos de dato globales" %}{% else %}{% translate "Mis tipos de dato" %}{% endif %}</h1>
+    <p>{% if global %}{% translate "Se ofrecen a todas las personas, junto a los predefinidos." %}{% else %}{% translate "Datos propios de tu trabajo que la aplicación no reconoce por sí sola. Solo los ves tú." %}{% endif %}</p>
+    {% if infotipos %}
+    <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-tabla">
+    <table>
+      <caption id="titulo-tabla" class="oculto">{% translate "Tipos de dato" %}</caption>
+      <thead><tr><th scope="col">{% translate "Nombre" %}</th><th scope="col">{% translate "Etiqueta" %}</th><th scope="col">{% translate "Estado" %}</th><th scope="col"><span class="oculto">{% translate "Acciones" %}</span></th></tr></thead>
+      <tbody>
+      {% for i in infotipos %}
+      <tr>
+        <th scope="row">{{ i.nombre }}</th>
+        <td>[{{ i.etiqueta }}]</td>
+        <td>{% if i.activo %}{% translate "Se ofrece" %}{% else %}{% translate "Desactivado" %}{% endif %}</td>
+        <td><a href="{% if global %}{% url 'infotipo_globales' i.pk %}{% else %}{% url 'infotipo' i.pk %}{% endif %}">{% translate "Modificar" %}<span class="oculto"> {{ i.nombre }}</span></a>
+          · <a href="{% if global %}{% url 'borrar_infotipo_globales' i.pk %}{% else %}{% url 'borrar_infotipo' i.pk %}{% endif %}">{% translate "Borrar" %}<span class="oculto"> {{ i.nombre }}</span></a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p>{% translate "Todavía no hay ninguno." %}</p>
+    {% endif %}
+    {% url 'infotipo_globales' as nuevo_global %}{% url 'infotipo' as nuevo %}
+    <p><a class="boton" href="{% if global %}{{ nuevo_global }}{% else %}{{ nuevo }}{% endif %}">{% translate "Crear un tipo de dato" %}</a></p>
+    <h2>{% translate "A partir de una plantilla" %}</h2>
+    <ul>
+      {% for clave, p in plantillas.items %}<li><a href="{% if global %}{{ nuevo_global }}{% else %}{{ nuevo }}{% endif %}?plantilla={{ clave }}">{{ p.nombre }}</a></li>{% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

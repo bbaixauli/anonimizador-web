@@ -38,7 +38,14 @@ def test_errores_de_acceso(web):
 @pytest.mark.parametrize("ancho", [1280, 320])
 def test_paginas_con_sesion(dentro, ancho):
     dentro.set_viewport_size({"width": ancho, "height": 800})
-    for ruta in ("/", "/no-existe/", "/prohibido/", "/ejemplo/contenido/"):
+    for ruta in (
+        "/",
+        "/no-existe/",
+        "/prohibido/",
+        "/ejemplo/contenido/",
+        "/tipos-de-dato/",
+        "/tipos-de-dato/nuevo/?plantilla=expediente",
+    ):
         dentro.ir(ruta)
         revisar(dentro)
         # A 320 px (equivale a ampliar al 400 %) no debe hacer falta desplazarse en horizontal.
