@@ -58,6 +58,45 @@ Ver «Capacidad» para dimensionar.
 
 Usa siempre `-f compose.yaml`: sin esa opción se añade `compose.override.yaml`, que tiene los valores de desarrollo.
 
+### Red corporativa
+
+La aplicación solo se conecta por HTTP a LiteLLM. Si para llegar a él hay que pasar por un proxy, o si su certificado (o el de un proxy que inspecciona el tráfico cifrado) lo firma una autoridad de la organización, configúralo en `.env`:
+
+| Variable | Para qué |
+| --- | --- |
+| `HTTPS_PROXY`, `HTTP_PROXY` | Proxy de salida: `http://proxy.empresa.es:3128`. Si pide usuario, `http://usuario:clave@proxy…` |
+| `NO_PROXY` | Destinos que van directos, separados por comas: nombres (`litellm.interno`) o dominios (`.empresa.es`). Los servicios de la aplicación (`web`, `postgres`, `redis`, `clamav`, `localhost`) ya están incluidos |
+| `CERTIFICADO_CA` | Ruta del certificado de la autoridad de la organización, en PEM. Se añade a las autoridades públicas; no las sustituye |
+
+Ojo: si Docker ya inyecta un proxy en los contenedores (`proxies` en `~/.docker/config.json`), las variables de `.env` lo sustituyen. Si LiteLLM es interno, inclúyelo en `NO_PROXY`.
+
+El directorio LDAP no usa el proxy: su certificado se indica aparte, en `LDAP_CERTIFICADO_CA`.
+
+### Diagnóstico
+
+**Más detalle en los logs.** Pon `NIVEL_LOGS=DEBUG` en `.env`, aplica el cambio con `docker compose -f compose.yaml up --detach` y sigue los logs con `docker compose -f compose.yaml logs -f web worker`. Se añaden la búsqueda de cada persona en el directorio y las conexiones salientes (proxy, TLS). Incluye nombres de usuario y DN del directorio: vuelve a dejarlo vacío al terminar.
+
+**Una persona no puede entrar.** Este comando comprueba primero la configuración: que existen `LDAP_BASE_USUARIOS` y `LDAP_BASE_GRUPOS`, y que cada grupo de `LDAP_GRUPOS_*` existe, está dentro de `LDAP_BASE_GRUPOS` y cumple `LDAP_FILTRO_GRUPOS` (si no, nadie conseguiría ese rol). Después explica cómo ve el directorio a la persona: si la encuentra, en qué grupos está y qué roles le dan. Con `--clave` comprueba también su contraseña. No crea ninguna cuenta. El botón «Comprobar la conexión» de la administración hace las mismas comprobaciones de la configuración.
+
+```sh
+docker compose -f compose.yaml exec web python manage.py comprobar_ldap nombre.usuario --clave
+```
+
+| Mensaje en la pantalla de acceso | Causa habitual |
+| --- | --- |
+| «El usuario o la contraseña no son correctos» | La contraseña, o la búsqueda no encuentra a la persona. En Active Directory, `LDAP_ATRIBUTO_USUARIO=sAMAccountName`; si se entra con `usuario@dominio`, `LDAP_FILTRO_USUARIOS=(userPrincipalName=%(user)s)`. `LDAP_FILTRO_USUARIOS` sustituye a `LDAP_ATRIBUTO_USUARIO`: si se indica, debe buscar por ese atributo. Revisa también `LDAP_BASE_USUARIOS` |
+| «No tiene permiso» | No está en ningún grupo de `LDAP_GRUPOS_*`. Si lo está a través de otro grupo, `LDAP_GRUPOS_ANIDADOS=1`. El grupo principal de Active Directory (Domain Users) no cuenta |
+| «No se puede comprobar» | El directorio no responde, rechaza la cuenta de consulta o no existe una base de búsqueda (`NO_SUCH_OBJECT`: revisa `LDAP_BASE_USUARIOS` y `LDAP_BASE_GRUPOS`). El motivo está en el log, y el comando anterior y «Comprobar la conexión» lo explican |
+
+**No hay conexión con LiteLLM.** El botón «Comprobar la conexión» de la sección «Modelo de lenguaje» de la administración y el log indican la causa:
+
+| Causa | Qué revisar |
+| --- | --- |
+| No se encuentra el nombre del servidor (DNS) | El nombre de `LITELLM_BASE_URL`, o que haga falta el proxy |
+| Conexión rechazada, tiempo agotado | La red, el cortafuegos o el proxy (`HTTPS_PROXY`, `NO_PROXY`) |
+| Certificado no válido | `CERTIFICADO_CA`, con la autoridad que firma el certificado de LiteLLM o el del proxy |
+| El proxy responde con un error | 407: faltan las credenciales del proxy; 403: el proxy no permite ese destino |
+
 ### Proxy TLS
 
 El perfil `proxy` arranca nginx sin privilegios delante de la aplicación. Escucha en el 443, redirige el 80 a HTTPS y acepta solo TLS 1.2 y 1.3 con cifrados con secreto perfecto hacia adelante. La aplicación añade HSTS, la política de contenido y las demás cabeceras de seguridad.

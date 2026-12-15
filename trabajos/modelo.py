@@ -6,6 +6,7 @@ from collections.abc import Callable
 import httpx
 from django.conf import settings
 
+from motor import red
 from motor.deteccion import Deteccion
 from motor.llm import DetectorLLM, ErrorLLM, Modelo, Uso
 
@@ -17,7 +18,8 @@ log = logging.getLogger(__name__)
 def cliente(espera: float) -> httpx.Client:
     if not settings.LITELLM_BASE_URL:
         raise ErrorProceso("modelo_sin_configurar")
-    return httpx.Client(
+    return red.cliente(
+        settings.CERTIFICADO_CA,
         base_url=f"{settings.LITELLM_BASE_URL}/",
         headers=settings.LITELLM_CABECERAS,
         timeout=httpx.Timeout(espera, connect=10),

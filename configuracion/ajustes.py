@@ -213,6 +213,12 @@ LITELLM_BASE_URL = os.environ.get("LITELLM_BASE_URL", "").rstrip("/")
 LITELLM_CABECERAS = (
     {"Authorization": f"Bearer {clave}"} if (clave := os.environ.get("LITELLM_API_KEY")) else {}
 )
+# Autoridad de certificación de la organización, para las conexiones HTTPS salientes: la de un LiteLLM interno
+# o la de un proxy que inspecciona el tráfico cifrado. Se añade a las públicas. El proxy se indica con las
+# variables HTTPS_PROXY y NO_PROXY, que httpx lee directamente.
+CERTIFICADO_CA = os.environ.get("CERTIFICADO_CA", "").strip()
+if CERTIFICADO_CA and not Path(CERTIFICADO_CA).is_file():
+    raise ImproperlyConfigured(f"CERTIFICADO_CA no es un fichero: {CERTIFICADO_CA}")
 
 EMAIL_HOST = os.environ.get("SMTP_SERVIDOR", "")
 EMAIL_HOST_USER = os.environ.get("SMTP_USUARIO", "")
@@ -265,6 +271,11 @@ if not DEBUG:
 # Los subdominios y la lista de precarga de HSTS afectan a todo el dominio: los decide la organización.
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
+# Nivel de los logs. DEBUG es para diagnosticar un rato: incluye nombres de usuario y DN del directorio.
+NIVEL_LOGS = (os.environ.get("NIVEL_LOGS", "") or "INFO").strip().upper()
+if NIVEL_LOGS not in ("DEBUG", "INFO", "WARNING", "ERROR"):
+    raise ImproperlyConfigured("NIVEL_LOGS debe ser DEBUG, INFO, WARNING o ERROR")
+RUIDOSOS = ("PIL", "fontTools", "kombu", "amqp", "celery", "asyncio", "urllib3", "multipart", "django.db")
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -276,7 +287,12 @@ LOGGING = {
         }
     },
     "handlers": {"consola": {"class": "logging.StreamHandler", "formatter": "linea"}},
-    "root": {"handlers": ["consola"], "level": "INFO"},
-    # Sustituye los manejadores de Django para no repetir las líneas ni enviar errores por correo.
-    "loggers": {"django": {"handlers": [], "level": "INFO", "propagate": True}},
+    "root": {"handlers": ["consola"], "level": NIVEL_LOGS},
+    "loggers": {
+        # Sustituye los manejadores de Django para no repetir las líneas ni enviar errores por correo.
+        "django": {"handlers": [], "level": "INFO", "propagate": True},
+        # Con DEBUG, el detalle que sirve para diagnosticar: la búsqueda en el directorio y las conexiones
+        # salientes (proxy, TLS). El resto de bibliotecas solo añadiría ruido.
+        **{n: {"level": "INFO"} for n in RUIDOSOS if NIVEL_LOGS == "DEBUG"},
+    },
 }

@@ -75,6 +75,7 @@ Manuales: [uso](docs/manual-usuario.md) y [administración](docs/manual-administ
 - **Directorio:** se configura con las variables `LDAP_*`. Usa `ldaps://`, o `ldap://` con `LDAP_STARTTLS=1`; el certificado se comprueba siempre.
 - **LDAP sin cifrar:** `ldap://` sin StartTLS funciona, pero **las contraseñas corporativas viajan en claro por la red**. La aplicación lo avisa en el log cada vez que arranca.
 - **Active Directory:** usa `LDAP_ATRIBUTO_USUARIO=sAMAccountName`. Para excluir las cuentas que no son de personas, ajusta `LDAP_FILTRO_USUARIOS`.
+- **Diagnóstico:** `python manage.py comprobar_ldap <usuario>` explica por qué una persona no puede entrar. El proxy de salida, la autoridad de certificación propia y `NIVEL_LOGS` se explican en «Red corporativa» y «Diagnóstico» de [docs/despliegue.md](docs/despliegue.md).
 - **Límites:** los intentos fallidos y la duración de la sesión se cambian en la configuración de la aplicación. Una baja en el directorio impide entrar de nuevo, pero no cierra la sesión abierta.
 
 #### Roles

@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from . import red
 from .deteccion import Deteccion, fusionar
 from .infotipos import INFOTIPOS
 from .localizar import Localizador
@@ -154,9 +155,7 @@ class Modelo:
             try:
                 r = self._enviar(mensajes, nombre, esquema)
             except httpx.TransportError as e:
-                error = ErrorLLM(
-                    f"sin conexión con LiteLLM ({type(e).__name__})", pasajero=True, conexion=True
-                )
+                error = ErrorLLM(f"sin conexión con LiteLLM ({red.causa(e)})", pasajero=True, conexion=True)
                 continue
             if r.status_code == 429 or r.status_code >= 500:
                 error = ErrorLLM(f"HTTP {r.status_code}", pasajero=True, conexion=True, detalle=r.text[:300])
