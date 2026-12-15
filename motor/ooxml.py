@@ -29,6 +29,10 @@ NS = {
     "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
     "v": "urn:schemas-microsoft-com:vml",
     "o": "urn:schemas-microsoft-com:office:office",
+    "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+    "p14": "http://schemas.microsoft.com/office/powerpoint/2010/main",
+    "c": "http://schemas.openxmlformats.org/drawingml/2006/chart",
+    "dgm": "http://schemas.openxmlformats.org/drawingml/2006/diagram",
 }
 TIPO_RELACION = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
 DOCUMENTO_PRINCIPAL = TIPO_RELACION + "officeDocument"
@@ -194,6 +198,24 @@ class Paquete:
         for r in self.arbol(_rels(origen)).iter(q("pr:Relationship")):
             if r.get("Id") == id_:
                 r.set("Target", posixpath.relpath(destino, carpeta or "."))
+
+    def anadir_relacion(self, origen: str, tipo: str, destino: str) -> str:
+        """Añade una relación interna y devuelve su identificador."""
+        nombre = _rels(origen)
+        arbol = self.arbol(nombre)
+        usados = {r.get("Id") for r in arbol.iter(q("pr:Relationship"))}
+        n = len(usados) + 1
+        while f"rIdAnon{n}" in usados:
+            n += 1
+        carpeta = posixpath.dirname(origen)
+        etree.SubElement(
+            arbol,
+            q("pr:Relationship"),
+            Id=f"rIdAnon{n}",
+            Type=tipo,
+            Target=posixpath.relpath(destino, carpeta or "."),
+        )
+        return f"rIdAnon{n}"
 
     def principal(self) -> str:
         for r in self.relaciones(""):

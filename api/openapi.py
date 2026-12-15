@@ -104,7 +104,7 @@ def especificacion(servidor: str) -> dict:
             "title": "Anonimizador: API de lotes",
             "version": "1",
             "description": (
-                "Procesa lotes de documentos (PDF, Word (DOCX), TXT, CSV, Markdown, JPG, PNG y TIFF) con la configuración fijada al crear el token: procedimiento, "
+                "Procesa lotes de documentos (PDF, Word (DOCX), PowerPoint (PPTX), TXT, CSV, Markdown, JPG, PNG y TIFF) con la configuración fijada al crear el token: procedimiento, "
                 "forma de sustitución, tipos de dato, excepciones, modo seguro y coherencia de seudónimos. Las "
                 "peticiones solo envían los ficheros y no pueden cambiarla. Se aplican las mismas validaciones, "
                 "verificación, límites de uso y plazos de borrado que en la aplicación web.\n\n"

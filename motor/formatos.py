@@ -11,7 +11,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Formato:
     codigo: str
-    clase: str  # pdf, texto, imagen o word
+    clase: str  # pdf, texto, imagen u ofimatica
     extension: str
     tipo: str  # tipo MIME del resultado
 
@@ -27,14 +27,24 @@ FORMATOS = {
         Formato("jpeg", "imagen", "jpg", "image/jpeg"),
         Formato("tiff", "imagen", "tif", "image/tiff"),
         Formato(
-            "docx", "word", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "docx",
+            "ofimatica",
+            "docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        Formato(
+            "pptx",
+            "ofimatica",
+            "pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         ),
     )
 }
 EXTENSIONES_TEXTO = {"txt": "txt", "text": "txt", "csv": "csv", "md": "md", "markdown": "md"}
 ACEPTA = (
-    ".pdf,.docx,.txt,.csv,.md,.markdown,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,text/plain,text/csv,image/png,"
-    "image/jpeg,image/tiff,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ".pdf,.docx,.pptx,.txt,.csv,.md,.markdown,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,text/plain,text/csv,"
+    "image/png,image/jpeg,image/tiff,application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 )
 MAXIMO_TIPOS = 1024**2  # tamaño de `[Content_Types].xml` que se lee para reconocer un documento de Office
 
@@ -55,13 +65,15 @@ def reconocer(datos: bytes, nombre: str) -> str | None:
         return "tiff"
     extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else ""
     if datos.startswith(b"PK\x03\x04"):
-        return (
-            "docx"
-            if b"wordprocessingml" in _tipos_office(datos) or b"ms-word" in _tipos_office(datos)
-            else None
-        )
-    if datos.startswith(b"\xd0\xcf\x11\xe0") and extension in ("docx", "dotx"):
-        return "docx"  # un .docx cifrado: se rechaza al analizarlo, con un motivo que se entiende
+        tipos = _tipos_office(datos)
+        if b"wordprocessingml" in tipos or b"ms-word" in tipos:
+            return "docx"
+        if b"presentationml" in tipos or b"ms-powerpoint" in tipos:
+            return "pptx"
+        return None
+    # Uno cifrado se reconoce por la extensión: se rechaza al analizarlo, con un motivo que se entiende.
+    if datos.startswith(b"\xd0\xcf\x11\xe0"):
+        return {"docx": "docx", "dotx": "docx", "pptx": "pptx", "ppsx": "pptx", "potx": "pptx"}.get(extension)
     if extension in EXTENSIONES_TEXTO:
         try:
             decodificar(datos)
