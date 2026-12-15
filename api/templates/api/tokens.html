@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Tokens de la API" %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "Tokens de la API" %}</h1>
+<p>{% translate "Cada token procesa lotes con la configuración que elijas al crearlo, que no se puede cambiar después. Los lotes aparecen también en «Mis trabajos» y cuentan para tus límites." %} <a href="{% url 'api' %}">{% translate "Cómo usar la API" %}</a></p>
+{% if not activa %}<div class="aviso aviso-warning"><p>{% translate "La API no está activada en esta instalación: los tokens no funcionan y no se pueden crear nuevos." %}</p></div>
+{% else %}<p><a class="boton" href="{% url 'nuevo_token' %}">{% translate "Crear un token" %}</a></p>{% endif %}
+{% if tokens %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-tokens">
+<table>
+  <caption id="titulo-tokens">{% blocktranslate count n=tokens|length %}{{ n }} token{% plural %}{{ n }} tokens{% endblocktranslate %}</caption>
+  <thead><tr>
+    <th scope="col">{% translate "Nombre" %}</th><th scope="col">{% translate "Empieza por" %}</th>
+    <th scope="col">{% translate "Estado" %}</th><th scope="col">{% translate "Último uso" %}</th><th scope="col">{% translate "Acciones" %}</th>
+  </tr></thead>
+  <tbody>{% for t in tokens %}<tr>
+    <td>{{ t.nombre }}</td><td><code>{{ t.inicio }}…</code></td>
+    <td>{% if t.revocado %}{% blocktranslate with f=t.revocado|date:"j \d\e F \d\e Y" %}Revocado el {{ f }}{% endblocktranslate %}{% elif not t.vigente %}{% blocktranslate with f=t.caduca|date:"j \d\e F \d\e Y" %}Caducó el {{ f }}{% endblocktranslate %}{% else %}{% blocktranslate with f=t.caduca|date:"j \d\e F \d\e Y" %}Válido hasta el {{ f }}{% endblocktranslate %}{% endif %}</td>
+    <td>{% if t.usado %}{{ t.usado|date:"j \d\e F, H:i" }}{% else %}{% translate "Nunca" %}{% endif %}</td>
+    <td>{% if not t.revocado %}<a href="{% url 'revocar_token' t.pk %}">{% translate "Revocar" %}<span class="oculto"> {{ t.nombre }}</span></a>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table>
+</div>
+{% else %}<p>{% translate "Todavía no tienes ningún token." %}</p>{% endif %}
+{% endblock %}

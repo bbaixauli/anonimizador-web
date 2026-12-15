@@ -137,6 +137,12 @@ Cada persona puede borrar sus trabajos antes de que caduquen. Las tareas periód
 - Si las copias solo deben servir para recuperar la configuración, la auditoría y los catálogos, excluye las tablas `trabajos_contenido` y `trabajos_correspondencias`.
 - Tras restaurar una copia, ejecuta `python manage.py shell -c "from trabajos.tareas import caducar_trabajos, caducar_correspondencias; caducar_trabajos(); caducar_correspondencias()"` para borrar lo que ya había caducado.
 
+### API
+
+La API de lotes está desactivada por defecto. Se activa en «Configuración → API», donde también se fija la vigencia máxima de los tokens (365 días por defecto). Cada persona con permiso para crear trabajos crea sus tokens en «Mis trabajos → Tokens de la API». La configuración del procesamiento se elige al crear el token y no se puede cambiar. Cada token puede limitarse a unas direcciones IP y tener sus propios límites de documentos. La documentación está en `/api/` y la especificación OpenAPI en `/api/v1/openapi.json`.
+
+Solo se guarda el hash del token, que se muestra una vez. Deja de funcionar si caduca, si se revoca o si su propietario deja de tener acceso en el directorio (se comprueba cada 5 minutos como mucho). Los lotes se procesan igual que los de la web y quedan en la auditoría con `canal: api` y el identificador del token.
+
 ## Licencia
 
 [AGPL-3.0](LICENSE)

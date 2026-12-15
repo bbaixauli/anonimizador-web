@@ -1,6 +1,8 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
+from api import v1
+from api import vistas as api
 from auditoria import vistas as auditoria
 from catalogo import vistas as catalogo
 from nucleo import vistas
@@ -36,6 +38,14 @@ urlpatterns = [
     path("lote/", trabajos.usuario(AsistenteLote.as_view()), {"paso": "fichero"}, name="lote"),
     path("lote/<uuid:pk>/<slug:paso>/", trabajos.usuario(AsistenteLote.as_view()), name="lote"),
     path("trabajos/", trabajos.mis_trabajos, name="mis_trabajos"),
+    path("api/", api.documentacion, name="api"),
+    path("api/tokens/", api.tokens, name="tokens"),
+    path("api/tokens/nuevo/", api.nuevo, name="nuevo_token"),
+    path("api/tokens/<uuid:pk>/revocar/", api.revocar, name="revocar_token"),
+    path("api/v1/openapi.json", api.openapi, name="openapi"),
+    path("api/v1/lotes/", v1.lotes, name="api_lotes"),
+    path("api/v1/lotes/<uuid:pk>/", v1.lote, name="api_lote"),
+    path("api/v1/lotes/<uuid:pk>/zip/", v1.zip, name="api_zip"),
     path("auditoria/", auditoria.auditoria, name="auditoria"),
     path("auditoria/consumo/", auditoria.consumo, name="informe_consumo"),
     path("consumo/", trabajos.mi_consumo, name="consumo"),

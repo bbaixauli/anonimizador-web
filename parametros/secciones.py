@@ -239,6 +239,17 @@ class Limites(Seccion):
     sistema_tokens_mes = _limite(_("Tokens del modelo al mes en total"))
 
 
+class Api(Seccion):
+    titulo = _("API")
+    descripcion = _(
+        "Permite que otras aplicaciones procesen lotes con un token. Cada persona crea los suyos y fija su "
+        "configuración al crearlos."
+    )
+
+    activa = forms.BooleanField(label=_("Activar la API"), required=False, initial=False)
+    caducidad = _entero(_("Días de validez máxima de un token"), 365, 1, 3650)
+
+
 SECCIONES: dict[str, type[Seccion]] = {
     "modelo": Modelo,
     "lectura": Lectura,
@@ -249,4 +260,5 @@ SECCIONES: dict[str, type[Seccion]] = {
     "seguridad": Seguridad,
     "avisos": Avisos,
     "limites": Limites,
+    "api": Api,
 }

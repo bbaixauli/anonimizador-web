@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "parametros",
     "catalogo",
     "trabajos",
+    "api",
     "django.forms",  # detrás de las propias, para poder sustituir sus plantillas
 ]
 

@@ -34,6 +34,8 @@ class Operacion(models.TextChoices):
     CADUCAR_TRABAJOS = "caducar_trabajos", _("Eliminar los trabajos caducados")
     BORRAR_TRABAJO = "borrar_trabajo", _("Borrar un trabajo")
     LIMPIAR_TEMPORALES = "limpiar_temporales", _("Eliminar contenidos y ficheros temporales abandonados")
+    CREAR_TOKEN = "crear_token", _("Crear un token de la API")
+    REVOCAR_TOKEN = "revocar_token", _("Revocar un token de la API")
     CONSULTAR_AUDITORIA = "consultar_auditoria", _("Consultar la auditoría")
     EXPORTAR_AUDITORIA = "exportar_auditoria", _("Exportar la auditoría")
 

@@ -42,6 +42,17 @@ PASOS_COMUNES = (
 )
 
 
+def privado_de(usuario, datos: dict, elegibles: dict | None = None) -> dict:
+    """Los tipos de dato y las excepciones elegidos, tal como se fijan en el trabajo o en un token de la API."""
+    elegibles = elegibles if elegibles is not None else todos(usuario)
+    listas = ListaExcepciones.objects.visibles(usuario).filter(pk__in=datos.get("listas", []))
+    return {
+        "infotipos": {c: elegibles[c] for c in datos["infotipos"]},
+        "excepciones": [{"termino": e} for e in datos["excepciones"]]
+        + [e for x in listas for e in x.excepciones()],
+    }
+
+
 class AsistenteTrabajo(Asistente):
     """Lo introducido se guarda cifrado en un trabajo sin enviar, que se crea al completar el primer paso."""
 
@@ -145,19 +156,7 @@ class AsistenteTrabajo(Asistente):
             if t:  # si no, se ha pulsado el botón dos veces
                 n = self.preparar(t, limpios)
                 # Las excepciones pueden ser nombres de personas: no van en la configuración, que no se cifra.
-                t.guardar_privado(
-                    {
-                        "infotipos": {c: elegibles[c] for c in datos["infotipos"]},
-                        "excepciones": [{"termino": e} for e in datos["excepciones"]]
-                        + [
-                            e
-                            for x in ListaExcepciones.objects.visibles(self.request.user).filter(
-                                pk__in=datos.get("listas", [])
-                            )
-                            for e in x.excepciones()
-                        ],
-                    }
-                )
+                t.guardar_privado(privado_de(self.request.user, datos, elegibles))
                 superados = t.enviar(self.configuracion(limpios))
                 registrar(
                     Operacion.CREAR_TRABAJO, request=self.request, trabajo=t.pk, tipo=t.tipo, documentos=n

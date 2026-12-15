@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Revocar el token" %}{% endblock %}
+{% block contenido %}
+<h1>{% blocktranslate with nombre=token.nombre %}¿Revocar el token «{{ nombre }}»?{% endblocktranslate %}</h1>
+<p>{% translate "Deja de funcionar en el momento. Los lotes ya enviados siguen en «Mis trabajos». No se puede deshacer." %}</p>
+<form method="post">{% csrf_token %}
+  <div class="acciones">
+    <button class="peligro">{% translate "Revocar el token" %}</button>
+    <a class="boton secundario" href="{% url 'tokens' %}">{% translate "Volver sin revocar" %}</a>
+  </div>
+</form>
+{% endblock %}

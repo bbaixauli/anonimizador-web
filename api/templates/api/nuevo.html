@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Crear un token" %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "Crear un token" %}</h1>
+<p>{% translate "La configuración que elijas se aplica a todos los lotes que se envíen con este token y no se puede cambiar. Para otra configuración, crea otro token." %}</p>
+{% for form in formularios %}{% include "errores_formulario.html" %}{% endfor %}
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% for form in formularios %}{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}{% for campo in form.visible_fields %}{{ campo.as_field_group }}{% endfor %}{% endfor %}
+  <div class="acciones">
+    <button>{% translate "Crear el token" %}</button>
+    <a class="boton secundario" href="{% url 'tokens' %}">{% translate "Volver sin crear" %}</a>
+  </div>
+</form>
+{% endblock %}
