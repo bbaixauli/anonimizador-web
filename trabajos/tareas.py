@@ -16,6 +16,7 @@ from django.utils import timezone
 from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
 
+from . import avisos
 from .errores import Cancelado, ErrorProceso
 from .models import Contenido, Correspondencias, Documento, Trabajo
 from .procesadores import PROCESADORES
@@ -166,6 +167,7 @@ def cerrar(trabajo: Trabajo) -> None:
         errores=sorted({error for _, error, _ in documentos if error}),
         detecciones=dict(detecciones),
     )
+    avisos.por_correo(trabajo)
 
 
 @shared_task

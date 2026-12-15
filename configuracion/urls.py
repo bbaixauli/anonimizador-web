@@ -34,6 +34,7 @@ urlpatterns = [
     ),
     path("lote/", trabajos.usuario(AsistenteLote.as_view()), {"paso": "fichero"}, name="lote"),
     path("lote/<uuid:pk>/<slug:paso>/", trabajos.usuario(AsistenteLote.as_view()), name="lote"),
+    path("trabajos/", trabajos.mis_trabajos, name="mis_trabajos"),
     path("trabajos/<uuid:pk>/", trabajos.detalle, name="trabajo"),
     path("trabajos/<uuid:pk>/repetir/", trabajos.repetir, name="repetir"),
     path(

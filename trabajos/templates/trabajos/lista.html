@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Mis trabajos" %}{% endblock %}
+{% block cabeza %}{% if activos %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "Mis trabajos" %}</h1>
+{% for t, frase in nuevos %}
+<div class="aviso {% if t.estado == 'terminado' %}aviso-success{% elif t.estado == 'parcial' %}aviso-warning{% else %}aviso-error{% endif %}">
+  <p><a href="{% url 'trabajo' t.pk %}">{% blocktranslate with tipo=t.get_tipo_display fecha=t.creado|date:"j \d\e F, H:i" %}Tu trabajo de tipo «{{ tipo }}» del {{ fecha }}{% endblocktranslate %}</a> {{ frase }}.</p>
+</div>
+{% endfor %}
+<form method="get" class="filtros">
+  <div class="campo">
+    <label for="filtro-estado">{% translate "Estado" %}</label>
+    <select id="filtro-estado" name="estado"><option value="">{% translate "Todos" %}</option>{% for k, nombre in estados %}<option value="{{ k }}"{% if k == estado %} selected{% endif %}>{{ nombre }}</option>{% endfor %}</select>
+  </div>
+  <div class="campo">
+    <label for="filtro-tipo">{% translate "Tipo" %}</label>
+    <select id="filtro-tipo" name="tipo"><option value="">{% translate "Todos" %}</option>{% for k, nombre in tipos %}<option value="{{ k }}"{% if k == tipo %} selected{% endif %}>{{ nombre }}</option>{% endfor %}</select>
+  </div>
+  <div class="acciones"><button class="secundario">{% translate "Filtrar" %}</button></div>
+</form>
+<div id="lista" data-anuncio="{% if activos %}{% translate 'Hay trabajos en proceso' %}{% else %}{% translate 'No queda ningún trabajo en proceso' %}{% endif %}"{% if activos %} hx-get="{{ request.get_full_path }}" hx-trigger="every 3s" hx-select="#lista" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1"}'{% endif %}>
+{% if pagina.object_list %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-lista">
+<table>
+  <caption id="titulo-lista">{% blocktranslate count n=pagina.paginator.count %}{{ n }} trabajo{% plural %}{{ n }} trabajos{% endblocktranslate %}</caption>
+  <thead><tr>
+    <th scope="col">{% translate "Trabajo" %}</th><th scope="col">{% translate "Estado" %}</th>
+    <th scope="col" class="numero">{% translate "Documentos" %}</th><th scope="col">{% translate "Se borra" %}</th>
+  </tr></thead>
+  <tbody>{% for t in pagina %}<tr>
+    <td><a href="{% url 'trabajo' t.pk %}">{{ t.get_tipo_display }} {% blocktranslate with fecha=t.creado|date:"j \d\e F, H:i" %}del {{ fecha }}{% endblocktranslate %}</a>{% if t.nuevo %} <span class="insignia">{% translate "Nuevo" %}</span>{% endif %}</td>
+    <td>{{ t.get_estado_display }}{% if t.activo %} <progress max="100" value="{{ t.progreso }}" aria-label="{% blocktranslate with p=t.progreso %}Progreso: {{ p }} %{% endblocktranslate %}"></progress>{% endif %}</td>
+    <td class="numero">{{ t.documentos.all|length }}</td>
+    <td>{% if t.caduca %}{{ t.caduca|date:"j \d\e F, H:i" }}{% else %}—{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table>
+</div>
+{% if pagina.has_other_pages %}
+<nav class="paginacion" aria-label="{% translate 'Páginas' %}"><ul>
+  {% if pagina.has_previous %}<li><a href="?{% if filtros %}{{ filtros }}&amp;{% endif %}pagina={{ pagina.previous_page_number }}">{% translate "Anterior" %}</a></li>{% endif %}
+  <li aria-current="page">{% blocktranslate with n=pagina.number total=pagina.paginator.num_pages %}Página {{ n }} de {{ total }}{% endblocktranslate %}</li>
+  {% if pagina.has_next %}<li><a href="?{% if filtros %}{{ filtros }}&amp;{% endif %}pagina={{ pagina.next_page_number }}">{% translate "Siguiente" %}</a></li>{% endif %}
+</ul></nav>
+{% endif %}
+{% else %}
+<p>{% if estado or tipo %}{% translate "No hay ningún trabajo con estos filtros." %}{% else %}{% translate "Todavía no has creado ningún trabajo." %}{% endif %}</p>
+{% endif %}
+</div>
+{% endblock %}

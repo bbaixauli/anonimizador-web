@@ -176,3 +176,10 @@ progress { width: 100%; max-width: 28rem; height: 1rem; accent-color: var(--prin
 }
 .resultado mark { background: #ffe9a8; color: inherit; border-bottom: 2px solid var(--aviso); }
 table.estrecha { width: auto; min-width: min(100%, 24rem); }
+
+/* Mis trabajos */
+.insignia { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 1em; background: var(--principal); color: var(--fondo); font-size: .85em; font-weight: 600; text-align: center; line-height: 1.5; }
+.filtros { display: flex; flex-wrap: wrap; gap: 0 1.5rem; align-items: end; }
+.filtros .acciones { margin: 0 0 1.5rem; }
+.paginacion ul { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; }
+.cabecera .insignia { background: #fff; color: var(--principal); }

@@ -23,6 +23,8 @@ if not SECRET_KEY:
 
 # `localhost` permite comprobar el estado desde dentro del contenedor.
 ALLOWED_HOSTS = [*lista("HOSTS_PERMITIDOS"), "localhost", "127.0.0.1"]
+# Dirección con la que se llega a la aplicación, para los enlaces de los correos: https://anonimizador.ejemplo.es
+URL_PUBLICA = os.environ.get("URL_PUBLICA", "").rstrip("/")
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -71,6 +73,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "trabajos.avisos.contexto",
             ],
         },
     },
