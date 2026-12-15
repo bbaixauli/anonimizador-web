@@ -29,8 +29,8 @@ En «Configuración» hay una sección para cada grupo de parámetros. Los cambi
 | Modelo de lenguaje | Nombre del modelo de detección en LiteLLM y, si lo hay, del modelo con visión. Tiempo de espera, reintentos, peticiones simultáneas y tamaño de los fragmentos |
 | Lectura de escaneados | Si se usa el modelo con visión para leer las páginas escaneadas |
 | Documentos | Tamaño, páginas y caracteres máximos, y documentos por lote |
-| Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, y si el modo seguro es opcional u obligatorio |
-| Retención | Cuánto se conservan los resultados, los trabajos sin enviar, las tablas de correspondencias y la auditoría |
+| Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, si el modo seguro es opcional u obligatorio, y si la revisión de lo detectado está desactivada, es opcional o es obligatoria |
+| Retención | Cuánto se conservan los resultados, los trabajos sin enviar, los pendientes de revisión, las tablas de correspondencias y la auditoría |
 | Tipos de dato predefinidos | Los que no se ofrecen a nadie |
 | Seguridad | Intentos de acceso fallidos por persona y por dirección, espera tras superarlos, inactividad y duración máxima de la sesión |
 | Avisos por correo | Si se avisa por correo al terminar un trabajo |
@@ -51,6 +51,7 @@ Cada persona puede además tener los suyos en «Mis ajustes».
 
 - **Modelo.** Usa un modelo que se ejecute en infraestructura propia, o con un contrato de encargo del tratamiento que impida conservar los textos. Ver [ens-proteccion-datos.md](ens-proteccion-datos.md).
 - **Modo seguro.** Hazlo obligatorio si los documentos van a publicarse y no importa perder la accesibilidad del PDF.
+- **Revisión.** Hazla obligatoria si cada resultado debe pasar por una persona antes de usarse. Mientras espera, el original se conserva cifrado: el plazo de los pendientes de revisión es también el de ese original.
 - **Retención.** Usa los plazos más cortos que permita el trabajo de las unidades.
 - **Límites.** Empieza en modo aviso para conocer el uso real, y pasa a bloqueo si hace falta.
 - **Antivirus.** Actívalo si los documentos llegan de fuera de la organización.

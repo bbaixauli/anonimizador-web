@@ -202,3 +202,20 @@ input.token { width: 100%; max-width: 40rem; font-family: monospace; }
 table.barras td.barra { width: 40%; min-width: 4rem; }
 table.barras svg { display: block; width: 100%; height: .75rem; }
 @media (forced-colors: active) { .grafico rect, table.barras rect { fill: CanvasText; } }
+
+/* Revisión de lo detectado */
+.dato-revision { border: 1px solid var(--linea); border-radius: var(--radio); padding: .75rem 1rem 1rem; margin: 0 0 1rem; display: grid; gap: .75rem; }
+.dato-revision > legend { font-weight: 650; padding: 0 .25rem; overflow-wrap: anywhere; }
+.dato-revision .veces { font-weight: 400; color: var(--texto-suave); }
+.apariciones { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.apariciones label, .dato-revision .contexto { overflow-wrap: anywhere; }
+.previa .etiqueta { font-size: .85em; font-weight: 600; margin-left: .2em; }
+.previa .queda { text-decoration: underline dashed var(--error); text-underline-offset: .2em; }
+.previa .queda .etiqueta { color: var(--error); }
+.pagina-revision { margin: 0 0 1.5rem; max-width: 50rem; }
+.pagina-revision .lienzo { position: relative; border: 1px solid var(--borde-control); }
+.pagina-revision img { display: block; width: 100%; height: auto; }
+.pagina-revision svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zona-oculta { fill: rgb(11 79 138 / .35); stroke: var(--principal); stroke-width: 1; }
+.zona-queda { fill: none; stroke: var(--error); stroke-width: 1.5; stroke-dasharray: 4 2; }
+@media (forced-colors: active) { .zona-oculta { fill: Highlight; } .zona-queda { stroke: CanvasText; } }

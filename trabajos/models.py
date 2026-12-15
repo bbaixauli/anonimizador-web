@@ -29,6 +29,7 @@ class Trabajo(models.Model):
         BORRADOR = "borrador", _("Sin enviar")
         EN_COLA = "en_cola", _("En espera")
         EN_PROCESO = "en_proceso", _("En proceso")
+        REVISION = "revision", _("Pendiente de revisión")
         TERMINADO = "terminado", _("Terminado")
         PARCIAL = "parcial", _("Terminado con errores")
         FALLIDO = "fallido", _("Fallido")
@@ -40,6 +41,7 @@ class Trabajo(models.Model):
 
     ACTIVOS = (Estado.EN_COLA, Estado.EN_PROCESO)
     ACABADOS = (Estado.TERMINADO, Estado.PARCIAL, Estado.FALLIDO)
+    AVISAN = (Estado.REVISION, *ACABADOS)  # cuentan como novedad para su propietario
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     propietario = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="trabajos")
@@ -81,7 +83,7 @@ class Trabajo(models.Model):
     @property
     def nuevo(self) -> bool:
         """Ha terminado y su propietario todavía no ha consultado el resultado."""
-        return self.estado in self.ACABADOS and not self.visto
+        return self.estado in self.AVISAN and not self.visto
 
     @property
     def progreso(self) -> int:
@@ -135,7 +137,7 @@ class Trabajo(models.Model):
 
         with transaction.atomic():
             if not Trabajo.objects.filter(
-                pk=self.pk, estado__in=[self.Estado.BORRADOR, *self.ACTIVOS]
+                pk=self.pk, estado__in=[self.Estado.BORRADOR, self.Estado.REVISION, *self.ACTIVOS]
             ).update(
                 estado=self.Estado.CANCELADO,
                 privado=None,
@@ -143,7 +145,7 @@ class Trabajo(models.Model):
                 caduca=timezone.now() + timedelta(hours=leer("retencion").resultados),
             ):
                 return False
-            pendientes = self.documentos.filter(estado__in=Documento.PENDIENTES)
+            pendientes = self.documentos.filter(estado__in=[*Documento.PENDIENTES, Documento.Estado.REVISION])
             consumo.anular(*pendientes.values_list("pk", flat=True))
             pendientes.update(estado=Documento.Estado.CANCELADO, ejecucion=None)
             Contenido.objects.filter(documento__trabajo=self).delete()
@@ -151,11 +153,18 @@ class Trabajo(models.Model):
         self.refresh_from_db()
         return True
 
+    def anular_reservas(self) -> None:
+        """Lo que no llegó a terminar, como un trabajo pendiente de revisión que se borra o caduca, no consume."""
+        Consumo.objects.filter(trabajo=self.pk, estado=Consumo.Estado.RESERVADO).update(
+            estado=Consumo.Estado.ANULADO
+        )
+
     def caducar(self) -> str:
         """Borra el contenido del trabajo. Si su tabla de correspondencias sigue vigente, queda el trabajo sin
         contenido hasta que caduque la tabla; si no, se borra entero. Devuelve lo que se ha hecho."""
         with transaction.atomic():
             Contenido.objects.filter(documento__trabajo=self).delete()
+            self.anular_reservas()
             if Correspondencias.objects.vigentes().filter(trabajo=self).exists():
                 Trabajo.objects.filter(pk=self.pk).update(
                     estado=self.Estado.CADUCADO, privado=None, caduca=None
@@ -171,6 +180,13 @@ class Trabajo(models.Model):
             estados = set(t.documentos.values_list("estado", flat=True))
             if not t.activo or estados & set(Documento.PENDIENTES):
                 return False
+            if Documento.Estado.REVISION in estados:
+                horas = t.configuracion["retencion"].get("revision", 24)
+                t.estado, t.visto = self.Estado.REVISION, False
+                t.caduca = timezone.now() + timedelta(hours=horas)
+                t.save(update_fields=["estado", "visto", "caduca"])
+                self.refresh_from_db()
+                return True
             bien, mal = Documento.Estado.TERMINADO in estados, Documento.Estado.FALLIDO in estados
             t.estado = (
                 self.Estado.PARCIAL
@@ -194,6 +210,7 @@ class Documento(models.Model):
     class Estado(models.TextChoices):
         EN_COLA = "en_cola", _("En espera")
         EN_PROCESO = "en_proceso", _("En proceso")
+        REVISION = "revision", _("Pendiente de revisión")
         TERMINADO = "terminado", _("Terminado")
         FALLIDO = "fallido", _("Fallido")
         CANCELADO = "cancelado", _("Cancelado")
@@ -259,11 +276,12 @@ class Contenido(models.Model):
     class Tipo(models.TextChoices):
         NOMBRE = "nombre"  # el nombre del fichero puede contener datos personales
         ORIGINAL = "original"
-        DETECCIONES = "detecciones"
+        DETECCIONES = "detecciones"  # lo detectado, mientras espera la revisión
+        REVISION = "revision"  # las detecciones que se aplican, tras la revisión
         RESULTADO = "resultado"
 
     # Se borran en cuanto el documento termina, por el motivo que sea.
-    TEMPORALES = (Tipo.ORIGINAL, Tipo.DETECCIONES)
+    TEMPORALES = (Tipo.ORIGINAL, Tipo.DETECCIONES, Tipo.REVISION)
 
     documento = models.ForeignKey(Documento, models.CASCADE, related_name="contenidos")
     tipo = models.CharField(max_length=20, choices=Tipo)

@@ -16,6 +16,9 @@ CLAVES = {
     "fallidos",  # número
     "errores",  # códigos de `trabajos.errores`
     "detecciones",  # número por infotipo
+    "aplicadas",  # número de detecciones que se ocultan tras revisar
+    "descartadas",  # número de detecciones descartadas al revisar
+    "cambiadas",  # número de detecciones cuyo tipo se ha cambiado al revisar
     "registros",  # número de registros afectados
     "hasta",  # fecha
     "amenaza",  # nombre de la firma del antivirus

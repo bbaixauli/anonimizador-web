@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
@@ -14,12 +15,13 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from auditoria.models import Operacion
 from auditoria.registro import registrar
 from catalogo.predefinidos import NOMBRES
+from motor.aislado import Limite, ejecutar
 from motor.formatos import FORMATOS
 from motor.limpieza import nombre_de_salida
 from nucleo.asistente import estados
 from usuarios.roles import Permiso
 
-from . import avisos, consumo, empaquetado
+from . import avisos, consumo, empaquetado, revision
 from . import correspondencias as tabla
 from .asistentes import ASISTENTES, limites_superados, repetir_lote
 from .formularios import Ficheros
@@ -92,6 +94,7 @@ def descargar_documento(request, pk, orden):
 
 FILTROS_ESTADO = {
     "activos": (gettext_lazy("En espera o en proceso"), Trabajo.ACTIVOS),
+    "revision": (gettext_lazy("Pendientes de revisión"), (Trabajo.Estado.REVISION,)),
     "terminados": (gettext_lazy("Terminados"), (Trabajo.Estado.TERMINADO,)),
     "errores": (gettext_lazy("Con errores"), (Trabajo.Estado.PARCIAL, Trabajo.Estado.FALLIDO)),
     "borradores": (gettext_lazy("Sin enviar"), (Trabajo.Estado.BORRADOR,)),
@@ -152,7 +155,7 @@ def descargar_zip(request, pk):
 @require_safe
 def detalle(request, pk):
     t = propio(request, pk)
-    if t.estado in Trabajo.ACABADOS and not t.visto:
+    if t.estado in Trabajo.AVISAN and not t.visto:
         Trabajo.objects.filter(pk=t.pk).update(visto=True)
     # Solo quien puede descargar la tabla llega a saber que existe.
     tabla_hasta = None
@@ -186,6 +189,73 @@ def detalle(request, pk):
         contexto["fallidos"] = [d.orden for d in documentos if d.estado == Documento.Estado.FALLIDO]
         contexto["terminados"] = sum(d.estado == Documento.Estado.TERMINADO for d in documentos)
     return render(request, "trabajos/detalle.html", contexto)
+
+
+def _en_revision(request, pk) -> tuple[Trabajo, Documento, dict]:
+    t = propio(request, pk)
+    documento = t.documentos.filter(estado=Documento.Estado.REVISION).first()
+    d = revision.detecciones(documento) if t.estado == Trabajo.Estado.REVISION and documento else None
+    if d is None:
+        raise Http404
+    return t, documento, d
+
+
+@usuario
+@require_http_methods(["GET", "HEAD", "POST"])
+def revisar(request, pk):
+    """Revisión de lo detectado: qué se oculta y de qué tipo es, antes de generar el resultado.
+
+    «Vista previa» muestra el efecto de las decisiones sin guardar nada; «Confirmar» las guarda y sigue el proceso.
+    """
+    t, documento, d = _en_revision(request, pk)
+    if not t.visto:
+        Trabajo.objects.filter(pk=t.pk).update(visto=True)
+    propios = {c: i["nombre"] for c, i in t.abrir_privado().get("infotipos", {}).items()}
+    lista = revision.grupos(d)
+    nombres = {g.infotipo: NOMBRES.get(g.infotipo, g.infotipo) for g in lista} | propios
+    if request.method == "POST":
+        revision.leer_decisiones(lista, request.POST, nombres)
+        if request.POST.get("accion") == "confirmar":
+            guardado, cuentas = revision.decision(d, lista)
+            if revision.confirmar(documento, guardado):
+                registrar(Operacion.REVISAR_TRABAJO, request=request, trabajo=t.pk, tipo=t.tipo, **cuentas)
+                messages.success(request, _("Se ha guardado la revisión: el resultado se está generando."))
+            else:
+                messages.info(request, _("El trabajo ya no está pendiente de revisión."))
+            return redirect("trabajo", t.pk)
+    contexto = {
+        "trabajo": t,
+        "grupos": lista,
+        "nombres": sorted(nombres.items(), key=lambda n: n[1]),
+        "partes": revision.partes(d, lista, nombres),
+        "paginas": revision.zonas(d, lista, nombres) if "extraido" in d["extra"] else None,
+        "previa": request.method == "POST",
+    }
+    return render(request, "trabajos/revisar.html", contexto)
+
+
+@usuario
+@require_safe
+def pagina_revision(request, pk, numero):
+    """Imagen de una página del documento pendiente de revisión, hecha en el servidor desde el original."""
+    t, documento, d = _en_revision(request, pk)
+    if "extraido" not in d["extra"] or not 0 <= numero < len(d["extra"]["extraido"]["paginas"]):
+        raise Http404
+    proceso = t.configuracion["proceso"]
+    try:
+        _info, png = ejecutar(
+            "motor.vista:pagina",
+            documento.abrir(Contenido.Tipo.ORIGINAL),
+            memoria_mb=proceso["memoria"],
+            segundos=proceso["tiempo"],
+            numero=numero,
+            imagen=FORMATOS[documento.formato].clase == "imagen",
+        )
+    except Limite:
+        raise Http404 from None
+    respuesta = HttpResponse(png, content_type="image/png")
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta
 
 
 @usuario
@@ -267,7 +337,9 @@ def borrar(request, pk):
     if request.method != "POST":
         return render(request, "trabajos/borrar.html", {"trabajo": t})
     tipo = t.tipo
-    t.delete()
+    with transaction.atomic():
+        t.anular_reservas()
+        t.delete()
     registrar(Operacion.BORRAR_TRABAJO, request=request, trabajo=pk, tipo=tipo)
     messages.success(request, _("El trabajo se ha borrado."))
     return redirect("mis_trabajos")

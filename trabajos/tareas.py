@@ -112,7 +112,7 @@ def procesar(pk: str) -> None:
         with transaction.atomic():
             # Primero se confirma que sigue siendo suyo: si no, no se guarda nada.
             if not vigente().update(
-                estado=Estado.TERMINADO,
+                estado=Estado.REVISION if salida.pendiente else Estado.TERMINADO,
                 progreso=100,
                 error="",
                 resumen=salida.resumen,
@@ -121,8 +121,10 @@ def procesar(pk: str) -> None:
                 raise Cancelado
             for tipo, datos in salida.contenidos.items():
                 documento.guardar(tipo, datos)
-            documento.borrar(*Contenido.TEMPORALES)
-            consumo.confirmar(documento, salida.uso, time.monotonic() - empieza, salida.resumen)
+            # Pendiente de revisión, se conserva el original hasta que se revise o caduque la revisión.
+            if not salida.pendiente:
+                documento.borrar(*Contenido.TEMPORALES)
+                consumo.confirmar(documento, salida.uso, time.monotonic() - empieza, salida.resumen)
     except Cancelado:
         return
     except ErrorProceso as e:
@@ -157,6 +159,9 @@ def _fallar(vigente, codigo: str, *, reintentable: bool) -> None:
 
 def cerrar(trabajo: Trabajo) -> None:
     if not trabajo.cerrar_si_procede():
+        return
+    if trabajo.estado == Trabajo.Estado.REVISION:
+        avisos.por_correo(trabajo)  # la auditoría lo registra al terminar, tras la revisión
         return
     documentos = list(trabajo.documentos.values_list("estado", "error", "resumen"))
     detecciones = Counter()

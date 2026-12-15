@@ -23,6 +23,7 @@ from .formularios import (
     Ficheros,
     FormaDeOcultar,
     QueOcultar,
+    QueOcultarTexto,
     Texto,
 )
 from .models import Contenido, Documento, Trabajo
@@ -168,7 +169,17 @@ class AsistenteTrabajo(Asistente):
 class AsistenteTexto(AsistenteTrabajo):
     tipo = Trabajo.Tipo.TEXTO
     vista = "texto"
-    pasos = (Paso("contenido", _("Texto"), Texto), *PASOS_COMUNES)
+    pasos = (
+        Paso("contenido", _("Texto"), Texto),
+        PASOS_COMUNES[0],
+        Paso("datos", _("Qué datos ocultar"), QueOcultarTexto),
+    )
+
+    def opciones(self, paso, anteriores) -> dict:
+        return {"revision": leer("proceso").revision} if paso.formulario is QueOcultarTexto else {}
+
+    def configuracion(self, limpios):
+        return super().configuracion(limpios) | {"revisar": limpios["datos"].get("revisar", False)}
 
     def preparar(self, trabajo, limpios):
         d = Documento.objects.create(trabajo=trabajo)
@@ -196,7 +207,9 @@ class AsistenteDocumento(AsistenteTrabajo):
     anadir = False  # los ficheros nuevos se añaden a los ya subidos, en vez de sustituirlos
 
     def opciones(self, paso, anteriores) -> dict:
-        return {"obligatorio": leer("proceso").modo_seguro == "obligatorio"}
+        proceso = leer("proceso")
+        revision = proceso.revision if self.tipo == Trabajo.Tipo.DOCUMENTO else "desactivada"
+        return {"obligatorio": proceso.modo_seguro == "obligatorio", "revision": revision}
 
     def ficheros(self, *datos) -> Ficheros:
         subidos = self.subidos()
@@ -239,7 +252,7 @@ class AsistenteDocumento(AsistenteTrabajo):
     def configuracion(self, limpios):
         datos = limpios["datos"]
         salida = {k: datos[k] for k in ("modo_seguro", "capa_texto", "conservar_codigos")}
-        return super().configuracion(limpios) | {"salida": salida}
+        return super().configuracion(limpios) | {"salida": salida, "revisar": datos.get("revisar", False)}
 
 
 class AsistenteLote(AsistenteDocumento):

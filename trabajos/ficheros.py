@@ -18,6 +18,7 @@ from .errores import ErrorProceso
 from .models import Contenido, Documento
 from .procesadores import Salida
 from .proceso import detectar, transformar, verificar_texto
+from .revision import pendiente, pide_revision, revisado
 
 # Separadores que no pueden aparecer en un sustituto. Se analizan como tabulador y salto de línea.
 CELDA, FILA = "\ue000", "\ue001"  # de uso privado en Unicode
@@ -68,11 +69,17 @@ def procesar_fichero_texto(documento: Documento, avanzar: Callable[[int], None])
     else:
         texto = original
     analizable = texto.replace(CELDA, "\t").replace(FILA, "\n")  # misma longitud: mismas posiciones
-    hallazgos, avisos, uso = detectar(analizable, trabajo, lambda parte: avanzar(int(90 * parte)))
-    if es_csv:
-        hallazgos = _hallazgos_por_celda(hallazgos, texto)
+    if rev := revisado(documento):
+        hallazgos, avisos, uso, descartados = rev.hallazgos, rev.avisos, rev.uso, rev.descartados
+    else:
+        hallazgos, avisos, modelo_ = detectar(analizable, trabajo, lambda parte: avanzar(int(90 * parte)))
+        uso, descartados = consumo.de_uso(modelo_), []
+        if es_csv:
+            hallazgos = _hallazgos_por_celda(hallazgos, texto)
+        if pide_revision(documento):
+            return pendiente(documento, texto=analizable, hallazgos=hallazgos, avisos=avisos, uso=uso)
     r = transformar(texto, hallazgos, trabajo, documento)
-    verificar_texto(texto, hallazgos, r, trabajo)
+    verificar_texto(texto, hallazgos, r, trabajo, descartados)
     if es_csv:
         nuevas = [f.split(CELDA) for f in r.texto.split(FILA)] if r.texto else []
         if [len(f) for f in nuevas] != [len(f) for f in filas]:
@@ -92,5 +99,5 @@ def procesar_fichero_texto(documento: Documento, avanzar: Callable[[int], None])
         {Contenido.Tipo.RESULTADO: datos},
         dict(Counter(h.infotipo for h in hallazgos)),
         avisos,
-        {"caracteres": len(original)} | consumo.de_uso(uso),
+        {"caracteres": len(original)} | uso,
     )

@@ -109,7 +109,7 @@ def trabajo():
 
 
 def test_verificar_pdf(monkeypatch):
-    monkeypatch.setattr(verificacion, "reglas_del_trabajo", lambda t: lambda texto: [])
+    monkeypatch.setattr(verificacion, "reglas_del_trabajo", lambda t, descartados=(): lambda texto: [])
 
     def dibujar(texto):
         return lambda doc, p: p.insert_text((72, 72), texto)
@@ -122,7 +122,7 @@ def test_verificar_pdf(monkeypatch):
 
 
 def test_verificar_texto(monkeypatch):
-    monkeypatch.setattr(proceso, "reglas_del_trabajo", lambda t: lambda texto: [])
+    monkeypatch.setattr(proceso, "reglas_del_trabajo", lambda t, descartados=(): lambda texto: [])
     original = "Ana Ruiz Gómez y otra vez Ana Ruiz Gómez"
     hallazgos = [Hallazgo(0, 14, "PERSONA", "e1"), Hallazgo(26, 40, "PERSONA", "e1")]
     bien = Transformado("[P] y otra vez [P]", [(0, 3, "PERSONA"), (15, 18, "PERSONA")], ["[P]", "[P]"])

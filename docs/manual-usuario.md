@@ -55,6 +55,25 @@ Las páginas escaneadas se leen con reconocimiento de texto. Si alguna se lee co
 - Antes de entregarlo, se vuelve a leer el resultado en todos sus elementos, incluidas las imágenes. Si aún aparece algún dato, **no se entrega**: el trabajo falla y explica qué hacer, normalmente probar con el modo seguro.
 - Un documento firmado electrónicamente pierde la firma, porque se modifica.
 
+## Revisar lo detectado
+
+En un texto o en un documento puedes marcar «Revisar lo detectado antes de generar el resultado». La administración puede haberlo hecho obligatorio o no ofrecerlo. No está disponible en los lotes.
+
+1. Cuando termina la detección, el trabajo queda «Pendiente de revisión» y aparece entre tus novedades. Aún no hay resultado.
+2. En el trabajo, elige «Revisar lo detectado». Cada dato aparece una vez, con las veces que se repite y el texto que lo rodea.
+3. Para cada dato decide:
+   - **Ocultarlo siempre**, la opción por defecto;
+   - **Elegir dónde se oculta**, marcando cada aparición;
+   - **No ocultarlo**, si no es un dato que deba ocultarse.
+
+   También puedes cambiar su tipo, por ejemplo de «Lugar» a «Nombres y apellidos».
+4. «Vista previa» muestra el efecto sin guardar nada: en el texto, cada dato lleva detrás su tipo y si se oculta o se deja; en un documento, además, cada página aparece con lo que se oculta sombreado y lo que se deja con un recuadro discontinuo.
+5. «Confirmar y generar el resultado» guarda las decisiones y genera el resultado. No se vuelve a detectar nada.
+
+Lo que decides dejar a la vista no se busca al verificar el resultado: es tu decisión. Todo lo demás se verifica igual.
+
+El original se conserva, cifrado, hasta que confirmas la revisión. Si no la confirmas a las 24 horas, salvo que la administración haya fijado otro plazo, el trabajo se borra y no cuenta para tus límites. También puedes cancelarlo antes.
+
 ## Otros formatos
 
 Además de PDF, los asistentes de documento y de lote, y la API, admiten estos formatos. Se reconocen por su contenido. El resultado se entrega en el mismo formato.
