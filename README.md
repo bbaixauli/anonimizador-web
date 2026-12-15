@@ -68,7 +68,7 @@ docker compose -f compose.yaml --profile proxy up --build --detach --wait
 
 Sin `-f compose.yaml` se aplicaría la configuración de desarrollo, que no es segura. La aplicación solo escucha en `127.0.0.1` y exige HTTPS. Con `--profile proxy` se arranca un nginx que termina TLS. Sin ese perfil, hace falta un proxy propio que **siempre sobrescriba** la cabecera `X-Forwarded-Proto` y añada `X-Forwarded-For`.
 
-Manuales: [uso](docs/manual-usuario.md) y [administración](docs/manual-administracion.md). Revisión previa a la puesta en servicio: [docs/revision-seguridad.md](docs/revision-seguridad.md).
+Manuales: [uso](docs/manual-usuario.md) y [administración](docs/manual-administracion.md). Evaluación con los modelos reales: [docs/guia-evaluacion.md](docs/guia-evaluacion.md). Revisión previa a la puesta en servicio: [docs/revision-seguridad.md](docs/revision-seguridad.md).
 
 ### Acceso
 
