@@ -23,6 +23,11 @@ def contexto_tls(autoridad: str = "") -> ssl.SSLContext:
     contexto = ssl.create_default_context(cafile=certifi.where())
     if autoridad:
         contexto.load_verify_locations(cafile=autoridad)
+        # Desde Python 3.13 se exige que los certificados cumplan estrictamente el RFC 5280. Muchas autoridades
+        # internas emiten certificados sin alguna extensión obligatoria en ese modo (como el identificador de la
+        # clave de la autoridad), que se rechazarían. Se siguen comprobando la cadena, la firma, las fechas y el
+        # nombre del servidor. Las conexiones con solo autoridades públicas mantienen el modo estricto.
+        contexto.verify_flags &= ~ssl.VERIFY_X509_STRICT
     return contexto
 
 
