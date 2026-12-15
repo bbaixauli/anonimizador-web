@@ -186,6 +186,19 @@ def partes(d: dict, lista: list[Grupo], nombres: dict[str, str]) -> list[tuple[s
     return [t for t in trozos if t[0]]
 
 
+def girar(caja, pagina: dict) -> tuple[float, float, float, float]:
+    """De las coordenadas de la página sin girar, las de `motor.extraccion`, a las de la página como se ve."""
+    x0, y0, x1, y1 = caja
+    giro, ancho, alto = pagina["rotacion"] % 360, pagina["ancho"], pagina["alto"]
+    if giro == 90:  # sin girar, la página mide `alto` × `ancho`
+        return ancho - y1, x0, ancho - y0, x1
+    if giro == 180:
+        return ancho - x1, alto - y1, ancho - x0, alto - y0
+    if giro == 270:
+        return y0, alto - x1, y1, alto - x0
+    return x0, y0, x1, y1
+
+
 def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str]) -> list[dict]:
     """Por cada página, su tamaño y los rectángulos de lo detectado, para dibujarlos sobre su imagen."""
     from motor.extraccion import Extraido
@@ -196,7 +209,7 @@ def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str]) -> list[dict]:
         for a in g.apariciones:
             h = d["hallazgos"][a.indice]
             for z in extraido.zonas(h["inicio"], h["fin"]):
-                x0, y0, x1, y1 = z.caja
+                x0, y0, x1, y1 = girar(z.caja, paginas[z.pagina])
                 paginas[z.pagina]["zonas"].append(
                     {
                         "x": round(x0, 2),

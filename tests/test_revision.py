@@ -286,3 +286,43 @@ def test_con_navegador(web, cola, ancho, tmp_path):
     procesar(cola.pop())
     expect(p.get_by_role("link", name="Descargar el resultado")).to_be_visible()
     comprobar()
+
+
+@pytest.mark.parametrize("giro", [0, 90, 180, 270])
+def test_las_zonas_coinciden_con_la_imagen_de_la_pagina(giro):
+    """La zona de un dato cae sobre su texto en la imagen, aunque la página esté girada."""
+    from PIL import Image
+
+    from motor.extraccion import extraer
+    from motor.redaccion import preparar
+    from motor.vista import RESOLUCION, pagina
+
+    doc = pymupdf.open()
+    p = doc.new_page(width=400, height=600)
+    p.insert_text((50, 100), "Firma de Ana Ruiz", fontsize=24)
+    p.set_rotation(giro)
+    datos = doc.tobytes()
+    extraido = extraer(preparar(datos)[1])
+    inicio = extraido["texto"].index("Ana Ruiz")
+    d = {"texto": extraido["texto"], "extra": {"extraido": extraido}}
+    d["hallazgos"] = [
+        {
+            "inicio": inicio,
+            "fin": inicio + 8,
+            "infotipo": "PERSONA",
+            "entidad": "e",
+            "confianza": 1,
+            "origen": "",
+        }
+    ]
+    (z,) = revision.zonas(d, revision.grupos(d), {})[0]["zonas"]
+    info, png = pagina(datos, numero=0)
+    escala = RESOLUCION / 72
+    imagen = Image.open(__import__("io").BytesIO(png)).convert("L")
+    assert imagen.size == (info["ancho"], info["alto"])
+    recorte = imagen.crop(
+        tuple(round(v * escala) for v in (z["x"], z["y"], z["x"] + z["ancho"], z["y"] + z["alto"]))
+    )
+    assert min(recorte.getdata()) < 100  # hay texto debajo
+    fuera = imagen.crop((0, 0, 20, 20))
+    assert min(fuera.getdata()) > 200
