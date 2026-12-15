@@ -88,9 +88,10 @@ Además de PDF, los asistentes de documento y de lote, y la API, admiten estos f
 | --- | --- |
 | TXT y Markdown | Como un texto. Se detecta la codificación (UTF-8, UTF-16 o Windows-1252) y el resultado se guarda en la misma; si algún sustituto no cabe en ella, en UTF-8 |
 | CSV | Se trata cada celda, pero se analiza todo junto para tener contexto. El resultado conserva el separador, las filas y las columnas. Se comprueba antes de entregarlo |
+| Word (DOCX) | El texto se sustituye en el propio documento, que conserva su formato, aunque un dato esté repartido entre fragmentos con distinto formato. Se tratan el cuerpo, las tablas, los encabezados, los pies, las notas, los cuadros de texto y el texto alternativo de las imágenes. Antes se **aceptan los cambios** pendientes y se quitan los comentarios, el texto oculto, las propiedades, los vínculos, las macros, los objetos incrustados, los gráficos y los diagramas; los campos quedan como su texto. Las imágenes se leen con OCR y se tratan como una imagen suelta; las vectoriales (EMF, WMF, SVG) se quitan. El resultado se verifica en todas sus partes. No se admiten documentos con macros (DOCM), ni con contraseña, ni en el formato antiguo (DOC). Cada imagen cuenta como una página para los límites |
 | JPG, PNG y TIFF (de varias páginas) | Se lee el texto con OCR y los datos se tapan **en los píxeles**. La imagen se rehace desde cero: no conserva ningún metadato (EXIF, XMP, comentarios ni miniaturas) y se verifica tal como se entrega. La calidad puede bajar un poco |
 
-Las opciones de modo seguro y de capa de texto no se aplican a estos formatos: una imagen se trata siempre en modo seguro.
+Las opciones de modo seguro y de capa de texto no se aplican a estos formatos: una imagen se trata siempre en modo seguro. Al revisar lo detectado, las zonas solo se pueden dibujar en un PDF o una imagen.
 
 ## Varios documentos: lotes
 

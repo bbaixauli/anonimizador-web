@@ -20,6 +20,8 @@ HTMX_OCUPADO = ".htmx-request, .htmx-swapping, .htmx-settling, .htmx-added"
 
 
 def revisar(page):
+    # Sin animaciones: axe podría medir el contraste a medio cambiar el color de un botón.
+    page.emulate_media(reduced_motion="reduce")
     # Mientras HTMX cambia la página, axe puede ver a la vez la parte nueva y la antigua.
     # Se pregunta desde aquí: `wait_for_function` evalúa texto en la página, y la política de contenido lo impide.
     for _ in range(100):

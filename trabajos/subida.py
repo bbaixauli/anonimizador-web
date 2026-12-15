@@ -17,8 +17,8 @@ from .models import Contenido, Documento, Trabajo
 MOTIVOS = {
     "tamano": _("ocupa más de %(mb)s MB."),
     "tipo": _(
-        "no tiene un formato admitido. Se admiten PDF, TXT, CSV, Markdown, JPG, PNG y TIFF, comprobados por su "
-        "contenido; los de texto, en UTF-8, UTF-16 o Windows-1252."
+        "no tiene un formato admitido. Se admiten PDF, Word (DOCX), TXT, CSV, Markdown, JPG, PNG y TIFF, "
+        "comprobados por su contenido; los de texto, en UTF-8, UTF-16 o Windows-1252."
     ),
     "caracteres": _("tiene %(n)s caracteres y el máximo es %(max)s. Divídelo en varios ficheros."),
     "cifrado": _("está protegido con contraseña. Guárdalo sin contraseña y vuelve a subirlo."),
@@ -28,6 +28,7 @@ MOTIVOS = {
     "complejo": _(
         "es demasiado complejo para tratarlo de forma segura. Prueba a guardarlo de nuevo como PDF."
     ),
+    "macros": _("contiene macros. Guárdalo como documento de Word sin macros (.docx) y vuelve a subirlo."),
     "virus": _("el antivirus ha detectado una amenaza. No se ha guardado."),
     "antivirus": _("no se ha podido analizar con el antivirus. Inténtalo de nuevo más tarde."),
 }
@@ -82,7 +83,9 @@ def validar(fichero, request=None) -> Aceptado:
                 raise Rechazo("vacio")
             paginas = 0  # el uso de un texto se cuenta en caracteres
         else:
-            modulo = "motor.pdf" if formato == "pdf" else "motor.imagenes"
+            modulo = {"pdf": "motor.pdf", "imagen": "motor.imagenes", "word": "motor.word"}[
+                FORMATOS[formato].clase
+            ]
             try:
                 analisis = ejecutar(
                     f"{modulo}:analizar",

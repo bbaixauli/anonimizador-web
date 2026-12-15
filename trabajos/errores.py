@@ -72,6 +72,20 @@ AVISOS = {
     "sustituto_pequeno": _(
         "Algún dato ocupaba tan poco espacio que su sustituto se ha escrito con una letra muy pequeña."
     ),
+    "cambios": _(
+        "El documento tenía control de cambios: se han aceptado, y lo borrado ya no está en el resultado."
+    ),
+    "campos": _(
+        "Los campos del documento, como los vínculos o las referencias, se han convertido en su texto: ya no se "
+        "actualizan."
+    ),
+    "comentarios": _("Se han quitado los comentarios del documento."),
+    "oculto": _("Se ha quitado el texto oculto del documento."),
+    "objetos": _("Se han quitado los objetos incrustados, como otros documentos u hojas de cálculo."),
+    "graficos": _("Se han quitado los gráficos y los diagramas: pueden contener datos que no se ven."),
+    "imagenes_quitadas": _(
+        "Se han quitado algunas imágenes en un formato que no se puede leer, como EMF, WMF o SVG."
+    ),
     "entidad_no_localizada": _(
         "El modelo ha señalado algún dato que no se ha encontrado en el texto. Revisa el resultado con atención."
     ),
