@@ -18,6 +18,7 @@
 {% for a in d.mensajes_avisos %}<div class="aviso aviso-warning"><p>{{ a }}</p></div>{% endfor %}
 {% endfor %}
 {% if resultado is not None %}{% include "trabajos/resultado_texto.html" %}{% endif %}
+{% if pdf %}{% include "trabajos/resultado_documento.html" %}{% endif %}
 {% if tabla_hasta %}
 <h2>{% translate "Tabla de correspondencias" %}</h2>
 <p>{% blocktranslate with fecha=tabla_hasta|date:"j \d\e F \d\e Y" %}Relaciona cada seudónimo con el dato original. Se borrará el {{ fecha }}.{% endblocktranslate %}</p>

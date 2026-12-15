@@ -45,7 +45,10 @@ def test_permisos_por_rol(client, usuario, esperados):
     entrar(client, usuario)
     assert permitidos(client) == esperados
     r = client.get("/")
-    assert r.content.decode().split("Qué puedes hacer")[1].count("<li>") == len(esperados)
+    enlaces = {Permiso.CREAR_TRABAJOS: 2}  # un texto o un documento
+    assert r.content.decode().split("Qué puedes hacer")[1].count("<li>") == sum(
+        enlaces.get(p, 1) for p in esperados
+    )
 
 
 @pytest.mark.urls(__name__)

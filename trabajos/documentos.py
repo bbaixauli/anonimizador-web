@@ -1,0 +1,101 @@
+"""Proceso de un PDF: preparar, extraer, leer lo escaneado, detectar, tachar, limpiar y verificar.
+
+Todo lo que abre el PDF se ejecuta en el proceso aislado. Si algún paso falla, el documento no se entrega:
+el error indica qué puede hacer quien lo envió.
+"""
+
+import logging
+from collections import Counter
+from collections.abc import Callable
+
+from motor.aislado import Limite, ejecutar
+from motor.extraccion import Extraido, tachaduras
+
+from .errores import ErrorProceso
+from .lectura import leer_escaneadas
+from .models import Contenido, Documento
+from .procesadores import Salida
+from .proceso import detectar, transformar
+from .verificacion import verificar_pdf
+
+log = logging.getLogger(__name__)
+
+
+def opciones_de_salida(configuracion: dict) -> dict:
+    """Las opciones elegidas, con el modo seguro forzado si la administración lo exige."""
+    salida = {"modo_seguro": False, "capa_texto": False, "conservar_codigos": False} | configuracion.get(
+        "salida", {}
+    )
+    if configuracion["proceso"].get("modo_seguro") == "obligatorio":
+        salida["modo_seguro"] = True
+    return salida
+
+
+def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> Salida:
+    trabajo = documento.trabajo
+    configuracion = trabajo.configuracion
+    proceso, idiomas = configuracion["proceso"], configuracion["lectura"]["idiomas"]
+    salida = opciones_de_salida(configuracion)
+
+    def aislado(funcion: str, datos: bytes, fallo: str, **argumentos):
+        try:
+            return ejecutar(
+                funcion, datos, memoria_mb=proceso["memoria"], segundos=proceso["tiempo"], **argumentos
+            )
+        except Limite as e:
+            raise ErrorProceso("documento_complejo" if e.motivo in ("memoria", "tiempo") else fallo) from None
+
+    original = documento.abrir(Contenido.Tipo.ORIGINAL)
+    info, preparado = aislado("motor.redaccion:preparar", original, "documento_no_valido")
+    del original
+    avanzar(5)
+    extraido = Extraido(aislado("motor.extraccion:extraer", preparado, "documento_no_valido"))
+    avanzar(10)
+    avisos, _uso = leer_escaneadas(preparado, extraido, configuracion)
+    avanzar(30)
+
+    hallazgos, avisos_deteccion = detectar(
+        extraido.texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
+    )
+    avisos += avisos_deteccion
+    transformado = transformar(extraido.texto, hallazgos, trabajo)
+    try:
+        lista = tachaduras(extraido, hallazgos, transformado.sustitutos)
+    except ValueError:
+        raise ErrorProceso("dato_sin_situar") from None
+    informe, resultado = aislado("motor.redaccion:tachar", preparado, "redaccion_fallo", tachaduras=lista)
+    avisos += informe["avisos"]
+    avanzar(75)
+
+    valores = list(dict.fromkeys(extraido.texto[h.inicio : h.fin] for h in hallazgos))
+    try:
+        _limpieza, resultado = aislado(
+            "motor.limpieza:limpiar",
+            resultado,
+            "limpieza_fallo",
+            valores=valores,
+            conservar_codigos=salida["conservar_codigos"],
+            idiomas=idiomas,
+        )
+    except ErrorProceso as e:
+        # En modo seguro, la limpieza no es imprescindible: el resultado se rehace desde las imágenes.
+        if not salida["modo_seguro"] or e.codigo != "limpieza_fallo":
+            raise
+        log.warning("falla la limpieza del documento %s; se sigue en modo seguro", documento.pk)
+    if salida["modo_seguro"]:
+        _raster, resultado = aislado(
+            "motor.rasterizar:rasterizar", resultado, "redaccion_fallo", capa_texto=salida["capa_texto"]
+        )
+        avisos.append("modo_seguro_texto" if salida["capa_texto"] else "modo_seguro")
+    avanzar(85)
+
+    sustitutos = [s for s in transformado.sustitutos if s and not set(s) <= {"█"}]
+    verificacion = verificar_pdf(resultado, valores, sustitutos, trabajo)
+    log.info("verificación del documento %s: %s", documento.pk, verificacion)
+    if info.get("firmado"):
+        avisos.append("firmado")
+    return Salida(
+        {Contenido.Tipo.RESULTADO: resultado},
+        dict(Counter(h.infotipo for h in hallazgos)),
+        list(dict.fromkeys(avisos)),
+    )
