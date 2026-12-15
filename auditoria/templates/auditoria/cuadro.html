@@ -1,0 +1,81 @@
+{% extends "base.html" %}{% load i18n l10n %}
+{% block titulo %}{% translate "Cuadro de mando" %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "Cuadro de mando" %}</h1>
+<p>{% translate "Cifras de uso, sin contenido ni datos detectados. El uso cuenta solo lo que ha terminado correctamente, como el informe de consumo." %}{% if perms.usuarios.consultar_auditoria %} <a href="{% url 'informe_consumo' %}">{% translate "Informe de consumo por usuario" %}</a>{% endif %}</p>
+{% include "errores_formulario.html" with form=filtro %}
+<form method="get" class="filtros" novalidate>
+  {% for campo in filtro %}{{ campo.as_field_group }}{% endfor %}
+  <div class="acciones"><button class="secundario">{% translate "Filtrar" %}</button></div>
+</form>
+
+<h2>{% translate "Uso en el periodo" %}</h2>
+<dl class="cifras">
+  <div><dt>{% translate "Trabajos" %}</dt><dd>{{ total.trabajos }}</dd></div>
+  <div><dt>{% translate "Documentos" %}</dt><dd>{{ total.documentos }}</dd></div>
+  <div><dt>{% translate "Páginas" %}</dt><dd>{{ total.paginas }}</dd></div>
+  <div><dt>{% translate "Personas activas" %}</dt><dd>{{ total.usuarios }} <span class="nota">{% blocktranslate with n=personas_con_cuenta %}de {{ n }} con cuenta{% endblocktranslate %}</span></dd></div>
+  <div><dt>{% translate "Tokens del modelo" %}</dt><dd>{{ total.tokens }} <span class="nota">{% blocktranslate with e=total.tokens_entrada s=total.tokens_salida %}{{ e }} de entrada y {{ s }} de salida{% endblocktranslate %}</span></dd></div>
+  <div><dt>{% translate "Con la API" %}</dt><dd>{{ total.api }} <span class="nota">{% translate "documentos" %}</span></dd></div>
+</dl>
+
+{% if por_dia %}
+<figure class="grafico">
+  <figcaption id="titulo-dias">{% translate "Documentos terminados por día" %}</figcaption>
+  {% localize off %}<svg viewBox="0 0 {{ ancho_dias }} 100" preserveAspectRatio="none" role="img" aria-labelledby="titulo-dias" focusable="false">
+    {% for d in por_dia %}<rect x="{{ d.x }}" y="{{ d.y }}" width="8" height="{{ d.alto }}"><title>{{ d.dia|date:"j \d\e F" }}: {{ d.valor }}</title></rect>{% endfor %}
+  </svg>{% endlocalize %}
+  <div class="eje"><span>{{ por_dia.0.dia|date:"j \d\e F" }}</span><span>{% with ultimo=por_dia|last %}{{ ultimo.dia|date:"j \d\e F" }}{% endwith %}</span></div>
+  <details>
+    <summary>{% translate "Ver como tabla" %}</summary>
+    <div class="tabla" tabindex="0" role="region" aria-label="{% translate 'Documentos terminados por día' %}">
+    <table><thead><tr><th scope="col">{% translate "Día" %}</th><th scope="col" class="numero">{% translate "Documentos" %}</th></tr></thead>
+    <tbody>{% for d in por_dia %}<tr><td>{{ d.dia|date:"j \d\e F \d\e Y" }}</td><td class="numero">{{ d.valor }}</td></tr>{% endfor %}</tbody></table>
+    </div>
+  </details>
+</figure>
+{% endif %}
+
+<div class="rejilla">
+{% for titulo, columna, filas in desgloses %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-{{ forloop.counter }}">
+<table class="barras">
+  <caption id="titulo-{{ forloop.counter }}">{{ titulo }}</caption>
+  <thead><tr><th scope="col">{% translate "Valor" %}</th><th scope="col" class="numero">{{ columna }}</th><th scope="col"><span class="oculto">{% translate "Gráfico" %}</span></th></tr></thead>
+  <tbody>{% for f in filas %}<tr><th scope="row">{{ f.nombre }}</th><td class="numero">{{ f.valor }}</td><td class="barra" aria-hidden="true">{% localize off %}<svg focusable="false"><rect width="{{ f.ancho }}%" height="100%"></rect></svg>{% endlocalize %}</td></tr>{% empty %}<tr><td colspan="3">{% translate "Sin datos en este periodo." %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endfor %}
+</div>
+
+<h2>{% translate "Errores y tiempos" %}</h2>
+<dl class="cifras">
+  <div><dt>{% translate "Documentos fallidos" %}</dt><dd>{{ fallidos }} <span class="nota">{% blocktranslate with t=tasa_error %}{{ t }} % del total{% endblocktranslate %}</span></dd></div>
+  <div><dt>{% translate "Cancelados" %}</dt><dd>{{ cancelados }}</dd></div>
+  <div><dt>{% translate "Tiempo por documento (mediana)" %}</dt><dd>{% if tiempos.mediana is not None %}{{ tiempos.mediana }} s{% else %}—{% endif %}</dd></div>
+  <div><dt>{% translate "Tiempo por documento (percentil 95)" %}</dt><dd>{% if tiempos.p95 is not None %}{{ tiempos.p95 }} s{% else %}—{% endif %} <span class="nota">{% if tiempos.maximo is not None %}{% blocktranslate with m=tiempos.maximo %}máximo {{ m }} s{% endblocktranslate %}{% endif %}</span></dd></div>
+</dl>
+{% if errores %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-errores">
+<table>
+  <caption id="titulo-errores">{% translate "Errores por motivo" %}</caption>
+  <thead><tr><th scope="col">{% translate "Código" %}</th><th scope="col">{% translate "Qué significa" %}</th><th scope="col" class="numero">{% translate "Documentos" %}</th></tr></thead>
+  <tbody>{% for e in errores %}<tr><td><code>{{ e.codigo }}</code></td><td>{{ e.mensaje }}</td><td class="numero">{{ e.valor }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
+
+<h2>{% translate "Ahora" %}</h2>
+<dl class="cifras">
+  <div><dt>{% translate "Documentos en espera" %}</dt><dd>{{ cola.en_cola }}</dd></div>
+  <div><dt>{% translate "Documentos en proceso" %}</dt><dd>{{ cola.en_proceso }}</dd></div>
+  <div><dt>{% translate "Trabajos activos" %}</dt><dd>{{ cola.trabajos }} <span class="nota">{% blocktranslate count n=cola.personas %}de {{ n }} persona{% plural %}de {{ n }} personas{% endblocktranslate %}</span></dd></div>
+</dl>
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-limites">
+<table>
+  <caption id="titulo-limites">{% translate "Límites a punto de agotarse (80 % o más)" %}</caption>
+  <thead><tr><th scope="col">{% translate "Quién" %}</th><th scope="col">{% translate "Límite" %}</th><th scope="col" class="numero">{% translate "Consumido" %}</th><th scope="col" class="numero">{% translate "Límite" %}</th><th scope="col" class="numero">{% translate "Parte" %}</th></tr></thead>
+  <tbody>{% for l in proximos %}<tr><td>{{ l.quien }}</td><td>{{ l.medida }} {{ l.periodo }}</td><td class="numero">{{ l.actual }}</td><td class="numero">{{ l.limite }}</td><td class="numero">{{ l.parte }} %{% if l.agotado %} <span class="insignia">{% translate "Agotado" %}</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="5">{% translate "Ningún límite está cerca de agotarse." %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endblock %}

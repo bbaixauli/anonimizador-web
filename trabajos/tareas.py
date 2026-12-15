@@ -121,7 +121,7 @@ def procesar(pk: str) -> None:
             for tipo, datos in salida.contenidos.items():
                 documento.guardar(tipo, datos)
             documento.borrar(*Contenido.TEMPORALES)
-            consumo.confirmar(documento, salida.uso, time.monotonic() - empieza)
+            consumo.confirmar(documento, salida.uso, time.monotonic() - empieza, salida.resumen)
     except Cancelado:
         return
     except ErrorProceso as e:
@@ -150,7 +150,7 @@ def _fallar(vigente, codigo: str, *, reintentable: bool) -> None:
         else:
             d.estado, d.error = Estado.FALLIDO, codigo
             d.borrar(*Contenido.TEMPORALES)
-            consumo.anular(d.pk)  # un documento que falla no consume cuota
+            consumo.anular(d.pk, error=codigo)  # un documento que falla no consume cuota
         d.save(update_fields=["estado", "error", "intentos", "ejecucion"])
 
 

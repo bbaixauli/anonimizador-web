@@ -140,7 +140,7 @@ button:hover, .boton:hover { background: var(--principal-fuerte); border-color: 
 .pasos span { display: block; font-size: .875rem; font-weight: 400; }
 
 /* Tablas */
-.tabla { overflow-x: auto; margin-bottom: 1.5rem; }
+.tabla { overflow-x: auto; margin-bottom: 1.5rem; position: relative; } /* contiene también el texto oculto */
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 caption { text-align: left; font-weight: 600; padding-bottom: .5rem; }
 th, td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--linea); }
@@ -185,3 +185,20 @@ table.estrecha { width: auto; min-width: min(100%, 24rem); }
 .cabecera .insignia { background: #fff; color: var(--principal); }
 
 input.token { width: 100%; max-width: 40rem; font-family: monospace; }
+
+/* Cuadro de mando */
+.cifras { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); gap: 1rem; margin: 0 0 1.5rem; }
+.cifras div { border: 1px solid var(--linea); border-radius: var(--radio); padding: .75rem 1rem; }
+.cifras dt { color: var(--texto-suave); font-size: .9rem; }
+.cifras dd { margin: .25rem 0 0; font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cifras dd .nota { display: block; font-size: .85rem; font-weight: 400; }
+.grafico { margin: 0 0 1.5rem; }
+.grafico figcaption { font-weight: 600; margin-bottom: .5rem; }
+.grafico svg { display: block; width: 100%; height: 10rem; border-bottom: 1px solid var(--borde-control); }
+.grafico rect, table.barras rect { fill: var(--principal); }
+.grafico rect:hover { fill: var(--principal-fuerte); }
+.grafico .eje { display: flex; justify-content: space-between; color: var(--texto-suave); font-size: .85rem; }
+.rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem 2rem; }
+table.barras td.barra { width: 40%; min-width: 4rem; }
+table.barras svg { display: block; width: 100%; height: .75rem; }
+@media (forced-colors: active) { .grafico rect, table.barras rect { fill: CanvasText; } }
