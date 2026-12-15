@@ -212,6 +212,25 @@ def test_texto_tapado_por_una_imagen_y_fuera_de_la_pagina():
     assert "texto_oculto" in e.paginas[0]["motivos"]
 
 
+def test_pagina_recortada_y_girada():
+    def pagina(p):
+        p.insert_text((100, 100), "Dentro del recorte")
+        p.insert_text((100, 750), "Fuera del recorte")
+        p.set_cropbox(pymupdf.Rect(50, 50, 550, 600))
+        p.set_rotation(90)
+
+    doc = documento(pagina)
+    e = extraido(doc)
+    assert e.paginas[0]["visible"] == [0, 0, 500, 550]
+    assert {z.origen for z in zonas(e, "Dentro")} == {VISIBLE}
+    assert {z.origen for z in zonas(e, "Fuera")} == {OCULTO}
+    for z in zonas(e, "Dentro") + zonas(e, "Fuera"):
+        doc[0].add_redact_annot(z.caja)
+    doc[0].apply_redactions()
+    resto = doc[0].get_text("text", clip=pymupdf.INFINITE_RECT())
+    assert "Dentro" not in resto and "Fuera" not in resto and "recorte" in resto
+
+
 def test_texto_convertido_en_trazos():
     def trazos(p):
         for i in range(250):
