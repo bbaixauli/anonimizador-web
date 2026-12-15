@@ -5,6 +5,12 @@
   <p>{% translate "Se ha comprobado que los documentos ya no contienen los datos detectados, pero puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}</p>
 </div>
 {% endif %}
+{% if not trabajo.activo and terminados %}
+<div class="acciones">
+  <a class="boton" href="{% url 'descargar_zip' trabajo.pk %}" download>{% blocktranslate count n=terminados %}Descargar el documento procesado (ZIP){% plural %}Descargar los {{ n }} documentos procesados (ZIP){% endblocktranslate %}</a>
+</div>
+<p>{% translate "El ZIP incluye un informe con el resultado de cada documento según su posición en el lote. No incluye la tabla de correspondencias." %}</p>
+{% endif %}
 <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-documentos">
 <table>
   <caption id="titulo-documentos">{% translate "Documentos del lote" %}</caption>
