@@ -12,7 +12,7 @@ from motor.llm import Uso
 from motor.propios import ErrorPatron, PatronCostoso, Propio
 from motor.sustitucion import Modo, Procedimiento, Sustituidor, Transformado
 
-from . import modelo
+from . import consumo, modelo
 from .correspondencias import entidades
 from .errores import ErrorProceso
 from .models import Contenido, Documento, Trabajo
@@ -61,8 +61,8 @@ def reglas_del_trabajo(trabajo: Trabajo) -> Callable[[str], list[tuple[int, int,
 
 def detectar(
     texto: str, trabajo: Trabajo, avanzar: Callable[[float], None]
-) -> tuple[list[Hallazgo], list[str]]:
-    """Datos que hay que ocultar y avisos. `avanzar` recibe la parte completada, de 0 a 1."""
+) -> tuple[list[Hallazgo], list[str], Uso]:
+    """Datos que hay que ocultar, avisos y uso del modelo. `avanzar` recibe la parte completada, de 0 a 1."""
     privado, configuracion = trabajo.abrir_privado(), trabajo.configuracion
     infotipos = privado["infotipos"]
     por_reglas = _por_reglas(texto, trabajo, privado)
@@ -72,7 +72,7 @@ def detectar(
         por_modelo, uso = modelo.detectar(texto, configuracion, descripciones, avanzar)
     excepciones = _excepciones(privado)
     avisos = ["entidad_no_localizada"] if uso.no_localizadas else []
-    return analizar(texto, por_reglas, por_modelo, excepciones=excepciones), avisos
+    return analizar(texto, por_reglas, por_modelo, excepciones=excepciones), avisos, uso
 
 
 def transformar(
@@ -109,11 +109,12 @@ def verificar_texto(original: str, hallazgos: list[Hallazgo], r: Transformado, t
 
 def procesar_texto(documento: Documento, avanzar: Callable[[int], None]) -> Salida:
     texto = documento.abrir(Contenido.Tipo.ORIGINAL).decode()
-    hallazgos, avisos = detectar(texto, documento.trabajo, lambda parte: avanzar(int(95 * parte)))
+    hallazgos, avisos, uso = detectar(texto, documento.trabajo, lambda parte: avanzar(int(95 * parte)))
     r = transformar(texto, hallazgos, documento.trabajo)
     verificar_texto(texto, hallazgos, r, documento.trabajo)
     return Salida(
         {Contenido.Tipo.RESULTADO: {"texto": r.texto, "tramos": r.tramos}},
         dict(Counter(h.infotipo for h in hallazgos)),
         avisos,
+        {"caracteres": len(texto)} | consumo.de_uso(uso),
     )

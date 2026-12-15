@@ -1,12 +1,14 @@
 import uuid
 
+from django.contrib import messages
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
-from auditoria.models import Operacion
+from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
 from catalogo import perfiles
 from catalogo.infotipos import disponibles, todos
@@ -14,7 +16,7 @@ from catalogo.models import ListaExcepciones
 from nucleo.asistente import Asistente, Paso
 from parametros.valores import leer
 
-from . import subida
+from . import consumo, subida
 from .formularios import (
     ConfiguracionDocumento,
     ConfiguracionLote,
@@ -126,6 +128,13 @@ class AsistenteTrabajo(Asistente):
         return limpios["modo"]["modo"]
 
     def completar(self, limpios):
+        try:
+            return self._completar(limpios)
+        except consumo.LimiteSuperado as e:
+            limites_superados(self.request, e.superados, bloqueo=True, trabajo=self.trabajo)
+            return redirect(self.url(self.paso.clave))
+
+    def _completar(self, limpios):
         datos, elegibles = limpios["datos"], todos(self.request.user)
         with transaction.atomic():
             t = (
@@ -149,10 +158,11 @@ class AsistenteTrabajo(Asistente):
                         ],
                     }
                 )
-                t.enviar(self.configuracion(limpios))
+                superados = t.enviar(self.configuracion(limpios))
                 registrar(
                     Operacion.CREAR_TRABAJO, request=self.request, trabajo=t.pk, tipo=t.tipo, documentos=n
                 )
+                limites_superados(self.request, superados, bloqueo=False, trabajo=t)
         return redirect("trabajo", self.trabajo.pk)
 
 
@@ -263,15 +273,36 @@ ASISTENTES = {
 FIJAS = ("modelo", "lectura", "proceso", "retencion")  # secciones que se vuelven a leer al enviar
 
 
+def limites_superados(request, superados, *, bloqueo: bool, trabajo: Trabajo | None) -> None:
+    """Avisa de los límites de uso superados y lo deja en la auditoría."""
+    if not superados:
+        return
+    registrar(
+        Operacion.SUPERAR_LIMITE,
+        Resultado.RECHAZADO if bloqueo else Resultado.CORRECTO,
+        request=request,
+        trabajo=trabajo.pk if trabajo else None,
+        limites=[s.clave for s in superados],
+    )
+    for s in superados:
+        if bloqueo:
+            messages.error(request, format_lazy("{} {}", s.mensaje, _("El trabajo no se ha enviado.")))
+        else:
+            messages.warning(request, s.mensaje)
+
+
 def repetir_lote(anterior: Trabajo, aceptados: list, request) -> Trabajo:
-    """Crea y envía un lote con la configuración de `anterior` y los ficheros ya validados."""
+    """Crea y envía un lote con la configuración de `anterior` y los ficheros ya validados.
+
+    Lanza `consumo.LimiteSuperado` si se bloquea por un límite de uso: entonces no se crea nada."""
     with transaction.atomic():
         t = Trabajo.borrador(request.user, Trabajo.Tipo.LOTE)
         subida.guardar(t, aceptados)
         privado = anterior.abrir_privado()
         t.guardar_privado({"infotipos": privado["infotipos"], "excepciones": privado["excepciones"]})
-        t.enviar({k: v for k, v in anterior.configuracion.items() if k not in FIJAS})
+        superados = t.enviar({k: v for k, v in anterior.configuracion.items() if k not in FIJAS})
         registrar(
             Operacion.CREAR_TRABAJO, request=request, trabajo=t.pk, tipo=t.tipo, documentos=len(aceptados)
         )
+    limites_superados(request, superados, bloqueo=False, trabajo=t)
     return t

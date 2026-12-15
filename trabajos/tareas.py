@@ -2,6 +2,7 @@
 
 import logging
 import threading
+import time
 import uuid
 from collections import Counter
 from datetime import timedelta
@@ -16,7 +17,7 @@ from django.utils import timezone
 from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
 
-from . import avisos
+from . import avisos, consumo
 from .errores import Cancelado, ErrorProceso
 from .models import Contenido, Correspondencias, Documento, Trabajo
 from .procesadores import PROCESADORES
@@ -102,6 +103,7 @@ def procesar(pk: str) -> None:
 
     latido = _Latido(vigente)
     latido.start()
+    empieza = time.monotonic()
     try:
         salida = PROCESADORES[documento.trabajo.tipo](documento, avanzar)
         with transaction.atomic():
@@ -117,6 +119,7 @@ def procesar(pk: str) -> None:
             for tipo, datos in salida.contenidos.items():
                 documento.guardar(tipo, datos)
             documento.borrar(*Contenido.TEMPORALES)
+            consumo.confirmar(documento, salida.uso, time.monotonic() - empieza)
     except Cancelado:
         return
     except ErrorProceso as e:
@@ -145,6 +148,7 @@ def _fallar(vigente, codigo: str, *, reintentable: bool) -> None:
         else:
             d.estado, d.error = Estado.FALLIDO, codigo
             d.borrar(*Contenido.TEMPORALES)
+            consumo.anular(d.pk)  # un documento que falla no consume cuota
         d.save(update_fields=["estado", "error", "intentos", "ejecucion"])
 
 

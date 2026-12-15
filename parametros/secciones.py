@@ -211,6 +211,34 @@ class Avisos(Seccion):
         return datos
 
 
+def _limite(etiqueta):
+    return _entero(etiqueta, 0, 0, 100_000_000, _("0: sin límite."))
+
+
+class Limites(Seccion):
+    titulo = _("Límites de uso")
+    descripcion = _(
+        "El uso se cuenta siempre. Los límites se comprueban al enviar cada trabajo; los de tokens, con lo ya "
+        "consumido, porque no se conocen de antemano. Un documento que falla no cuenta."
+    )
+
+    activos = forms.BooleanField(label=_("Aplicar límites de uso"), required=False, initial=False)
+    modo = _opciones(
+        _("Al superar un límite"),
+        "aviso",
+        [("aviso", _("Avisar, pero procesar")), ("bloqueo", _("No procesar el trabajo"))],
+    )
+    usuario_documentos_dia = _limite(_("Documentos al día por persona"))
+    usuario_documentos_mes = _limite(_("Documentos al mes por persona"))
+    usuario_paginas_dia = _limite(_("Páginas al día por persona"))
+    usuario_paginas_mes = _limite(_("Páginas al mes por persona"))
+    usuario_tokens_mes = _limite(_("Tokens del modelo al mes por persona"))
+    sistema_documentos_dia = _limite(_("Documentos al día en total"))
+    sistema_documentos_mes = _limite(_("Documentos al mes en total"))
+    sistema_paginas_mes = _limite(_("Páginas al mes en total"))
+    sistema_tokens_mes = _limite(_("Tokens del modelo al mes en total"))
+
+
 SECCIONES: dict[str, type[Seccion]] = {
     "modelo": Modelo,
     "lectura": Lectura,
@@ -220,4 +248,5 @@ SECCIONES: dict[str, type[Seccion]] = {
     "retencion": Retencion,
     "seguridad": Seguridad,
     "avisos": Avisos,
+    "limites": Limites,
 }

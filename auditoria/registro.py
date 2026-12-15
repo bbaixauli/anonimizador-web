@@ -19,6 +19,7 @@ CLAVES = {
     "registros",  # número de registros afectados
     "hasta",  # fecha
     "amenaza",  # nombre de la firma del antivirus
+    "limites",  # claves de los límites de uso superados
 }
 _CODIGO = re.compile(r"[\w.:-]{1,80}")
 

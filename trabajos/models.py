@@ -85,8 +85,13 @@ class Trabajo(models.Model):
     def abrir_privado(self) -> dict:
         return json.loads(descifrar(self.privado, f"{self.pk}:privado")) if self.privado else {}
 
-    def enviar(self, configuracion: dict) -> None:
-        """Fija la configuración y pone los documentos en la cola. Cambiarla después no afecta al trabajo."""
+    def enviar(self, configuracion: dict) -> list:
+        """Fija la configuración y pone los documentos en la cola. Cambiarla después no afecta al trabajo.
+
+        Reserva el consumo y devuelve los límites superados, si se avisa de ellos. Si se bloquea, lanza
+        `consumo.LimiteSuperado` y el trabajo sigue sin enviar.
+        """
+        from . import consumo
         from .tareas import encolar, turno
 
         fija = configuracion | {s: vars(leer(s)) for s in ("modelo", "lectura", "proceso", "retencion")}
@@ -99,15 +104,19 @@ class Trabajo(models.Model):
             documentos = list(self.documentos.values_list("pk", flat=True))
             if not documentos:
                 raise ValueError("el trabajo no tiene documentos")
+            superados = consumo.reservar(self)
             if self.tipo == self.Tipo.LOTE:
                 turno(self.propietario_id)  # los documentos del lote entran en la cola poco a poco
             else:
                 for pk in documentos:
                     encolar(pk)
         self.refresh_from_db()
+        return superados
 
     def cancelar(self) -> bool:
         """Detiene el trabajo y borra su contenido. La tarea en curso se entera en su siguiente avance."""
+        from . import consumo
+
         with transaction.atomic():
             if not Trabajo.objects.filter(
                 pk=self.pk, estado__in=[self.Estado.BORRADOR, *self.ACTIVOS]
@@ -118,9 +127,9 @@ class Trabajo(models.Model):
                 caduca=timezone.now() + timedelta(hours=leer("retencion").resultados),
             ):
                 return False
-            self.documentos.filter(estado__in=Documento.PENDIENTES).update(
-                estado=Documento.Estado.CANCELADO, ejecucion=None
-            )
+            pendientes = self.documentos.filter(estado__in=Documento.PENDIENTES)
+            consumo.anular(*pendientes.values_list("pk", flat=True))
+            pendientes.update(estado=Documento.Estado.CANCELADO, ejecucion=None)
             Contenido.objects.filter(documento__trabajo=self).delete()
             Correspondencias.objects.filter(trabajo=self).delete()
         self.refresh_from_db()
@@ -175,6 +184,7 @@ class Documento(models.Model):
     intentos = models.PositiveSmallIntegerField(default=0)
     latido = models.DateTimeField(null=True)
     encolado = models.DateTimeField(null=True)
+    paginas = models.PositiveIntegerField(default=0)  # las de un PDF, contadas al subirlo
 
     class Meta:
         ordering = ["orden"]  # noqa: RUF012
@@ -255,3 +265,36 @@ class Correspondencias(models.Model):
 
     def __str__(self):
         return str(self.trabajo_id)
+
+
+class Consumo(models.Model):
+    """Uso de cada documento. Se reserva al enviar el trabajo, se confirma al terminar y se anula si falla.
+
+    Sobrevive al documento, que se borra al caducar: guarda solo cifras, nunca contenido.
+    """
+
+    class Estado(models.TextChoices):
+        RESERVADO = "reservado"
+        CONSUMIDO = "consumido"
+        ANULADO = "anulado"  # falló o se canceló: no cuenta para los límites
+
+    CUENTAN = (Estado.RESERVADO, Estado.CONSUMIDO)
+
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="consumos")
+    trabajo = models.UUIDField(db_index=True)
+    documento = models.UUIDField(unique=True)
+    fecha = models.DateTimeField(default=timezone.now)
+    estado = models.CharField(max_length=10, choices=Estado, default=Estado.RESERVADO)
+    documentos = models.PositiveIntegerField(default=1)
+    paginas = models.PositiveIntegerField(default=0)
+    caracteres = models.PositiveIntegerField(default=0)
+    tokens_entrada = models.PositiveIntegerField(default=0)
+    tokens_salida = models.PositiveIntegerField(default=0)
+    llamadas = models.PositiveIntegerField(default=0)
+    segundos = models.FloatField(default=0)
+
+    class Meta:
+        indexes = [models.Index(fields=["usuario", "fecha"]), models.Index(fields=["fecha"])]  # noqa: RUF012
+
+    def __str__(self):
+        return f"{self.usuario_id}:{self.documento}"
