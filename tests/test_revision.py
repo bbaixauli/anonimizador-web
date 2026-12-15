@@ -102,15 +102,16 @@ def test_texto_en_dos_fases(client, cola, detector):
     assert t.visto
     c = claves(t)
     juan = c["D. Juan Pérez Gil"]
-    primera = min(
-        a.indice for g in revision.grupos(revision.detecciones(d)) if g.clave == juan for a in g.apariciones
-    )
+    (grupo,) = [g for g in revision.grupos(revision.detecciones(d)) if g.clave == juan]
+    primera, segunda = (a.id for a in grupo.apariciones)
     r = client.post(
         f"/trabajos/{t.pk}/revisar/",
         {
             "accion": "confirmar",
             f"grupo-{c['Ana Ruiz']}": "ninguna",
             f"grupo-{juan}": "elegir",
+            f"presente-{primera}": "1",
+            f"presente-{segunda}": "1",
             f"aparicion-{primera}": "1",
             f"infotipo-{c['Albacete']}": "PERSONA",
         },
@@ -127,7 +128,14 @@ def test_texto_en_dos_fases(client, cola, detector):
     assert set(Contenido.objects.values_list("tipo", flat=True)) == {"resultado"}
     assert Consumo.objects.get().estado == "consumido"
     registro = Registro.objects.get(operacion="revisar_trabajo")
-    assert registro.detalle == {"tipo": "texto", "aplicadas": 3, "descartadas": 2, "cambiadas": 1}
+    assert registro.detalle == {
+        "tipo": "texto",
+        "aplicadas": 3,
+        "descartadas": 2,
+        "cambiadas": 1,
+        "anadidas": 0,
+        "dibujadas": 0,
+    }
     assert (
         "Juan" not in str(registro.detalle) and Registro.objects.filter(operacion="terminar_trabajo").exists()
     )
@@ -271,13 +279,14 @@ def test_con_navegador(web, cola, ancho, tmp_path):
     comprobar()
     enlace.click()
     expect(p.get_by_role("heading", level=1)).to_have_text("Revisar lo detectado")
+    p.locator(".pagina-revision img").scroll_into_view_if_needed()
     expect(p.locator(".pagina-revision img")).to_have_js_property("complete", True)
     comprobar()
     # Con el teclado: «No ocultarlo» en el dato «Ana Ruiz» y vista previa.
     ana = p.get_by_role("group", name=re.compile("^Ana Ruiz"))
     ana.get_by_label("No ocultarlo", exact=False).focus()
     p.keyboard.press("Space")
-    p.get_by_role("button", name="Vista previa").focus()
+    p.get_by_role("button", name="Vista previa", exact=True).focus()
     p.keyboard.press("Enter")
     expect(p.locator(".previa .queda")).to_have_text("Ana Ruiz[se deja]")
     comprobar()

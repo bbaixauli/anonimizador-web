@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from auditoria.models import Operacion
 from auditoria.registro import registrar
+from catalogo.models import ListaExcepciones
 from catalogo.predefinidos import NOMBRES
 from motor.aislado import Limite, ejecutar
 from motor.formatos import FORMATOS
@@ -203,35 +204,100 @@ def _en_revision(request, pk) -> tuple[Trabajo, Documento, dict]:
 @usuario
 @require_http_methods(["GET", "HEAD", "POST"])
 def revisar(request, pk):
-    """Revisión de lo detectado: qué se oculta y de qué tipo es, antes de generar el resultado.
+    """Revisión de lo detectado: qué se oculta y de qué tipo es, antes de generar el resultado. También se
+    pueden añadir datos que no se han detectado y, en un documento, dibujar zonas que hay que eliminar.
 
-    «Vista previa» muestra el efecto de las decisiones sin guardar nada; «Confirmar» las guarda y sigue el proceso.
+    Nada se guarda hasta «Confirmar»: lo añadido viaja en el formulario, y «Vista previa», «Añadir»,
+    «Deshacer» y «Rehacer» solo vuelven a mostrar la página.
     """
     t, documento, d = _en_revision(request, pk)
     if not t.visto:
         Trabajo.objects.filter(pk=t.pk).update(visto=True)
     propios = {c: i["nombre"] for c, i in t.abrir_privado().get("infotipos", {}).items()}
-    lista = revision.grupos(d)
-    nombres = {g.infotipo: NOMBRES.get(g.infotipo, g.infotipo) for g in lista} | propios
-    if request.method == "POST":
-        revision.leer_decisiones(lista, request.POST, nombres)
-        if request.POST.get("accion") == "confirmar":
-            guardado, cuentas = revision.decision(d, lista)
-            if revision.confirmar(documento, guardado):
-                registrar(Operacion.REVISAR_TRABAJO, request=request, trabajo=t.pk, tipo=t.tipo, **cuentas)
-                messages.success(request, _("Se ha guardado la revisión: el resultado se está generando."))
-            else:
-                messages.info(request, _("El trabajo ya no está pendiente de revisión."))
-            return redirect("trabajo", t.pk)
+    nombres = {h["infotipo"]: NOMBRES.get(h["infotipo"], h["infotipo"]) for h in d["hallazgos"]} | propios
+    datos = request.POST
+    anadidos = revision.leer_anadidos(datos.get("anadidos"), d, nombres)
+    deshechos = revision.leer_anadidos(datos.get("deshechos"), d, nombres)
+    accion = datos.get("accion", "")
+    if accion == "anadir_termino":
+        texto, infotipo = datos.get("nuevo-texto", "").strip(), datos.get("nuevo-infotipo")
+        if not texto or len(texto) > revision.MAXIMO_TERMINO or infotipo not in nombres:
+            messages.error(
+                request,
+                _("Escribe el dato, de %(n)s caracteres como mucho, y elige su tipo.")
+                % {"n": revision.MAXIMO_TERMINO},
+            )
+        elif not revision.buscar(d["texto"], texto):
+            messages.error(request, _("Ese texto no aparece en el documento como palabras completas."))
+        elif len(anadidos) < revision.MAXIMO_ANADIDOS:
+            anadidos, deshechos = [*anadidos, {"tipo": "termino", "texto": texto, "infotipo": infotipo}], []
+    elif accion == "anadir_zona":
+        if zona := revision.zona_en_porcentaje(datos, d):
+            if len(anadidos) < revision.MAXIMO_ANADIDOS:
+                anadidos, deshechos = [*anadidos, zona], []
+        else:
+            messages.error(request, _("Indica una página que exista y la zona en porcentajes, de 0 a 100."))
+    elif accion == "deshacer" and anadidos:
+        anadidos, deshechos = anadidos[:-1], [*deshechos, anadidos[-1]]
+    elif accion == "rehacer" and deshechos:
+        anadidos, deshechos = [*anadidos, deshechos[-1]], deshechos[:-1]
+    completo = revision.con_anadidos(d, anadidos)
+    lista = revision.leer_decisiones(revision.grupos(completo), datos, nombres)
+    if accion == "confirmar" and request.method == "POST":
+        guardado, cuentas = revision.decision(completo, lista, anadidos)
+        if revision.confirmar(documento, guardado):
+            registrar(Operacion.REVISAR_TRABAJO, request=request, trabajo=t.pk, tipo=t.tipo, **cuentas)
+            if valores := revision.excepciones(lista):
+                _guardar_excepciones(request, valores)
+            messages.success(request, _("Se ha guardado la revisión: el resultado se está generando."))
+        else:
+            messages.info(request, _("El trabajo ya no está pendiente de revisión."))
+        return redirect("trabajo", t.pk)
+    paginas = revision.zonas(completo, lista, nombres, anadidos) if "extraido" in d["extra"] else None
     contexto = {
         "trabajo": t,
         "grupos": lista,
         "nombres": sorted(nombres.items(), key=lambda n: n[1]),
-        "partes": revision.partes(d, lista, nombres),
-        "paginas": revision.zonas(d, lista, nombres) if "extraido" in d["extra"] else None,
+        "partes": revision.partes(completo, lista, nombres),
+        "paginas": paginas,
+        "anadidos": [(e, nombres.get(e.get("infotipo"), "")) for e in anadidos],
+        "anadidos_json": json.dumps(anadidos, ensure_ascii=False),
+        "deshechos_json": json.dumps(deshechos, ensure_ascii=False),
+        "deshechos": len(deshechos),
         "previa": request.method == "POST",
     }
     return render(request, "trabajos/revisar.html", contexto)
+
+
+DESCARTADOS = gettext_lazy("Descartados al revisar")
+
+
+def _guardar_excepciones(request, valores: list[str]) -> None:
+    """Añade los valores a la lista de excepciones personal «Descartados al revisar», que se crea si no existe."""
+    nombre = str(DESCARTADOS)
+    with transaction.atomic():
+        lista = (
+            ListaExcepciones.objects.select_for_update()
+            .filter(propietario=request.user, nombre=nombre)
+            .first()
+        )
+        nueva = lista is None
+        lista = lista or ListaExcepciones(propietario=request.user, nombre=nombre)
+        definicion = {"completa": True, "mayusculas": False, "tildes": False, "infotipos": []} | lista.abrir()
+        definicion["terminos"] = list(dict.fromkeys([*definicion.get("terminos", []), *valores]))
+        lista.poner(definicion)
+        lista.save()
+        registrar(
+            Operacion.CREAR_LISTA if nueva else Operacion.CAMBIAR_LISTA,
+            request=request,
+            motivo="personal",
+            registros=len(valores),
+        )
+    messages.info(
+        request,
+        _("Los datos que no se ocultan se han guardado en tu lista de excepciones «%(lista)s».")
+        % {"lista": nombre},
+    )
 
 
 @usuario

@@ -8,7 +8,9 @@ volver a leer ni a detectar: solo se repiten los pasos que no dependen de ello.
 Lo descartado no se busca en la verificación: es una decisión de la persona, no un fallo.
 """
 
+import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 
 from motor.analisis import Hallazgo
@@ -25,6 +27,7 @@ class Revisado:
     uso: dict
     descartados: list[str] = field(default_factory=list)
     extra: dict = field(default_factory=dict)
+    zonas: list[list] = field(default_factory=list)  # dibujadas: [página, x0, y0, x1, y1], sin girar
 
 
 def pide_revision(documento: Documento) -> bool:
@@ -67,40 +70,59 @@ def revisado(documento: Documento) -> Revisado | None:
         uso=d["uso"],
         descartados=decision["descartados"],
         extra=d["extra"],
+        zonas=decision.get("zonas", []),
     )
 
 
 # Decisiones de la revisión. Las detecciones se agrupan por tipo y valor: lo habitual es decidir una vez por dato,
-# no por cada vez que aparece. «elegir» permite decidir aparición por aparición.
+# no por cada vez que aparece. «elegir» permite decidir aparición por aparición. Los campos del formulario se
+# nombran por el grupo y por la posición de cada aparición, no por su orden: así siguen valiendo aunque se
+# añadan datos entre una vista previa y la siguiente.
 TODAS, ELEGIR, NINGUNA = "todas", "elegir", "ninguna"
 CONTEXTO = 40  # caracteres a cada lado de una aparición
+MAXIMO_TERMINO = 200
+MAXIMO_ANADIDOS = 200
+MAXIMO_APARICIONES = 1000  # de un término añadido
 
 
 @dataclass
 class Aparicion:
-    indice: int  # en la lista de detecciones
+    h: dict  # la detección
     antes: str
     valor: str
     despues: str
     pagina: int | None = None
 
+    @property
+    def id(self) -> str:
+        return f"{self.h['inicio']}-{self.h['fin']}"
+
 
 @dataclass
 class Grupo:
-    clave: int
+    clave: str
     infotipo: str
     valor: str
     apariciones: list[Aparicion]
     decision: str = TODAS
     nuevo_infotipo: str = ""
-    elegidas: set[int] = field(default_factory=set)
+    elegidas: set[str] = field(default_factory=set)
+    excepcion: bool = False  # guardar el valor como excepción, si no se oculta
 
-    def aplica(self, i: int) -> bool:
-        return self.decision == TODAS or (self.decision == ELEGIR and i in self.elegidas)
+    def aplica(self, a: Aparicion) -> bool:
+        return self.decision == TODAS or (self.decision == ELEGIR and a.id in self.elegidas)
+
+    @property
+    def manual(self) -> bool:
+        return all(a.h.get("origen") == "manual" for a in self.apariciones)
 
 
 def _normalizar(valor: str) -> str:
     return " ".join(valor.split()).casefold()
+
+
+def _clave(infotipo: str, valor: str) -> str:
+    return hashlib.sha256(f"{infotipo}\0{_normalizar(valor)}".encode()).hexdigest()[:12]
 
 
 def grupos(d: dict) -> list[Grupo]:
@@ -110,15 +132,14 @@ def grupos(d: dict) -> list[Grupo]:
     def pagina(h) -> int | None:
         return next((p[0] for p in posiciones[h["inicio"] : h["fin"]] if p), None) if posiciones else None
 
-    porclave: dict[tuple[str, str], Grupo] = {}
-    for i, h in enumerate(d["hallazgos"]):
+    porclave: dict[str, Grupo] = {}
+    for h in d["hallazgos"]:
         valor = texto[h["inicio"] : h["fin"]]
-        g = porclave.setdefault(
-            (h["infotipo"], _normalizar(valor)), Grupo(len(porclave), h["infotipo"], valor, [])
-        )
+        clave = _clave(h["infotipo"], valor)
+        g = porclave.setdefault(clave, Grupo(clave, h["infotipo"], valor, []))
         g.apariciones.append(
             Aparicion(
-                i,
+                h,
                 texto[max(0, h["inicio"] - CONTEXTO) : h["inicio"]],
                 valor,
                 texto[h["fin"] : h["fin"] + CONTEXTO],
@@ -126,62 +147,176 @@ def grupos(d: dict) -> list[Grupo]:
             )
         )
     for g in porclave.values():
-        g.nuevo_infotipo, g.elegidas = g.infotipo, {a.indice for a in g.apariciones}
+        g.nuevo_infotipo, g.elegidas = g.infotipo, {a.id for a in g.apariciones}
     return list(porclave.values())
 
 
 def leer_decisiones(lista: list[Grupo], datos, infotipos) -> list[Grupo]:
-    """Aplica a los grupos lo enviado en el formulario. Lo que no se entiende se deja como estaba: ocultar."""
+    """Aplica a los grupos lo enviado en el formulario. Lo que no se entiende se deja como estaba: ocultar.
+
+    Una aparición que no estaba en el formulario, porque llega con un dato añadido, se oculta."""
     for g in lista:
         decision = datos.get(f"grupo-{g.clave}", TODAS)
         g.decision = decision if decision in (TODAS, ELEGIR, NINGUNA) else TODAS
         infotipo = datos.get(f"infotipo-{g.clave}", g.infotipo)
         g.nuevo_infotipo = infotipo if infotipo in infotipos else g.infotipo
+        g.excepcion = g.decision == NINGUNA and bool(datos.get(f"excepcion-{g.clave}"))
         if g.decision == ELEGIR:
-            g.elegidas = {a.indice for a in g.apariciones if datos.get(f"aparicion-{a.indice}")}
+            g.elegidas = {
+                a.id
+                for a in g.apariciones
+                if datos.get(f"aparicion-{a.id}") or not datos.get(f"presente-{a.id}")
+            }
     return lista
 
 
-def decision(d: dict, lista: list[Grupo]) -> tuple[dict, dict]:
+# --- Datos y zonas añadidos a mano (#39)
+#
+# Mientras se revisa, lo añadido viaja en el formulario, en orden, para poder deshacerlo y rehacerlo sin guardar
+# nada. Cada elemento es `{"tipo": "termino", "texto": ..., "infotipo": ...}` o
+# `{"tipo": "zona", "pagina": n, "caja": [x0, y0, x1, y1]}`, con la caja en puntos de la página como se ve.
+
+
+def buscar(texto: str, termino: str) -> list[tuple[int, int]]:
+    """Las apariciones del término como palabras completas, sin distinguir mayúsculas ni espacios."""
+    palabras = termino.split()
+    if not palabras:
+        return []
+    patron = re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, palabras)) + r"(?!\w)", re.IGNORECASE)
+    return [m.span() for m in patron.finditer(texto)][:MAXIMO_APARICIONES]
+
+
+def leer_anadidos(valor: str, d: dict, infotipos) -> list[dict]:
+    """Lo añadido que llega en el formulario. Lo que no es válido se descarta."""
+    try:
+        elementos = json.loads(valor or "[]")
+    except ValueError:
+        return []
+    paginas = d["extra"].get("extraido", {}).get("paginas", [])
+    salida = []
+    for e in elementos[:MAXIMO_ANADIDOS] if isinstance(elementos, list) else []:
+        if not isinstance(e, dict):
+            continue
+        if e.get("tipo") == "termino":
+            texto, infotipo = e.get("texto"), e.get("infotipo")
+            if isinstance(texto, str) and 0 < len(texto.strip()) <= MAXIMO_TERMINO and infotipo in infotipos:
+                salida.append({"tipo": "termino", "texto": texto.strip(), "infotipo": infotipo})
+        elif e.get("tipo") == "zona" and (caja := _caja_valida(e.get("pagina"), e.get("caja"), paginas)):
+            salida.append({"tipo": "zona", "pagina": e["pagina"], "caja": caja})
+    return salida
+
+
+def _caja_valida(pagina, caja, paginas: list[dict]) -> list[float] | None:
+    if not isinstance(pagina, int) or isinstance(pagina, bool) or not 0 <= pagina < len(paginas):
+        return None
+    if not isinstance(caja, list) or len(caja) != 4:
+        return None
+    if not all(isinstance(v, int | float) and not isinstance(v, bool) for v in caja):
+        return None
+    p = paginas[pagina]
+    x0, y0 = max(0.0, float(caja[0])), max(0.0, float(caja[1]))
+    x1, y1 = min(float(p["ancho"]), float(caja[2])), min(float(p["alto"]), float(caja[3]))
+    if x1 - x0 < 1 or y1 - y0 < 1:
+        return None
+    return [round(x0, 2), round(y0, 2), round(x1, 2), round(y1, 2)]
+
+
+def zona_en_porcentaje(datos, d: dict) -> dict | None:
+    """La zona del formulario, en porcentajes de la página (la alternativa con teclado a dibujarla)."""
+    paginas = d["extra"].get("extraido", {}).get("paginas", [])
+    try:
+        n = int(datos.get("zona-pagina", "")) - 1
+        x, y, ancho, alto = (
+            float(datos.get(f"zona-{k}", "").replace(",", ".")) for k in ("x", "y", "ancho", "alto")
+        )
+    except ValueError:
+        return None
+    if not 0 <= n < len(paginas) or not all(0 <= v <= 100 for v in (x, y, ancho, alto)):
+        return None
+    p = paginas[n]
+    caja = [
+        x * p["ancho"] / 100,
+        y * p["alto"] / 100,
+        (x + ancho) * p["ancho"] / 100,
+        (y + alto) * p["alto"] / 100,
+    ]
+    caja = _caja_valida(n, caja, paginas)
+    return {"tipo": "zona", "pagina": n, "caja": caja} if caja else None
+
+
+def con_anadidos(d: dict, anadidos: list[dict]) -> dict:
+    """Las detecciones con los términos añadidos. Un término añadido sustituye a lo detectado que se le solapa:
+    el resultado ocupa los dos, con el tipo elegido a mano."""
+    hallazgos = [dict(h) for h in d["hallazgos"]]
+    for e in anadidos:
+        if e["tipo"] != "termino":
+            continue
+        for a, b in buscar(d["texto"], e["texto"]):
+            solapados = [h for h in hallazgos if h["inicio"] < b and a < h["fin"]]
+            if any(h["inicio"] <= a and b <= h["fin"] and h.get("origen") == "manual" for h in solapados):
+                continue  # ya lo cubre otro término añadido
+            for h in solapados:
+                hallazgos.remove(h)
+                a, b = min(a, h["inicio"]), max(b, h["fin"])
+            hallazgos.append(
+                {
+                    "inicio": a,
+                    "fin": b,
+                    "infotipo": e["infotipo"],
+                    "entidad": f"manual:{_normalizar(e['texto'])}",
+                    "confianza": 1.0,
+                    "origen": "manual",
+                }
+            )
+    hallazgos.sort(key=lambda h: (h["inicio"], h["fin"]))
+    return d | {"hallazgos": hallazgos}
+
+
+def decision(d: dict, lista: list[Grupo], anadidos=()) -> tuple[dict, dict]:
     """Lo que se guarda para la segunda vez y los recuentos para la auditoría."""
     hallazgos, descartados = [], []
-    aplicadas = descartadas = cambiadas = 0
+    aplicadas = descartadas = cambiadas = anadidas = 0
     for g in lista:
         for a in g.apariciones:
-            h = d["hallazgos"][a.indice]
-            if not g.aplica(a.indice):
+            h = a.h
+            if not g.aplica(a):
                 descartadas += 1
                 descartados.append(a.valor)
                 continue
             aplicadas += 1
+            anadidas += h.get("origen") == "manual"
             if g.nuevo_infotipo != h["infotipo"]:
                 cambiadas += 1
                 h = h | {"infotipo": g.nuevo_infotipo}
             hallazgos.append(h)
     hallazgos.sort(key=lambda h: (h["inicio"], h["fin"]))
-    guardado = {"hallazgos": hallazgos, "descartados": list(dict.fromkeys(descartados))}
-    return guardado, {"aplicadas": aplicadas, "descartadas": descartadas, "cambiadas": cambiadas}
+    paginas = d["extra"].get("extraido", {}).get("paginas", [])
+    zonas_ = [
+        [e["pagina"], *desgirar(e["caja"], paginas[e["pagina"]])] for e in anadidos if e["tipo"] == "zona"
+    ]
+    guardado = {"hallazgos": hallazgos, "descartados": list(dict.fromkeys(descartados)), "zonas": zonas_}
+    cuentas = {"aplicadas": aplicadas, "descartadas": descartadas, "cambiadas": cambiadas}
+    return guardado, cuentas | {"anadidas": anadidas, "dibujadas": len(zonas_)}
+
+
+def excepciones(lista: list[Grupo]) -> list[str]:
+    """Los valores descartados que se guardan como excepción."""
+    return list(dict.fromkeys(g.valor for g in lista if g.excepcion))
 
 
 def partes(d: dict, lista: list[Grupo], nombres: dict[str, str]) -> list[tuple[str, str, str]]:
     """El texto en trozos `(texto, estado, etiqueta)`: estado «» si no es un dato, «oculta» o «queda»."""
-    hallazgos = d["hallazgos"]
     marcas = sorted(
-        (
-            (hallazgos[a.indice]["inicio"], hallazgos[a.indice]["fin"], g, a.indice)
-            for g in lista
-            for a in g.apariciones
-        ),
-        key=lambda m: (m[0], m[1]),
+        ((a.h["inicio"], a.h["fin"], g, a) for g in lista for a in g.apariciones), key=lambda m: m[:2]
     )
     texto, trozos, fin = d["texto"], [], 0
-    for a, b, g, i in marcas:
-        if a < fin:  # solapada con la anterior: se muestra la primera
+    for inicio, final, g, a in marcas:
+        if inicio < fin:  # solapada con la anterior: se muestra la primera
             continue
-        trozos.append((texto[fin:a], "", ""))
+        trozos.append((texto[fin:inicio], "", ""))
         nombre = nombres.get(g.nuevo_infotipo, g.nuevo_infotipo)
-        trozos.append((texto[a:b], "oculta" if g.aplica(i) else "queda", nombre))
-        fin = b
+        trozos.append((texto[inicio:final], "oculta" if g.aplica(a) else "queda", nombre))
+        fin = final
     trozos.append((texto[fin:], "", ""))
     return [t for t in trozos if t[0]]
 
@@ -199,27 +334,49 @@ def girar(caja, pagina: dict) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
-def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str]) -> list[dict]:
-    """Por cada página, su tamaño y los rectángulos de lo detectado, para dibujarlos sobre su imagen."""
+def desgirar(caja, pagina: dict) -> tuple[float, float, float, float]:
+    """Lo contrario de `girar`: de la página como se ve a la página sin girar."""
+    x0, y0, x1, y1 = caja
+    giro, ancho, alto = pagina["rotacion"] % 360, pagina["ancho"], pagina["alto"]
+    if giro == 90:
+        return y0, ancho - x1, y1, ancho - x0
+    if giro == 180:
+        return ancho - x1, alto - y1, ancho - x0, alto - y0
+    if giro == 270:
+        return alto - y1, x0, alto - y0, x1
+    return x0, y0, x1, y1
+
+
+def _rectangulo(caja, **extra) -> dict:
+    x0, y0, x1, y1 = caja
+    return {
+        "x": round(x0, 2),
+        "y": round(y0, 2),
+        "ancho": round(x1 - x0, 2),
+        "alto": round(y1 - y0, 2),
+    } | extra
+
+
+def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str], anadidos=()) -> list[dict]:
+    """Por cada página, su tamaño y los rectángulos de lo detectado y de lo dibujado, para verlos sobre su
+    imagen, en las coordenadas de la página como se ve."""
     from motor.extraccion import Extraido
 
     extraido = Extraido(d["extra"]["extraido"])
     paginas = [{"numero": n, **p, "zonas": []} for n, p in enumerate(extraido.paginas)]
     for g in lista:
         for a in g.apariciones:
-            h = d["hallazgos"][a.indice]
-            for z in extraido.zonas(h["inicio"], h["fin"]):
-                x0, y0, x1, y1 = girar(z.caja, paginas[z.pagina])
+            for z in extraido.zonas(a.h["inicio"], a.h["fin"]):
                 paginas[z.pagina]["zonas"].append(
-                    {
-                        "x": round(x0, 2),
-                        "y": round(y0, 2),
-                        "ancho": round(x1 - x0, 2),
-                        "alto": round(y1 - y0, 2),
-                        "estado": "oculta" if g.aplica(a.indice) else "queda",
-                        "nombre": nombres.get(g.nuevo_infotipo, g.nuevo_infotipo),
-                    }
+                    _rectangulo(
+                        girar(z.caja, paginas[z.pagina]),
+                        estado="oculta" if g.aplica(a) else "queda",
+                        nombre=nombres.get(g.nuevo_infotipo, g.nuevo_infotipo),
+                    )
                 )
+    for e in anadidos:
+        if e["tipo"] == "zona":
+            paginas[e["pagina"]]["zonas"].append(_rectangulo(e["caja"], estado="dibujada", nombre=""))
     return paginas
 
 
