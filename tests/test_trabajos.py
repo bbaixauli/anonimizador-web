@@ -288,9 +288,12 @@ def test_senal_de_vida_mientras_se_espera(ana, cola, procesador, monkeypatch):
     instantes = []
 
     def espera(d, avanzar):
-        for _ in range(2):
-            instantes.append(Documento.objects.get().latido)
-            time.sleep(0.2)
+        # El hilo tarda en abrir su conexión a la base de datos, sobre todo en una máquina lenta.
+        instantes.append(Documento.objects.get().latido)
+        limite = time.monotonic() + 5
+        while time.monotonic() < limite and Documento.objects.get().latido == instantes[0]:
+            time.sleep(0.05)
+        instantes.append(Documento.objects.get().latido)
         return Salida({T.RESULTADO: "x"})
 
     procesador(espera)
