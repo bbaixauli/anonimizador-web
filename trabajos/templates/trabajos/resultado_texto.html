@@ -1,0 +1,23 @@
+{% load i18n %}
+<div class="aviso aviso-warning">
+  <p class="aviso-titulo">{% translate "Revisa el resultado antes de usarlo" %}</p>
+  <p>{% if datos %}{% translate "Puede quedar algún dato sin ocultar, y alguien puede ser reconocible por el contexto." %}{% else %}{% translate "No se ha encontrado ningún dato que ocultar, así que el texto no ha cambiado." %}{% endif %}</p>
+</div>
+<h2 id="titulo-resultado">{% translate "Resultado" %}</h2>
+<div id="resultado" class="resultado" tabindex="0" role="region" aria-labelledby="titulo-resultado">{% for parte, es_sustituto in resultado %}{% if es_sustituto %}<mark>{{ parte }}</mark>{% else %}{{ parte }}{% endif %}{% endfor %}</div>
+<div class="acciones">
+  <button type="button" data-copiar="resultado" data-bien="{% translate 'Copiado' %}" data-mal="{% translate 'No se ha podido copiar: selecciona el texto y cópialo a mano.' %}" hidden>{% translate "Copiar" %}</button>
+  <a class="boton secundario" href="{% url 'descargar_texto' trabajo.pk %}">{% translate "Descargar" %}</a>
+  <a class="boton secundario" href="{% url 'texto' %}">{% translate "Anonimizar otro texto" %}</a>
+</div>
+<p id="resultado-copiado" role="status"></p>
+<p>{% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}El texto original ya se ha borrado. El resultado se borrará el {{ fecha }}.{% endblocktranslate %}</p>
+{% if datos %}
+<div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-recuento">
+<table class="estrecha">
+  <caption id="titulo-recuento">{% translate "Datos ocultados" %}</caption>
+  <thead><tr><th scope="col">{% translate "Tipo de dato" %}</th><th scope="col" class="numero">{% translate "Veces" %}</th></tr></thead>
+  <tbody>{% for nombre, n in datos %}<tr><td>{{ nombre }}</td><td class="numero">{{ n }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% endif %}

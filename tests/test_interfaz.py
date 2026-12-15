@@ -1,67 +1,21 @@
 """Accesibilidad y asistente, con un navegador real: `uv run playwright install chromium`."""
 
-import os
 import re
-from pathlib import Path
 
 import pytest
 from ayuda_ldap import entrar
+from ayuda_web import entrar_en, revisar
 from django.contrib.auth import get_user_model
 from django.urls import reverse
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
 from parametros.secciones import SECCIONES
 
-AXE = (Path(__file__).parent / "recursos/axe-4.14.1.min.js").read_text(encoding="utf-8")
-NIVELES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]
 pytestmark = [
     pytest.mark.django_db(transaction=True),
     pytest.mark.urls("urls_prueba"),
     pytest.mark.usefixtures("ldap_de_prueba"),
 ]
-
-
-@pytest.fixture(scope="module")
-def navegador():
-    """Se cierra al acabar el módulo: su bucle de eventos impediría usar otro en los demás tests."""
-    os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
-    with sync_playwright() as p:
-        yield p.chromium.launch()
-    del os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"]
-
-
-@pytest.fixture
-def web(navegador, live_server, settings):
-    settings.SESSION_COOKIE_SECURE = settings.CSRF_COOKIE_SECURE = False
-    page = navegador.new_context(locale="es-ES").new_page()
-    page.set_default_timeout(5000)
-    errores = []
-    page.on("pageerror", errores.append)
-    page.on("console", lambda m: errores.append(m.text) if "Content Security" in m.text else None)
-    page.ir = lambda ruta: page.goto(live_server.url + ruta)
-    yield page
-    page.context.close()
-    assert not errores
-
-
-def entrar_en(web, usuario):
-    web.ir("/acceso/")
-    web.get_by_label("Nombre de usuario").fill(usuario)
-    web.get_by_label("Contraseña").fill("desarrollo")
-    web.keyboard.press("Enter")
-    expect(web.get_by_role("heading", level=1)).to_have_text("Anonimizador")
-
-
-@pytest.fixture
-def dentro(web):
-    entrar_en(web, "usuario")
-    return web
-
-
-def revisar(page):
-    page.evaluate(AXE)  # por el protocolo de depuración: la política de contenido no lo bloquea
-    r = page.evaluate("n => axe.run({runOnly: {type: 'tag', values: n}})", NIVELES)
-    assert not [(v["id"], [n["html"] for n in v["nodes"]]) for v in r["violations"]]
 
 
 def test_paginas_publicas(web):

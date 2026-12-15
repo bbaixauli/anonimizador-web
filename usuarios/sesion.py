@@ -5,6 +5,7 @@ import time
 from django.contrib.auth import logout
 from django.contrib.auth.signals import user_logged_in
 from django.dispatch import receiver
+from django.http import HttpResponse
 
 from parametros.valores import leer
 
@@ -28,6 +29,16 @@ class CaducidadSesion:
             inicio, actividad = (request.session.get(k, 0) for k in (INICIO, ACTIVIDAD))
             if ahora - inicio > p.duracion * 3600 or ahora - actividad > p.inactividad * 60:
                 logout(request)
-            elif ahora - actividad > 30:  # evita guardar la sesión en cada petición
+            # Las consultas automáticas del estado de un trabajo no son actividad. Se evita además guardar la
+            # sesión en cada petición.
+            elif ahora - actividad > 30 and "X-Sondeo" not in request.headers:
                 request.session[ACTIVIDAD] = ahora
-        return self.get_response(request)
+        respuesta = self.get_response(request)
+        if (
+            "HX-Request" in request.headers
+            and respuesta.status_code == 302
+            and not request.user.is_authenticated
+        ):
+            # Sin sesión, se recarga la página entera para mostrar el acceso.
+            return HttpResponse(headers={"HX-Refresh": "true"})
+        return respuesta

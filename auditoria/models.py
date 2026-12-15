@@ -9,6 +9,7 @@ class Operacion(models.TextChoices):
     CREAR_TRABAJO = "crear_trabajo", _("Crear un trabajo")
     TERMINAR_TRABAJO = "terminar_trabajo", _("Terminar un trabajo")
     CANCELAR_TRABAJO = "cancelar_trabajo", _("Cancelar un trabajo")
+    DESCARGAR_RESULTADO = "descargar_resultado", _("Descargar un resultado")
     DESCARGAR_CORRESPONDENCIAS = "descargar_correspondencias", _("Descargar la tabla de correspondencias")
     BORRAR_CORRESPONDENCIAS = "borrar_correspondencias", _("Borrar la tabla de correspondencias")
     CADUCAR_CORRESPONDENCIAS = (

@@ -7,6 +7,7 @@
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "historyCacheSize": 0}'>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{% static 'nucleo/estilo.css' %}">
+  {% block cabeza %}{% endblock %}
   <script src="{% static 'nucleo/htmx-2.0.11.min.js' %}" defer></script>
   <script src="{% static 'nucleo/app.js' %}" defer></script>
 </head>
@@ -36,6 +37,7 @@
     {% endfor %}
     {% block contenido %}{% endblock %}
   </main>
+  <div id="anuncios" class="oculto" role="status"></div>
   <footer class="pie">
     <div class="ancho"><p><a href="{% url 'accesibilidad' %}">{% translate "Accesibilidad" %}</a></p></div>
   </footer>

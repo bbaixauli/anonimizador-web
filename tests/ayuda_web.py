@@ -1,0 +1,22 @@
+"""Pruebas con un navegador real. Las fixtures están en `conftest.py`."""
+
+from pathlib import Path
+
+from playwright.sync_api import expect
+
+AXE = (Path(__file__).parent / "recursos/axe-4.14.1.min.js").read_text(encoding="utf-8")
+NIVELES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]
+
+
+def entrar_en(web, usuario):
+    web.ir("/acceso/")
+    web.get_by_label("Nombre de usuario").fill(usuario)
+    web.get_by_label("Contraseña").fill("desarrollo")
+    web.keyboard.press("Enter")
+    expect(web.get_by_role("heading", level=1)).to_have_text("Anonimizador")
+
+
+def revisar(page):
+    page.evaluate(AXE)  # por el protocolo de depuración: la política de contenido no lo bloquea
+    r = page.evaluate("n => axe.run({runOnly: {type: 'tag', values: n}})", NIVELES)
+    assert not [(v["id"], [n["html"] for n in v["nodes"]]) for v in r["violations"]]

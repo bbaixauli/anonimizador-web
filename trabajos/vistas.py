@@ -1,16 +1,22 @@
+import json
+from collections import Counter
+
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from auditoria.models import Operacion
 from auditoria.registro import registrar
+from catalogo.predefinidos import NOMBRES
+from nucleo.asistente import estados
 from usuarios.roles import Permiso
 
 from . import correspondencias as tabla
-from .models import Correspondencias, Trabajo
+from .asistentes import AsistenteTexto
+from .models import Contenido, Correspondencias, Trabajo
 
 usuario = permission_required(Permiso.CREAR_TRABAJOS, raise_exception=True)
 
@@ -18,6 +24,42 @@ usuario = permission_required(Permiso.CREAR_TRABAJOS, raise_exception=True)
 def propio(request, pk) -> Trabajo:
     """El trabajo, solo si es de quien lo pide. Si no, la respuesta es la misma que si no existiera."""
     return get_object_or_404(Trabajo.objects.de(request.user), pk=pk)
+
+
+def _resultado(documento) -> dict | None:
+    datos = documento.abrir(Contenido.Tipo.RESULTADO)
+    return json.loads(datos) if datos else None
+
+
+def _partes(resultado: dict | None) -> list[tuple[str, bool]] | None:
+    """Trozos del texto, con una marca en los que sustituyen a un dato."""
+    if not resultado:
+        return None
+    texto, partes, fin = resultado["texto"], [], 0
+    for a, b, _infotipo in resultado["tramos"]:
+        partes += [(texto[fin:a], False), (texto[a:b], True)]
+        fin = b
+    return [p for p in [*partes, (texto[fin:], False)] if p[0]]
+
+
+def _recuento(documentos) -> list[tuple[str, int]]:
+    total = Counter()
+    for d in documentos:
+        total.update(d.resumen)
+    return [(NOMBRES.get(infotipo, infotipo), n) for infotipo, n in total.most_common()]
+
+
+@usuario
+@require_safe
+def descargar_texto(request, pk):
+    t = propio(request, pk)
+    resultado = _resultado(get_object_or_404(t.documentos, trabajo__tipo=Trabajo.Tipo.TEXTO))
+    if not resultado:
+        raise Http404
+    if request.method == "GET":
+        registrar(Operacion.DESCARGAR_RESULTADO, request=request, trabajo=t.pk, tipo=t.tipo)
+    cabeceras = {"Content-Disposition": f'attachment; filename="resultado-{str(pk)[:8]}.txt"'}
+    return HttpResponse(resultado["texto"], content_type="text/plain; charset=utf-8", headers=cabeceras)
 
 
 @usuario
@@ -30,7 +72,19 @@ def detalle(request, pk):
         tabla_hasta = (
             Correspondencias.objects.vigentes().filter(trabajo=t).values_list("caduca", flat=True).first()
         )
-    contexto = {"trabajo": t, "documentos": t.documentos.all(), "tabla_hasta": tabla_hasta}
+    documentos = list(t.documentos.all())
+    contexto = {
+        "trabajo": t,
+        "documentos": documentos,
+        "tabla_hasta": tabla_hasta,
+        "datos": _recuento(documentos),
+    }
+    if t.estado == Trabajo.Estado.BORRADOR:
+        return redirect(t.tipo, t.pk, "contenido")
+    if t.tipo == Trabajo.Tipo.TEXTO:
+        titulos = [p.titulo for p in AsistenteTexto.pasos] + [AsistenteTexto.resultado]
+        contexto["pasos"] = estados(titulos, len(titulos) - 1)
+        contexto["resultado"] = _partes(_resultado(documentos[0])) if documentos else None
     return render(request, "trabajos/detalle.html", contexto)
 
 
@@ -64,7 +118,7 @@ def correspondencias(request, pk):
     if request.method == "GET":
         registrar(Operacion.DESCARGAR_CORRESPONDENCIAS, request=request, trabajo=pk)
     nombre = f"correspondencias-{str(pk)[:8]}.csv"
-    cabeceras = {"Content-Disposition": f'attachment; filename="{nombre}"', "Cache-Control": "no-store"}
+    cabeceras = {"Content-Disposition": f'attachment; filename="{nombre}"'}
     return HttpResponse(datos, content_type="text/csv; charset=utf-8", headers=cabeceras)
 
 
