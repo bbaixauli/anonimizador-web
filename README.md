@@ -32,6 +32,8 @@ La cuenta para buscar usuarios es `cn=consulta,dc=ejemplo,dc=test`, y la de admi
 
 Requiere [uv](https://docs.astral.sh/uv/), Tesseract con los datos de español y, para compilar `python-ldap`, un compilador de C y las cabeceras de OpenLDAP y SASL (en Debian, `gcc libldap-dev libsasl2-dev`).
 
+Opcionalmente, LibreOffice: las pruebas de `tests/test_libreoffice.py` abren con él los resultados de Word, PowerPoint y Excel, y se omiten si no está instalado (en la integración continua, no).
+
 ```sh
 uv sync
 uv run playwright install chromium  # para los tests de la interfaz
