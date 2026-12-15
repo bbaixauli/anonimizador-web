@@ -197,7 +197,7 @@ def test_formulario_con_varios_ficheros():
     form = Ficheros(files={"ficheros": [fichero(pdf(), "a.pdf"), fichero(b"hola", "falso.pdf")]})
     assert not form.is_valid()
     assert form.errors["ficheros"] == [
-        "«falso.pdf» no es un PDF. Solo se admiten documentos PDF, sea cual sea su extensión."
+        "«falso.pdf» no tiene un formato admitido. Se admiten PDF, TXT, CSV, Markdown, JPG, PNG y TIFF, comprobados por su contenido; los de texto, en UTF-8, UTF-16 o Windows-1252."
     ]
     assert Ficheros(files={}).errors["ficheros"] == ["Elige al menos un documento."]
 

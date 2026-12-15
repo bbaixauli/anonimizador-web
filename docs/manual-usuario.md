@@ -55,10 +55,22 @@ Las páginas escaneadas se leen con reconocimiento de texto. Si alguna se lee co
 - Antes de entregarlo, se vuelve a leer el resultado en todos sus elementos, incluidas las imágenes. Si aún aparece algún dato, **no se entrega**: el trabajo falla y explica qué hacer, normalmente probar con el modo seguro.
 - Un documento firmado electrónicamente pierde la firma, porque se modifica.
 
+## Otros formatos
+
+Además de PDF, los asistentes de documento y de lote, y la API, admiten estos formatos. Se reconocen por su contenido. El resultado se entrega en el mismo formato.
+
+| Formato | Cómo se trata |
+| --- | --- |
+| TXT y Markdown | Como un texto. Se detecta la codificación (UTF-8, UTF-16 o Windows-1252) y el resultado se guarda en la misma; si algún sustituto no cabe en ella, en UTF-8 |
+| CSV | Se trata cada celda, pero se analiza todo junto para tener contexto. El resultado conserva el separador, las filas y las columnas. Se comprueba antes de entregarlo |
+| JPG, PNG y TIFF (de varias páginas) | Se lee el texto con OCR y los datos se tapan **en los píxeles**. La imagen se rehace desde cero: no conserva ningún metadato (EXIF, XMP, comentarios ni miniaturas) y se verifica tal como se entrega. La calidad puede bajar un poco |
+
+Las opciones de modo seguro y de capa de texto no se aplican a estos formatos: una imagen se trata siempre en modo seguro.
+
 ## Varios documentos: lotes
 
 1. En el menú, elige «Anonimizar un lote».
-2. Sube los documentos, hasta 100. Puedes subirlos en varias veces con «Subir y elegir más».
+2. Sube los documentos, hasta 100, en cualquiera de los formatos admitidos. Puedes subirlos en varias veces con «Subir y elegir más».
 3. Elige la configuración, igual que para un documento. Al pseudonimizar, puedes usar el mismo seudónimo para el mismo dato en todos los documentos, o seudónimos distintos en cada uno.
 4. Los documentos se procesan de uno en uno o de dos en dos, para no retrasar a las demás personas. Puedes cerrar la página: el trabajo continúa.
 5. Al terminar, descarga un ZIP con:

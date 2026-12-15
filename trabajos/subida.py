@@ -1,4 +1,4 @@
-"""Recepción de documentos: solo se acepta un PDF que se pueda tratar, sin fiarse de la extensión."""
+"""Recepción de documentos: solo se acepta un formato que se pueda tratar, reconocido por su contenido."""
 
 import re
 from dataclasses import dataclass
@@ -8,6 +8,7 @@ from django.utils.translation import gettext_lazy as _
 from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
 from motor.aislado import Limite, ejecutar
+from motor.formatos import FORMATOS, decodificar, reconocer
 from parametros.valores import leer
 
 from . import antivirus
@@ -15,7 +16,11 @@ from .models import Contenido, Documento, Trabajo
 
 MOTIVOS = {
     "tamano": _("ocupa más de %(mb)s MB."),
-    "tipo": _("no es un PDF. Solo se admiten documentos PDF, sea cual sea su extensión."),
+    "tipo": _(
+        "no tiene un formato admitido. Se admiten PDF, TXT, CSV, Markdown, JPG, PNG y TIFF, comprobados por su "
+        "contenido; los de texto, en UTF-8, UTF-16 o Windows-1252."
+    ),
+    "caracteres": _("tiene %(n)s caracteres y el máximo es %(max)s. Divídelo en varios ficheros."),
     "cifrado": _("está protegido con contraseña. Guárdalo sin contraseña y vuelve a subirlo."),
     "danado": _("está dañado o no se puede leer. Prueba a abrirlo y guardarlo de nuevo como PDF."),
     "vacio": _("no tiene páginas o están en blanco."),
@@ -44,6 +49,7 @@ class Aceptado:
     nombre: str
     datos: bytes
     paginas: int
+    formato: str = "pdf"
 
 
 def es_pdf(cabecera: bytes) -> bool:
@@ -58,7 +64,8 @@ def validar(fichero, request=None) -> Aceptado:
         if fichero.size > documentos.tamano * 1024**2:
             raise Rechazo("tamano", mb=documentos.tamano)
         datos = fichero.read()
-        if not es_pdf(datos):
+        formato = reconocer(datos, fichero.name or "")
+        if formato is None:
             raise Rechazo("tipo")
         if antivirus.activo():
             try:
@@ -67,25 +74,35 @@ def validar(fichero, request=None) -> Aceptado:
                 raise Rechazo("antivirus") from None
             if amenaza:
                 raise Rechazo("virus", amenaza=amenaza)
-        try:
-            analisis = ejecutar(
-                "motor.pdf:analizar",
-                datos,
-                memoria_mb=proceso.memoria,
-                segundos=min(proceso.tiempo, ESPERA_INICIAL),
-            )
-        except Limite:
-            raise Rechazo("complejo") from None
-        if problema := analisis.get("problema"):
-            raise Rechazo(problema)
-        if analisis["paginas"] > documentos.paginas:
-            raise Rechazo("paginas", n=analisis["paginas"], max=documentos.paginas)
+        if FORMATOS[formato].clase == "texto":
+            texto = decodificar(datos)[0]
+            if len(texto) > documentos.caracteres:
+                raise Rechazo("caracteres", n=len(texto), max=documentos.caracteres)
+            if not texto.strip():
+                raise Rechazo("vacio")
+            paginas = 0  # el uso de un texto se cuenta en caracteres
+        else:
+            modulo = "motor.pdf" if formato == "pdf" else "motor.imagenes"
+            try:
+                analisis = ejecutar(
+                    f"{modulo}:analizar",
+                    datos,
+                    memoria_mb=proceso.memoria,
+                    segundos=min(proceso.tiempo, ESPERA_INICIAL),
+                )
+            except Limite:
+                raise Rechazo("complejo") from None
+            if problema := analisis.get("problema"):
+                raise Rechazo(problema)
+            paginas = analisis["paginas"]
+            if paginas > documentos.paginas:
+                raise Rechazo("paginas", n=paginas, max=documentos.paginas)
     except Rechazo as r:
         # Sin el nombre del fichero, que puede contener datos personales.
         extra = {"amenaza": re.sub(r"[^\w.:-]", "_", r.datos["amenaza"])[:80]} if r.codigo == "virus" else {}
         registrar(Operacion.RECHAZAR_FICHERO, Resultado.RECHAZADO, request=request, motivo=r.codigo, **extra)
         raise
-    return Aceptado(fichero.name or "", datos, analisis["paginas"])
+    return Aceptado(fichero.name or "", datos, paginas, formato)
 
 
 def guardar(trabajo: Trabajo, aceptados: list[Aceptado]) -> list[Documento]:
@@ -93,7 +110,7 @@ def guardar(trabajo: Trabajo, aceptados: list[Aceptado]) -> list[Documento]:
     inicio = trabajo.documentos.count()
     creados = []
     for i, a in enumerate(aceptados, start=inicio + 1):
-        d = Documento.objects.create(trabajo=trabajo, orden=i, paginas=a.paginas)
+        d = Documento.objects.create(trabajo=trabajo, orden=i, paginas=a.paginas, formato=a.formato)
         d.guardar(Contenido.Tipo.NOMBRE, a.nombre)
         d.guardar(Contenido.Tipo.ORIGINAL, a.datos)
         creados.append(d)

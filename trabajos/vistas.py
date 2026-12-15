@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from auditoria.models import Operacion
 from auditoria.registro import registrar
 from catalogo.predefinidos import NOMBRES
+from motor.formatos import FORMATOS
 from motor.limpieza import nombre_de_salida
 from nucleo.asistente import estados
 from usuarios.roles import Permiso
@@ -80,9 +81,13 @@ def descargar_documento(request, pk, orden):
         raise Http404
     if request.method == "GET":
         registrar(Operacion.DESCARGAR_RESULTADO, request=request, trabajo=t.pk, tipo=t.tipo, orden=d.orden)
-    nombre = nombre_de_salida(d.orden, t.configuracion.get("procedimiento", ""))
-    cabeceras = {"Content-Disposition": f'attachment; filename="{nombre}"'}
-    return HttpResponse(pdf, content_type="application/pdf", headers=cabeceras)
+    formato = FORMATOS[d.formato]
+    nombre = nombre_de_salida(d.orden, t.configuracion.get("procedimiento", ""), formato.extension)
+    cabeceras = {
+        "Content-Disposition": f'attachment; filename="{nombre}"',
+        "X-Content-Type-Options": "nosniff",
+    }
+    return HttpResponse(pdf, content_type=formato.tipo, headers=cabeceras)
 
 
 FILTROS_ESTADO = {

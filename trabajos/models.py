@@ -214,6 +214,7 @@ class Documento(models.Model):
     latido = models.DateTimeField(null=True)
     encolado = models.DateTimeField(null=True)
     paginas = models.PositiveIntegerField(default=0)  # las de un PDF, contadas al subirlo
+    formato = models.CharField(max_length=10, default="pdf")  # ver `motor.formatos`
 
     class Meta:
         ordering = ["orden"]  # noqa: RUF012

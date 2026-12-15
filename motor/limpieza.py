@@ -47,11 +47,10 @@ SOBRANTES = (
 IMAGEN_MINIMA = 12  # píxeles del lado menor para leerla con OCR
 
 
-def nombre_de_salida(orden: int, procedimiento: str) -> str:
+def nombre_de_salida(orden: int, procedimiento: str, extension: str = "pdf") -> str:
     """Nombre del fichero resultante. No usa el original, que puede contener datos personales."""
-    return (
-        f"documento-{orden:03d}-{'pseudonimizado' if procedimiento == 'pseudonimizar' else 'anonimizado'}.pdf"
-    )
+    tratado = "pseudonimizado" if procedimiento == "pseudonimizar" else "anonimizado"
+    return f"documento-{orden:03d}-{tratado}.{extension}"
 
 
 # --- Imágenes

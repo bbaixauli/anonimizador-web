@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from catalogo.predefinidos import NOMBRES
+from motor.formatos import FORMATOS
 from motor.limpieza import nombre_de_salida
 
 from .models import Contenido, Documento, Trabajo
@@ -59,7 +60,7 @@ def informe(trabajo: Trabajo, nombres: dict[str, str]) -> bytes:
             [
                 d.orden,
                 d.get_estado_display(),
-                nombre_de_salida(d.orden, procedimiento) if incluido else "",
+                nombre_de_salida(d.orden, procedimiento, FORMATOS[d.formato].extension) if incluido else "",
                 datos,
                 detalle,
             ]
@@ -77,12 +78,17 @@ def generar(trabajo: Trabajo, nombres: dict[str, str]) -> Iterator[bytes]:
         z.writestr(info, informe(trabajo, nombres))
         yield tubo.vaciar()
         terminados = trabajo.documentos.filter(estado=Documento.Estado.TERMINADO).order_by("orden")
-        for d in terminados.only("pk", "orden"):
+        for d in terminados.only("pk", "orden", "formato"):
             pdf = d.abrir(Contenido.Tipo.RESULTADO)
             if pdf is None:
                 continue
-            # Los PDF ya van comprimidos: se guardan tal cual.
-            z.writestr(zipfile.ZipInfo(nombre_de_salida(d.orden, procedimiento), fecha), pdf)
+            # Los PDF y las imágenes ya van comprimidos: se guardan tal cual. Los textos, no.
+            info = zipfile.ZipInfo(
+                nombre_de_salida(d.orden, procedimiento, FORMATOS[d.formato].extension), fecha
+            )
+            if FORMATOS[d.formato].clase == "texto":
+                info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, pdf)
             del pdf
             yield tubo.vaciar()
     yield tubo.vaciar()

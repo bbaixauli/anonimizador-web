@@ -104,7 +104,7 @@ def especificacion(servidor: str) -> dict:
             "title": "Anonimizador: API de lotes",
             "version": "1",
             "description": (
-                "Procesa lotes de documentos PDF con la configuración fijada al crear el token: procedimiento, "
+                "Procesa lotes de documentos (PDF, TXT, CSV, Markdown, JPG, PNG y TIFF) con la configuración fijada al crear el token: procedimiento, "
                 "forma de sustitución, tipos de dato, excepciones, modo seguro y coherencia de seudónimos. Las "
                 "peticiones solo envían los ficheros y no pueden cambiarla. Se aplican las mismas validaciones, "
                 "verificación, límites de uso y plazos de borrado que en la aplicación web.\n\n"
@@ -196,7 +196,7 @@ def especificacion(servidor: str) -> dict:
                     "summary": "Descargar el ZIP con los documentos verificados y el informe",
                     "description": (
                         "Contiene «informe.csv», con el resultado de cada documento por su posición, y "
-                        "«documento-NNN-anonimizado.pdf» (o «-pseudonimizado») de cada documento que ha superado "
+                        "«documento-NNN-anonimizado.pdf» (o «-pseudonimizado», con la extensión de su formato) de cada documento que ha superado "
                         "la verificación. No incluye la tabla de correspondencias."
                     ),
                     "parameters": [lote_id],
