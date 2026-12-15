@@ -21,7 +21,11 @@ HTMX_OCUPADO = ".htmx-request, .htmx-swapping, .htmx-settling, .htmx-added"
 
 def revisar(page):
     # Mientras HTMX cambia la página, axe puede ver a la vez la parte nueva y la antigua.
-    page.wait_for_function(f"!document.querySelector({HTMX_OCUPADO!r})")
+    # Se pregunta desde aquí: `wait_for_function` evalúa texto en la página, y la política de contenido lo impide.
+    for _ in range(100):
+        if page.evaluate("s => !document.querySelector(s)", HTMX_OCUPADO):
+            break
+        page.wait_for_timeout(50)
     page.evaluate(AXE)  # por el protocolo de depuración: la política de contenido no lo bloquea
     r = page.evaluate("n => axe.run({runOnly: {type: 'tag', values: n}})", NIVELES)
     infracciones = [(v["id"], [n["html"] for n in v["nodes"]]) for v in r["violations"]]
