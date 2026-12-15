@@ -51,6 +51,9 @@ class Trabajo(models.Model):
     terminado = models.DateTimeField(null=True)
     caduca = models.DateTimeField(null=True, db_index=True)
     visto = models.BooleanField(default=False)  # su propietario ya ha consultado el resultado
+    # Lotes creados por la API: solo se accede a ellos con el mismo token.
+    token = models.ForeignKey("api.Token", models.SET_NULL, null=True, related_name="trabajos")
+    idempotencia = models.CharField(max_length=100, blank=True)
     # Cifrado: lo introducido en el asistente y, al enviarlo, los infotipos y las excepciones.
     privado = models.BinaryField(null=True)
 
@@ -59,6 +62,14 @@ class Trabajo(models.Model):
     class Meta:
         ordering = ["-creado"]  # noqa: RUF012
         indexes = [models.Index(fields=["propietario", "-creado"])]  # noqa: RUF012
+        constraints = [  # noqa: RUF012
+            # Repetir la creación de un lote con la misma clave no lo duplica.
+            models.UniqueConstraint(
+                fields=["token", "idempotencia"],
+                condition=~models.Q(idempotencia=""),
+                name="idempotencia_por_token",
+            )
+        ]
 
     def __str__(self):
         return str(self.id)
@@ -309,6 +320,7 @@ class Consumo(models.Model):
     tokens_salida = models.PositiveIntegerField(default=0)
     llamadas = models.PositiveIntegerField(default=0)
     segundos = models.FloatField(default=0)
+    token = models.UUIDField(null=True, db_index=True)  # si el trabajo se creó con la API
 
     class Meta:
         indexes = [models.Index(fields=["usuario", "fecha"]), models.Index(fields=["fecha"])]  # noqa: RUF012

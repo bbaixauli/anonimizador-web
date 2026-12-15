@@ -183,3 +183,5 @@ table.estrecha { width: auto; min-width: min(100%, 24rem); }
 .filtros .acciones { margin: 0 0 1.5rem; }
 .paginacion ul { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; }
 .cabecera .insignia { background: #fff; color: var(--principal); }
+
+input.token { width: 100%; max-width: 40rem; font-family: monospace; }

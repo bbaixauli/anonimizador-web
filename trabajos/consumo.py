@@ -35,7 +35,7 @@ class Superado:
     @property
     def mensaje(self) -> str:
         ambito, medida, periodo = self.clave.split("_")
-        quien = _("tuyo") if ambito == "usuario" else _("de toda la aplicación")
+        quien = {"usuario": _("tuyo"), "token": _("del token")}.get(ambito, _("de toda la aplicación"))
         return _("Se supera el límite %(quien)s de %(medida)s de %(periodo)s.") % {
             "quien": quien,
             "medida": str(MEDIDAS[medida]).lower(),
@@ -103,9 +103,29 @@ def reservar(trabajo: Trabajo) -> list[Superado]:
         superados = _superados(trabajo.propietario_id, len(documentos), sum(p for _, p in documentos))
         if superados and configuracion.modo == "bloqueo":
             raise LimiteSuperado(superados)
+    if trabajo.token_id:
+        # Los límites propios de un token se aplican siempre y bloquean.
+        token = trabajo.token
+        type(token).objects.select_for_update().filter(pk=token.pk).exists()
+        propios = [
+            Superado(f"token_documentos_{periodo}")
+            for periodo, limite in (("dia", token.documentos_dia), ("mes", token.documentos_mes))
+            if limite
+            and totales(Consumo.objects.filter(token=token.pk, fecha__gte=inicio(periodo)))["documentos"]
+            + len(documentos)
+            > limite
+        ]
+        if propios:
+            raise LimiteSuperado(propios)
     Consumo.objects.bulk_create(
         [
-            Consumo(usuario_id=trabajo.propietario_id, trabajo=trabajo.pk, documento=pk, paginas=p)
+            Consumo(
+                usuario_id=trabajo.propietario_id,
+                trabajo=trabajo.pk,
+                documento=pk,
+                paginas=p,
+                token=trabajo.token_id,
+            )
             for pk, p in documentos
         ]
     )

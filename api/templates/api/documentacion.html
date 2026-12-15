@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "API de lotes" %}{% endblock %}
+{% block contenido %}
+<h1>{% translate "API de lotes" %}</h1>
+{% if not activa %}<div class="aviso aviso-warning"><p>{% translate "La API no está activada en esta instalación." %}</p></div>{% endif %}
+<p>{% translate "Permite enviar lotes de documentos PDF desde otra aplicación. La configuración (qué datos ocultar y cómo) se fija al crear el token; las peticiones solo envían los ficheros. Se aplican las mismas comprobaciones, la misma verificación, los mismos límites y los mismos plazos de borrado que en la web." %}</p>
+<p><a href="{% url 'tokens' %}">{% translate "Gestiona tus tokens" %}</a> · <a href="{% url 'openapi' %}">{% translate "Especificación OpenAPI" %}</a></p>
+<h2>{% translate "Autenticación" %}</h2>
+<p>{% translate "Envía el token en la cabecera «Authorization: Bearer …». Deja de funcionar si caduca, si lo revocas o si tu cuenta pierde el acceso a la aplicación." %}</p>
+<h2>{% translate "Enviar un lote" %}</h2>
+<pre><code>curl -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: envio-001" \
+     -F ficheros=@uno.pdf -F ficheros=@dos.pdf {{ request.scheme }}://{{ request.get_host }}{% url 'api_lotes' %}</code></pre>
+<p>{% translate "Si algún fichero no se admite, no se crea el lote y la respuesta indica cuáles por su posición. Repetir la petición con la misma «Idempotency-Key» devuelve el lote ya creado." %}</p>
+<h2>{% translate "Consultar el estado y descargar" %}</h2>
+<pre><code>curl -H "Authorization: Bearer $TOKEN" {{ request.scheme }}://{{ request.get_host }}/api/v1/lotes/ID/
+curl -H "Authorization: Bearer $TOKEN" -o lote.zip {{ request.scheme }}://{{ request.get_host }}/api/v1/lotes/ID/zip/
+curl -X DELETE -H "Authorization: Bearer $TOKEN" {{ request.scheme }}://{{ request.get_host }}/api/v1/lotes/ID/</code></pre>
+<p>{% translate "El ZIP contiene un informe y los documentos que han superado la verificación, nombrados por su posición. No incluye la tabla de correspondencias. DELETE cancela el lote si está en proceso y borra sus datos." %}</p>
+<h2>{% translate "Errores" %}</h2>
+<p>{% translate "Las respuestas de error son JSON con un código y un mensaje, y nunca incluyen el contenido ni los nombres de los ficheros." %}</p>
+<ul>{% for codigo, mensaje in mensajes %}<li><code>{{ codigo }}</code>: {{ mensaje }}</li>{% endfor %}</ul>
+{% endblock %}

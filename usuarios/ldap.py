@@ -1,9 +1,11 @@
 """Acceso con las credenciales corporativas."""
 
+from django.conf import settings
 from django.contrib.auth.models import Group
+from django.core.cache import cache
 from django.db import transaction
 from django.dispatch import receiver
-from django_auth_ldap.backend import LDAPBackend, ldap_error
+from django_auth_ldap.backend import LDAPBackend, _LDAPUser, ldap_error
 
 from .models import Usuario
 from .roles import DAN_ACCESO, PERMISOS, Rol, normalizar_dn
@@ -67,3 +69,32 @@ AccesoLDAP.default_settings = {"ATRIBUTO_USUARIO": "uid", "GRUPOS_POR_ROL": {}}
 def _avisar(sender, exception, **kwargs):
     """Por defecto, un fallo del directorio se confunde con una contraseña incorrecta."""
     raise ServicioNoDisponible from exception
+
+
+VIGENCIA = 300  # segundos que se da por buena la comprobación en el directorio
+
+
+def sigue_con_acceso(usuario: Usuario, rol: Rol = Rol.USUARIO) -> bool:
+    """La cuenta sigue en el directorio y en un grupo del rol. Para lo que no pasa por el acceso con contraseña,
+    como los tokens de la API: una baja en el directorio debe cortar también ese acceso.
+
+    El resultado se guarda unos minutos para no consultar el directorio en cada petición. Las cuentas locales
+    (sin directorio) dependen solo de que estén activas.
+    """
+    if not usuario.is_active:
+        return False
+    if not getattr(settings, "AUTH_LDAP_SERVER_URI", "") or usuario.has_usable_password():
+        return usuario.groups.filter(name=rol).exists()
+    clave = f"acceso-ldap:{usuario.pk}:{rol}"
+    if cache.get(clave):
+        return True
+    backend = AccesoLDAP()
+    try:
+        ldap_user = _LDAPUser(backend, username=usuario.username)
+        vigente = ldap_user.dn is not None and rol in backend._roles(ldap_user)
+    except ServicioNoDisponible:
+        vigente = False
+    # Solo se guarda lo positivo: si el directorio no responde, se deniega y se vuelve a preguntar enseguida.
+    if vigente:
+        cache.set(clave, True, VIGENCIA)
+    return vigente

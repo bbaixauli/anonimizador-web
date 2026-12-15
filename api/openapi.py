@@ -1,0 +1,214 @@
+"""Especificación OpenAPI 3.1 de la API de lotes."""
+
+ERROR = {
+    "type": "object",
+    "required": ["error"],
+    "properties": {
+        "error": {
+            "type": "object",
+            "required": ["codigo", "mensaje"],
+            "properties": {
+                "codigo": {"type": "string", "examples": ["ficheros_rechazados"]},
+                "mensaje": {"type": "string"},
+                "documentos": {
+                    "type": "array",
+                    "description": "Documentos rechazados, por su posición en el envío (desde 1).",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "posicion": {"type": "integer"},
+                            "motivo": {"type": "string", "examples": ["tipo", "tamano", "cifrado", "virus"]},
+                            "mensaje": {"type": "string"},
+                        },
+                    },
+                },
+                "limites": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "examples": [["usuario_documentos_dia"]],
+                },
+                "maximo": {"type": "integer"},
+            },
+        }
+    },
+}
+
+DOCUMENTO = {
+    "type": "object",
+    "properties": {
+        "posicion": {
+            "type": "integer",
+            "description": "Posición en el lote, desde 1. Da nombre al fichero del ZIP.",
+        },
+        "estado": {"type": "string", "enum": ["en_cola", "en_proceso", "terminado", "fallido", "cancelado"]},
+        "progreso": {"type": "integer", "minimum": 0, "maximum": 100},
+        "error": {
+            "type": ["object", "null"],
+            "properties": {"codigo": {"type": "string"}, "mensaje": {"type": "string"}},
+        },
+        "avisos": {"type": "array", "items": {"type": "string"}, "examples": [["ocr_baja_confianza"]]},
+        "datos": {
+            "type": "object",
+            "additionalProperties": {"type": "integer"},
+            "description": "Datos ocultados por tipo de dato.",
+            "examples": [{"PERSONA": 3, "DNI": 1}],
+        },
+    },
+}
+
+LOTE = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string", "format": "uuid"},
+        "estado": {
+            "type": "string",
+            "enum": ["en_cola", "en_proceso", "terminado", "parcial", "fallido", "cancelado", "caducado"],
+        },
+        "progreso": {"type": "integer", "minimum": 0, "maximum": 100},
+        "creado": {"type": "string", "format": "date-time"},
+        "terminado": {"type": ["string", "null"], "format": "date-time"},
+        "caduca": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Cuándo se borra el resultado.",
+        },
+        "documentos": {"type": "array", "items": DOCUMENTO},
+        "avisos": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Límites superados en modo aviso.",
+        },
+    },
+}
+
+
+def _respuesta(descripcion, esquema=None, tipo="application/json"):
+    r = {"description": descripcion}
+    if esquema is not None:
+        r["content"] = {tipo: {"schema": esquema}}
+    return r
+
+
+ERRORES = {
+    "401": _respuesta("Falta el token, no existe, ha caducado o se ha revocado.", ERROR),
+    "403": _respuesta("Dirección no permitida o cuenta sin acceso a la aplicación.", ERROR),
+    "503": _respuesta("La API no está activada.", ERROR),
+}
+
+
+def especificacion(servidor: str) -> dict:
+    lote_id = {"name": "id", "in": "path", "required": True, "schema": {"type": "string", "format": "uuid"}}
+    return {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "Anonimizador: API de lotes",
+            "version": "1",
+            "description": (
+                "Procesa lotes de documentos PDF con la configuración fijada al crear el token: procedimiento, "
+                "forma de sustitución, tipos de dato, excepciones, modo seguro y coherencia de seudónimos. Las "
+                "peticiones solo envían los ficheros y no pueden cambiarla. Se aplican las mismas validaciones, "
+                "verificación, límites de uso y plazos de borrado que en la aplicación web.\n\n"
+                "Ejemplo:\n\n"
+                "```sh\n"
+                "curl -H 'Authorization: Bearer anon_…' -H 'Idempotency-Key: envio-2026-001' \\\n"
+                "     -F ficheros=@uno.pdf -F ficheros=@dos.pdf " + servidor + "lotes/\n"
+                "curl -H 'Authorization: Bearer anon_…' " + servidor + "lotes/<id>/\n"
+                "curl -H 'Authorization: Bearer anon_…' -o lote.zip " + servidor + "lotes/<id>/zip/\n"
+                "```"
+            ),
+        },
+        "servers": [{"url": servidor}],
+        "security": [{"token": []}],
+        "components": {
+            "securitySchemes": {
+                "token": {"type": "http", "scheme": "bearer", "description": "Token creado en la aplicación."}
+            },
+            "schemas": {"Lote": LOTE, "Documento": DOCUMENTO, "Error": ERROR},
+        },
+        "paths": {
+            "/lotes/": {
+                "post": {
+                    "summary": "Crear un lote",
+                    "description": (
+                        "Valida todos los ficheros antes de crear el lote: si alguno no se admite, no se crea y la "
+                        "respuesta indica cuáles por su posición. Con la misma «Idempotency-Key», repetir la "
+                        "petición devuelve el lote ya creado en vez de crear otro."
+                    ),
+                    "parameters": [
+                        {
+                            "name": "Idempotency-Key",
+                            "in": "header",
+                            "required": False,
+                            "schema": {"type": "string", "maxLength": 100},
+                        }
+                    ],
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "multipart/form-data": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["ficheros"],
+                                    "properties": {
+                                        "ficheros": {
+                                            "type": "array",
+                                            "items": {"type": "string", "format": "binary"},
+                                        }
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "201": _respuesta("Lote creado y en cola.", {"$ref": "#/components/schemas/Lote"}),
+                        "200": _respuesta(
+                            "Ya existía un lote con esa clave de idempotencia.",
+                            {"$ref": "#/components/schemas/Lote"},
+                        ),
+                        "400": _respuesta("Ningún fichero, demasiados o alguno rechazado.", ERROR),
+                        "429": _respuesta("Se supera un límite de uso.", ERROR),
+                        **ERRORES,
+                    },
+                }
+            },
+            "/lotes/{id}/": {
+                "get": {
+                    "summary": "Consultar el estado de un lote y de cada documento",
+                    "parameters": [lote_id],
+                    "responses": {
+                        "200": _respuesta("Estado del lote.", {"$ref": "#/components/schemas/Lote"}),
+                        "404": _respuesta("No existe o no se creó con este token.", ERROR),
+                        **ERRORES,
+                    },
+                },
+                "delete": {
+                    "summary": "Cancelar el lote, si está en proceso, y borrar todos sus datos",
+                    "parameters": [lote_id],
+                    "responses": {
+                        "204": _respuesta("Borrado."),
+                        "404": _respuesta("No existe o no se creó con este token.", ERROR),
+                        **ERRORES,
+                    },
+                },
+            },
+            "/lotes/{id}/zip/": {
+                "get": {
+                    "summary": "Descargar el ZIP con los documentos verificados y el informe",
+                    "description": (
+                        "Contiene «informe.csv», con el resultado de cada documento por su posición, y "
+                        "«documento-NNN-anonimizado.pdf» (o «-pseudonimizado») de cada documento que ha superado "
+                        "la verificación. No incluye la tabla de correspondencias."
+                    ),
+                    "parameters": [lote_id],
+                    "responses": {
+                        "200": _respuesta("ZIP.", {"type": "string", "format": "binary"}, "application/zip"),
+                        "404": _respuesta("No existe o no se creó con este token.", ERROR),
+                        "409": _respuesta(
+                            "El lote sigue en proceso o ningún documento se ha verificado.", ERROR
+                        ),
+                        **ERRORES,
+                    },
+                }
+            },
+        },
+    }
