@@ -18,8 +18,8 @@ from PIL import Image
 from evaluacion.corpus.__main__ import SALIDA as CORPUS
 from evaluacion.corpus.escaneado import CALIDADES
 from evaluacion.deteccion.__main__ import conectar, modelos_disponibles
-from evaluacion.deteccion.llm import ErrorLLM
 from evaluacion.limpieza.buscar import comprobar_ocr, normalizar
+from motor.llm import ErrorLLM
 
 from .combinar import combinar
 from .medidas import Dato, Medida, cubierta, datos_de_pagina, mascara, medir

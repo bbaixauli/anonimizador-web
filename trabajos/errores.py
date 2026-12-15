@@ -8,6 +8,13 @@ MENSAJES = {
     "modelo_sin_configurar": _("La aplicación no tiene configurado el modelo de detección. Avisa a soporte."),
     "modelo_no_disponible": _("El modelo de detección no responde. Vuelve a intentarlo más tarde."),
     "modelo_respuesta": _("El modelo de detección no ha dado una respuesta válida. Vuelve a intentarlo."),
+    "modelo_rechaza": _("El modelo de detección rechaza la petición. Avisa a soporte."),
+}
+
+AVISOS = {
+    "entidad_no_localizada": _(
+        "El modelo ha señalado algún dato que no se ha encontrado en el texto. Revisa el resultado con atención."
+    ),
 }
 
 

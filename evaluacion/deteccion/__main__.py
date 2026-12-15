@@ -16,9 +16,9 @@ from evaluacion.corpus.__main__ import SALIDA as CORPUS
 from motor import reglas
 from motor.deteccion import combinar
 from motor.infotipos import CONTEXTUALES, INFOTIPOS
+from motor.llm import FORMATOS, DetectorLLM, ErrorLLM, Modelo, Uso
 
 from . import informe
-from .llm import FORMATOS, DetectorLLM, ErrorLLM, Uso
 from .metricas import Resultado
 
 RAIZ = Path(__file__).parents[2]
@@ -94,7 +94,7 @@ def evaluar_llm(casos: list[Caso], detector: DetectorLLM, umbral: float) -> list
         except ErrorLLM as e:
             # En la aplicación el trabajo fallaría entero; aquí cuenta como nada detectado.
             detecciones, combinadas = [], []
-            fallidos.append(f"{c.id}: {e}")
+            fallidos.append(f"{c.id}: {e} {e.detalle}".strip())
             estado = f"FALLO: {e}"
         dt = time.perf_counter() - t0
         segundos += dt
@@ -103,8 +103,8 @@ def evaluar_llm(casos: list[Caso], detector: DetectorLLM, umbral: float) -> list
         ambos.anadir(c.texto, c.anotaciones, combinadas)
     paginas = sum(len(c.texto) for c in casos) / CARACTERES_PAGINA
     comun = dict(  # noqa: C408
-        modelo=detector.modelo, paginas=paginas, tamano=detector.tamano, solape=detector.solape,
-        segundos=segundos, uso=uso, formato=detector.formato, fallidos=fallidos,
+        modelo=detector.modelo.nombre, paginas=paginas, tamano=detector.tamano, solape=detector.solape,
+        segundos=segundos, uso=uso, formato=detector.modelo.formato, fallidos=fallidos,
     )  # fmt: skip
     return [Prueba("LLM", resultado=solo, **comun), Prueba("Reglas + LLM", resultado=ambos, **comun)]
 
@@ -186,8 +186,10 @@ def main() -> None:
             for modelo, tamano, solape in itertools.product(args.modelos, args.fragmentos, args.solapes):
                 print(f"{modelo}, fragmento {tamano}, solape {solape}", file=sys.stderr)
                 detector = DetectorLLM(
-                    cliente, modelo, tamano=tamano, solape=solape, formato=args.formato, parametros=args.parametros,
-                    infotipos=CONTEXTUALES if args.infotipos_llm == "contexto" else tuple(INFOTIPOS),
+                    Modelo(cliente, modelo, formato=args.formato, parametros=args.parametros),
+                    tamano=tamano, solape=solape,
+                    infotipos={i: INFOTIPOS[i].descripcion
+                               for i in (CONTEXTUALES if args.infotipos_llm == "contexto" else INFOTIPOS)},
                     concurrencia=args.concurrencia,
                 )  # fmt: skip
                 pruebas += evaluar_llm(casos, detector, args.umbral)
