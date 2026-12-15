@@ -1,4 +1,5 @@
 import json
+import re
 
 import httpx
 import pytest
@@ -232,7 +233,23 @@ def test_el_progreso_puede_detener_el_analisis():
 
     with pytest.raises(Parar):
         detector(servidor, tamano=50, solape=0).detectar("a " * 500, avanzar)
-    assert len(partes) == 1 and len(peticiones) < 20
+    assert len(partes) == 1 and len(peticiones) == 1
+
+
+@pytest.mark.parametrize("concurrencia", [1, 3])
+def test_tras_un_fallo_no_se_envia_nada_mas(concurrencia):
+    peticiones = []  # el texto de cada fragmento enviado; uno se puede reintentar con otro formato
+
+    def servidor(r):
+        texto = json.loads(r.content)["messages"][1]["content"]
+        peticiones.append(re.sub(r"</?documento-\w+>", "", texto))
+        return httpx.Response(400)
+
+    d = detector(servidor, tamano=50, solape=0)
+    d.concurrencia = concurrencia
+    with pytest.raises(ErrorLLM):
+        d.detectar(" ".join(f"palabra{i}" for i in range(300)))
+    assert 1 <= len(set(peticiones)) <= concurrencia
 
 
 def test_infotipos_propios():
