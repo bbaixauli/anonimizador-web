@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% if actual %}{{ actual.nombre }}{% else %}{% translate "Nueva lista de excepciones" %}{% endif %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  {% include "lateral.html" %}
+  <div>
+    <h1>{% if actual %}{{ actual.nombre }}{% else %}{% translate "Nueva lista de excepciones" %}{% endif %}</h1>
+    <p>{% translate "Exceptuar términos frecuentes puede dejar visibles datos personales: usa los más concretos posible." %}</p>
+    {% translate "Guardar" as boton %}
+    {% include "formulario.html" %}
+  </div>
+</div>
+{% endblock %}

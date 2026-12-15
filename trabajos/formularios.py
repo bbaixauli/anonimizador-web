@@ -84,8 +84,14 @@ class QueOcultar(forms.Form):
         widget=forms.CheckboxSelectMultiple,
         error_messages={"required": _("Elige al menos un tipo de dato.")},
     )
+    listas = forms.MultipleChoiceField(
+        label=_("Listas de excepciones"),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text=_("Sus términos no se ocultarán."),
+    )
     excepciones = forms.CharField(
-        label=_("Excepciones"),
+        label=_("Otras excepciones"),
         required=False,
         max_length=20_000,
         widget=forms.Textarea(attrs={"rows": 5}),
@@ -95,8 +101,13 @@ class QueOcultar(forms.Form):
         ),
     )
 
-    def __init__(self, *args, disponibles: list[tuple[str, dict[str, dict]]], **kw):
+    def __init__(self, *args, disponibles: list[tuple[str, dict[str, dict]]], listas=(), **kw):
+        """`listas`: las listas de excepciones que se pueden elegir, como pares de identificador y nombre."""
         super().__init__(*args, **kw)
+        if listas:
+            self.fields["listas"].choices = listas
+        else:
+            del self.fields["listas"]
         campo = self.fields["infotipos"]
         campo.choices = [
             (g, [(c, d["nombre"]) for c, d in infotipos.items()]) for g, infotipos in disponibles

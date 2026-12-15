@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% if global %}{% translate "Excepciones globales" %}{% else %}{% translate "Mis excepciones" %}{% endif %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  {% include "lateral.html" %}
+  <div>
+    <h1>{% if global %}{% translate "Excepciones globales" %}{% else %}{% translate "Mis excepciones" %}{% endif %}</h1>
+    <p>{% if global %}{% translate "Listas de términos que no se ocultan. Todas las personas pueden elegirlas en los asistentes." %}{% else %}{% translate "Listas de términos que no se deben ocultar, como nombres de organismos. Solo las ves tú." %}{% endif %}</p>
+    {% if listas %}
+    <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-tabla">
+    <table>
+      <caption id="titulo-tabla" class="oculto">{% translate "Listas de excepciones" %}</caption>
+      <thead><tr><th scope="col">{% translate "Nombre" %}</th><th scope="col" class="numero">{% translate "Términos" %}</th><th scope="col"><span class="oculto">{% translate "Acciones" %}</span></th></tr></thead>
+      <tbody>
+      {% for l, n in listas %}
+      <tr>
+        <th scope="row">{{ l.nombre }}</th>
+        <td class="numero">{{ n }}</td>
+        <td><a href="{% if global %}{% url 'lista_globales' l.pk %}{% else %}{% url 'lista' l.pk %}{% endif %}">{% translate "Modificar" %}<span class="oculto"> {{ l.nombre }}</span></a>
+          · <a href="{% if global %}{% url 'borrar_lista_globales' l.pk %}{% else %}{% url 'borrar_lista' l.pk %}{% endif %}">{% translate "Borrar" %}<span class="oculto"> {{ l.nombre }}</span></a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p>{% translate "Todavía no hay ninguna." %}</p>
+    {% endif %}
+    <p><a class="boton" href="{% if global %}{% url 'lista_globales' %}{% else %}{% url 'lista' %}{% endif %}">{% translate "Crear una lista" %}</a></p>
+  </div>
+</div>
+{% endblock %}

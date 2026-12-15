@@ -38,7 +38,10 @@ def detectar(
     por_modelo, uso = [], Uso()
     if descripciones:  # basta con las reglas si solo se buscan infotipos propios con formato o términos
         por_modelo, uso = modelo.detectar(texto, configuracion, descripciones, avanzar)
-    excepciones = [Excepcion(**e) for e in privado["excepciones"]]
+    excepciones = [
+        Excepcion(**(e | {"infotipos": frozenset(e["infotipos"]) if e.get("infotipos") else None}))
+        for e in privado["excepciones"]
+    ]
     avisos = ["entidad_no_localizada"] if uso.no_localizadas else []
     return analizar(texto, por_reglas, por_modelo, excepciones=excepciones), avisos
 

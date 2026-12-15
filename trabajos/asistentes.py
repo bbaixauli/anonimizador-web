@@ -6,6 +6,7 @@ from django.utils.translation import gettext_lazy as _
 from auditoria.models import Operacion
 from auditoria.registro import registrar
 from catalogo.infotipos import disponibles, todos
+from catalogo.models import ListaExcepciones
 from nucleo.asistente import Asistente, Paso
 
 from .formularios import FormaDeOcultar, QueOcultar, Texto
@@ -34,7 +35,15 @@ class AsistenteTrabajo(Asistente):
 
     def formulario(self, paso, datos=None, anteriores=None):
         if paso.formulario is QueOcultar:
-            return QueOcultar(datos, disponibles=disponibles(self.request.user))
+            listas = ListaExcepciones.objects.visibles(self.request.user)
+            return QueOcultar(
+                datos,
+                disponibles=disponibles(self.request.user),
+                listas=[
+                    (str(x.pk), f"{x.nombre} ({_('global')})" if x.propietario_id is None else x.nombre)
+                    for x in listas
+                ],
+            )
         return super().formulario(paso, datos, anteriores)
 
     def leer(self) -> dict:
@@ -69,7 +78,14 @@ class AsistenteTrabajo(Asistente):
                 t.guardar_privado(
                     {
                         "infotipos": {c: elegibles[c] for c in datos["infotipos"]},
-                        "excepciones": [{"termino": e} for e in datos["excepciones"]],
+                        "excepciones": [{"termino": e} for e in datos["excepciones"]]
+                        + [
+                            e
+                            for x in ListaExcepciones.objects.visibles(self.request.user).filter(
+                                pk__in=datos.get("listas", [])
+                            )
+                            for e in x.excepciones()
+                        ],
                     }
                 )
                 t.enviar(limpios["modo"]["modo"])

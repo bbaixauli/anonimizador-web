@@ -18,7 +18,10 @@ def descripcion_para_el_modelo(datos: dict) -> str:
 
 
 def disponibles(usuario) -> list[tuple[str, dict[str, dict]]]:
-    """Por grupos: los predefinidos que no se han desactivado y los propios activos, globales o de la persona."""
+    """Por grupos: los predefinidos que no se han desactivado y los propios activos, globales o de la persona.
+
+    Sin `usuario`, solo los globales.
+    """
     desactivados = set(leer("infotipos").desactivados)
     grupos = []
     for grupo, infotipos in GRUPOS:
@@ -30,7 +33,10 @@ def disponibles(usuario) -> list[tuple[str, dict[str, dict]]]:
         if elegibles:
             grupos.append((str(grupo), elegibles))
     propios = {}
-    for i in InfotipoPropio.objects.visibles(usuario).filter(activo=True):
+    propios_visibles = (
+        InfotipoPropio.objects.visibles(usuario) if usuario else InfotipoPropio.objects.del_ambito(None)
+    )
+    for i in propios_visibles.filter(activo=True):
         d = i.abrir()
         propios[i.codigo] = {
             "nombre": i.nombre,

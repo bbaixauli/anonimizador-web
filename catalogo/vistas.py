@@ -3,6 +3,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 from django.views.decorators.http import require_http_methods, require_safe
 
 from auditoria.models import Operacion
@@ -14,9 +15,10 @@ from trabajos import modelo
 from trabajos.errores import ErrorProceso
 from usuarios.roles import Permiso
 
-from .formularios import FormularioInfotipo
-from .infotipos import descripcion_para_el_modelo
-from .models import InfotipoPropio
+from .formularios import FormularioInfotipo, FormularioLista
+from .importar import genericos
+from .infotipos import descripcion_para_el_modelo, disponibles
+from .models import InfotipoPropio, ListaExcepciones
 from .plantillas import PLANTILLAS
 
 
@@ -107,18 +109,105 @@ def infotipo(request, pk=None, global_=False):
     return render(request, "catalogo/infotipo.html", contexto | {"form": form})
 
 
-@require_http_methods(["GET", "HEAD", "POST"])
-def borrar_infotipo(request, pk, global_=False):
+def _borrar(request, modelo, pk, global_, operacion, lista: str, mensaje: str):
     propietario = _ambito(request, global_)
-    i = get_object_or_404(InfotipoPropio.objects.del_ambito(propietario), pk=pk)
+    elemento = get_object_or_404(modelo.objects.del_ambito(propietario), pk=pk)
     if request.method == "POST":
         with transaction.atomic():
-            i.delete()
-            registrar(Operacion.BORRAR_INFOTIPO, request=request, motivo="global" if global_ else "personal")
-        messages.success(request, _("El tipo de dato se ha borrado. Los trabajos ya hechos no cambian."))
-        return redirect(_vista(global_, "infotipos"))
+            elemento.delete()
+            registrar(operacion, request=request, motivo="global" if global_ else "personal")
+        messages.success(request, mensaje)
+        return redirect(_vista(global_, lista))
     return render(
         request,
         "catalogo/borrar.html",
-        _contexto(request, global_, elemento=i, volver=_vista(global_, "infotipos")),
+        _contexto(request, global_, elemento=elemento, volver=_vista(global_, lista)),
     )
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def borrar_infotipo(request, pk, global_=False):
+    mensaje = _("El tipo de dato se ha borrado. Los trabajos ya hechos no cambian.")
+    return _borrar(request, InfotipoPropio, pk, global_, Operacion.BORRAR_INFOTIPO, "infotipos", mensaje)
+
+
+@require_safe
+def listas(request, global_=False):
+    propietario = _ambito(request, global_)
+    filas = [
+        (lista, len(lista.abrir().get("terminos", [])))
+        for lista in ListaExcepciones.objects.del_ambito(propietario)
+    ]
+    return render(request, "catalogo/listas.html", _contexto(request, global_, listas=filas))
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def lista(request, pk=None, global_=False):
+    propietario = _ambito(request, global_)
+    existentes = ListaExcepciones.objects.del_ambito(propietario)
+    actual = get_object_or_404(existentes, pk=pk) if pk else None
+    # La administración puede limitar una lista global a cualquier tipo de dato global o predefinido.
+    opciones = {"disponibles": disponibles(request.user if not global_ else None), "existentes": existentes}
+    if request.method == "POST":
+        form = FormularioLista(request.POST, request.FILES, actual=actual, **opciones)
+        if form.is_valid():
+            elemento = actual or ListaExcepciones(propietario=propietario)
+            elemento.nombre = form.cleaned_data["nombre"]
+            elemento.poner(form.definicion())
+            with transaction.atomic():
+                elemento.save()
+                registrar(
+                    Operacion.CAMBIAR_LISTA if actual else Operacion.CREAR_LISTA,
+                    request=request,
+                    motivo="global" if global_ else "personal",
+                    registros=len(form.informe.terminos),
+                )
+            _informar(request, form)
+            return redirect(_vista(global_, "listas"))
+    else:
+        form = FormularioLista(
+            initial=FormularioLista.iniciales(actual) if actual else None, actual=actual, **opciones
+        )
+    return render(request, "catalogo/lista.html", _contexto(request, global_, actual=actual, form=form))
+
+
+def _informar(request, form) -> None:
+    informe = form.informe
+    messages.success(
+        request,
+        ngettext(
+            "La lista se ha guardado con %(n)s término.",
+            "La lista se ha guardado con %(n)s términos.",
+            len(informe.terminos),
+        )
+        % {"n": len(informe.terminos)},
+    )
+    if informe.duplicados:
+        messages.info(
+            request,
+            ngettext(
+                "Se ha descartado %(n)s término repetido.",
+                "Se han descartado %(n)s términos repetidos.",
+                informe.duplicados,
+            )
+            % {"n": informe.duplicados},
+        )
+    if informe.errores:
+        messages.warning(
+            request, _("No se han importado algunas líneas: %(e)s") % {"e": " ".join(informe.errores[:10])}
+        )
+    if dudosos := genericos(informe.terminos, form.cleaned_data["completa"]):
+        messages.warning(
+            request,
+            _(
+                "Revisa estos términos: son muy cortos o muy frecuentes, y pueden dejar visibles datos que sí habría "
+                "que ocultar: %(t)s"
+            )
+            % {"t": ", ".join(dudosos[:15])},
+        )
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def borrar_lista(request, pk, global_=False):
+    mensaje = _("La lista se ha borrado. Los trabajos ya hechos no cambian.")
+    return _borrar(request, ListaExcepciones, pk, global_, Operacion.BORRAR_LISTA, "listas", mensaje)
