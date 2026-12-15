@@ -16,8 +16,28 @@ def motivo(e) -> str:
     """Por qué falla el directorio, con su descripción: «Can't contact LDAP server», «Invalid credentials»…"""
     if isinstance(e, ldap.LDAPError) and e.args and isinstance(e.args[0], dict):
         info = e.args[0]
-        return " — ".join(str(info[k]) for k in ("desc", "info") if info.get(k)) or type(e).__name__
+        texto = " — ".join(str(info[k]) for k in ("desc", "info") if info.get(k)) or type(e).__name__
+        if isinstance(e, ldap.NO_SUCH_OBJECT):
+            texto += f" (el directorio solo encuentra hasta «{info.get('matched') or 'la raíz'}»)"
+        return texto
     return type(e).__name__ if e is not None else "desconocido"
+
+
+def bases_inexistentes(conexion) -> list[str]:
+    """Las bases de búsqueda de usuarios y grupos que no existen en el directorio, explicadas."""
+    salida = []
+    for variable, busqueda in (
+        ("LDAP_BASE_USUARIOS", settings.AUTH_LDAP_USER_SEARCH),
+        ("LDAP_BASE_GRUPOS", settings.AUTH_LDAP_GROUP_SEARCH),
+    ):
+        try:
+            conexion.search_s(busqueda.base_dn, ldap.SCOPE_BASE, attrlist=["1.1"])
+        except ldap.NO_SUCH_OBJECT as e:
+            hasta = (e.args[0] if e.args and isinstance(e.args[0], dict) else {}).get("matched") or "la raíz"
+            salida.append(
+                f"{variable} «{busqueda.base_dn}» no existe: el directorio solo encuentra hasta «{hasta}»"
+            )
+    return salida
 
 
 class SinPermiso(Exception):

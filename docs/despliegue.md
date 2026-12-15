@@ -86,7 +86,7 @@ docker compose -f compose.yaml exec web python manage.py comprobar_ldap nombre.u
 | --- | --- |
 | «El usuario o la contraseña no son correctos» | La contraseña, o la búsqueda no encuentra a la persona. En Active Directory, `LDAP_ATRIBUTO_USUARIO=sAMAccountName`; si se entra con `usuario@dominio`, `LDAP_FILTRO_USUARIOS=(userPrincipalName=%(user)s)`. `LDAP_FILTRO_USUARIOS` sustituye a `LDAP_ATRIBUTO_USUARIO`: si se indica, debe buscar por ese atributo. Revisa también `LDAP_BASE_USUARIOS` |
 | «No tiene permiso» | No está en ningún grupo de `LDAP_GRUPOS_*`. Si lo está a través de otro grupo, `LDAP_GRUPOS_ANIDADOS=1`. El grupo principal de Active Directory (Domain Users) no cuenta |
-| «No se puede comprobar» | El directorio no responde o rechaza la cuenta de consulta. El motivo está en el log |
+| «No se puede comprobar» | El directorio no responde, rechaza la cuenta de consulta o no existe una base de búsqueda (`NO_SUCH_OBJECT`: revisa `LDAP_BASE_USUARIOS` y `LDAP_BASE_GRUPOS`). El motivo está en el log, y el comando anterior y «Comprobar la conexión» lo explican |
 
 **No hay conexión con LiteLLM.** El botón «Comprobar la conexión» de la sección «Modelo de lenguaje» de la administración y el log indican la causa:
 

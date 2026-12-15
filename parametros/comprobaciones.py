@@ -10,6 +10,7 @@ from django.core.mail import get_connection
 from django.utils.translation import gettext as _
 
 from motor import red
+from usuarios.ldap import bases_inexistentes, motivo
 
 from .valores import leer
 
@@ -30,6 +31,7 @@ def directorio() -> str:
         if settings.AUTH_LDAP_START_TLS:
             c.start_tls_s()
         c.simple_bind_s(settings.AUTH_LDAP_BIND_DN, settings.AUTH_LDAP_BIND_PASSWORD)
+        bases = bases_inexistentes(c)
         vacios = []
         for grupos in settings.AUTH_LDAP_GRUPOS_POR_ROL.values():
             for dn in grupos:
@@ -40,9 +42,11 @@ def directorio() -> str:
     except ldap.INVALID_CREDENTIALS as e:
         raise Fallo(_("El directorio rechaza la cuenta de consulta.")) from e
     except ldap.LDAPError as e:
-        raise Fallo(_("No hay conexión con el directorio (%(error)s).") % {"error": type(e).__name__}) from e
+        raise Fallo(_("No hay conexión con el directorio (%(error)s).") % {"error": motivo(e)}) from e
     finally:
         c.unbind_s()
+    if bases:
+        raise Fallo("; ".join(bases) + ".")
     if vacios:
         raise Fallo(_("No existen estos grupos: %(grupos)s.") % {"grupos": "; ".join(sorted(vacios))})
     cifrado = settings.AUTH_LDAP_START_TLS or "ldap://" not in settings.AUTH_LDAP_SERVER_URI

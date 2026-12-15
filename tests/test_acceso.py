@@ -396,6 +396,13 @@ def test_comprobar_ldap_explica_por_que_no_entra(settings, monkeypatch):
     settings.AUTH_LDAP_USER_SEARCH = filtro
     salida, error = _comprobar_ldap("ajeno")
     assert not error and "No está en ningún grupo que dé acceso" in salida
+    grupos = settings.AUTH_LDAP_GROUP_SEARCH
+    settings.AUTH_LDAP_GROUP_SEARCH = LDAPSearch(f"ou=otros,{BASE}", grupos.scope, grupos.filterstr)
+    error = _comprobar_ldap("usuario")[1]
+    assert (
+        f"LDAP_BASE_GRUPOS «ou=otros,{BASE}» no existe: el directorio solo encuentra hasta «{BASE}»" in error
+    )
+    settings.AUTH_LDAP_GROUP_SEARCH = grupos
     settings.AUTH_LDAP_SERVER_URI = "ldaps://127.0.0.1:1"
     assert "El directorio no responde: Can't contact LDAP server" in _comprobar_ldap("usuario")[1]
     assert not get_user_model().objects.exists()

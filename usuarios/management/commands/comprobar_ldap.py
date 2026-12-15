@@ -11,7 +11,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django_auth_ldap.backend import _LDAPUser
 
-from usuarios.ldap import AccesoLDAP, ServicioNoDisponible, motivo
+from usuarios.ldap import AccesoLDAP, ServicioNoDisponible, bases_inexistentes, motivo
 from usuarios.roles import DAN_ACCESO
 
 
@@ -27,6 +27,12 @@ class Command(BaseCommand):
             raise CommandError("No hay directorio configurado: falta LDAP_SERVIDOR.")
         backend = AccesoLDAP()
         persona = _LDAPUser(backend, username=usuario)
+        try:
+            bases = bases_inexistentes(persona.connection)
+        except ldap.LDAPError as e:
+            raise CommandError(f"El directorio no responde: {motivo(e)}") from None
+        if bases:
+            raise CommandError("\n".join(bases))
         try:
             dn = persona.dn
         except ServicioNoDisponible as e:

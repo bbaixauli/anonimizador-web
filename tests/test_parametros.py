@@ -3,6 +3,7 @@ import pytest
 from ayuda_ldap import entrar
 from django import forms
 from django.core.exceptions import ValidationError
+from django_auth_ldap.config import LDAPSearch
 
 from auditoria.models import Registro
 from parametros import comprobaciones
@@ -67,6 +68,15 @@ def test_comprobar_el_directorio(settings):
     )
     settings.AUTH_LDAP_GRUPOS_POR_ROL = {"usuario": {"cn=otro,dc=ejemplo,dc=test"}}
     assert "No existen estos grupos: cn=otro" in comprobar("directorio")[1]
+    usuarios = settings.AUTH_LDAP_USER_SEARCH
+    settings.AUTH_LDAP_USER_SEARCH = LDAPSearch(
+        "ou=nadie,dc=ejemplo,dc=test", usuarios.scope, usuarios.filterstr
+    )
+    esperado = (
+        "LDAP_BASE_USUARIOS «ou=nadie,dc=ejemplo,dc=test» no existe: el directorio solo encuentra hasta "
+    )
+    assert comprobar("directorio") == (False, esperado + "«dc=ejemplo,dc=test».")
+    settings.AUTH_LDAP_USER_SEARCH = usuarios
     settings.AUTH_LDAP_BIND_PASSWORD = "clave-secreta"
     assert comprobar("directorio") == (False, "El directorio rechaza la cuenta de consulta.")
 
