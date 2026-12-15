@@ -472,3 +472,236 @@ def trampa_pptx() -> bytes:
         ],
         patron=patron,
     )
+
+
+# --- Excel
+
+X = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+TIPO_X = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+ESPACIOS_X = f'xmlns="{X}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+TIPO_GRAFICO = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
+
+
+def hoja(filas: str, extra: str = "", antes: str = "") -> str:
+    """`antes` va delante de los datos (columnas); `extra`, detrás, en el orden del esquema."""
+    return f"{DECL}<worksheet {ESPACIOS_X}>{antes}<sheetData>{filas}</sheetData>{extra}</worksheet>"
+
+
+def fila(n: int, *celdas: str, atributos: str = "") -> str:
+    return f'<row r="{n}"{atributos}>{"".join(celdas)}</row>'
+
+
+def texto_x(ref: str, texto: str) -> str:
+    return f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{texto}</t></is></c>'
+
+
+def xlsx(hojas: list[tuple[str, str, list]], *, compartidos: list[str] | None = None, libro: str = "",
+         despues: str = "", partes: dict | None = None, tipos: list | None = None,
+         relaciones: list | None = None, paquete: list | None = None, estilos: str = "") -> bytes:  # fmt: skip
+    """`hojas`: (nombre[:estado], XML, relaciones de la hoja). `compartidos`: textos de sharedStrings.xml (XML de
+    cada `<si>`). `libro`: XML del libro delante de `<sheets>`; `despues`, detrás."""
+    partes = dict(partes or {})
+    rels_libro = [("rIdEstilos", "styles", "styles.xml"), *(relaciones or [])]
+    overrides = [("xl/workbook.xml", f"{TIPO_X}.sheet.main+xml"), ("xl/styles.xml", f"{TIPO_X}.styles+xml")]
+    entradas = []
+    for i, (nombre, xml, rels) in enumerate(hojas, start=1):
+        nombre, _, estado = nombre.partition(":")
+        partes[f"xl/worksheets/sheet{i}.xml"] = xml
+        if rels:
+            partes[f"xl/worksheets/_rels/sheet{i}.xml.rels"] = _rels(rels)
+        rels_libro.append((f"rIdH{i}", "worksheet", f"worksheets/sheet{i}.xml"))
+        overrides.append((f"xl/worksheets/sheet{i}.xml", f"{TIPO_X}.worksheet+xml"))
+        estado = f' state="{estado}"' if estado else ""
+        entradas.append(f'<sheet name="{nombre}" sheetId="{i}"{estado} r:id="rIdH{i}"/>')
+    if compartidos is not None:
+        partes["xl/sharedStrings.xml"] = (
+            f'{DECL}<sst {ESPACIOS_X} count="{len(compartidos)}" uniqueCount="{len(compartidos)}">'
+            + "".join(f"<si>{s}</si>" for s in compartidos)
+            + "</sst>"
+        )
+        rels_libro.append(("rIdTextos", "sharedStrings", "sharedStrings.xml"))
+        overrides.append(("xl/sharedStrings.xml", f"{TIPO_X}.sharedStrings+xml"))
+    partes["xl/workbook.xml"] = (
+        f"{DECL}<workbook {ESPACIOS_X} "
+        'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+        f'xmlns:x15ac="http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac">{libro}'
+        f"<sheets>{''.join(entradas)}</sheets>{despues}</workbook>"
+    )
+    partes["xl/styles.xml"] = (
+        f'{DECL}<styleSheet xmlns="{X}">{estilos or '<cellXfs count="1"><xf numFmtId="0"/></cellXfs>'}'
+        "</styleSheet>"
+    )
+    partes["xl/_rels/workbook.xml.rels"] = _rels(rels_libro)
+    partes["_rels/.rels"] = _rels([("rId1", "officeDocument", "xl/workbook.xml"), *(paquete or [])])
+    overrides += tipos or []
+    partes["[Content_Types].xml"] = (
+        f'{DECL}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="png" ContentType="image/png"/>'
+        '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>'
+        + "".join(f'<Override PartName="/{n}" ContentType="{t}"/>' for n, t in overrides)
+        + "</Types>"
+    )
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", partes.pop("[Content_Types].xml"))
+        for nombre, contenido in partes.items():
+            z.writestr(nombre, contenido)
+    return salida.getvalue()
+
+
+ESTILO_FECHA = '<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>'
+
+
+def trampa_xlsx() -> bytes:
+    """Los mismos datos, en todos los sitios donde Excel puede guardarlos."""
+    compartidos = [
+        "<t>Nombre</t>",
+        "<t>DNI</t>",
+        f'<t>{NOMBRE}</t><rPh sb="0" eb="3"><t>Ruiz</t></rPh><phoneticPr fontId="0"/>',
+    ]
+    filas = (
+        fila(1, '<c r="A1" t="s"><v>0</v></c>', '<c r="B1" t="s"><v>1</v></c>', texto_x("C1", "Correo"),
+             texto_x("D1", "Teléfono"), texto_x("E1", "Alta"), texto_x("F1", "Copia"), texto_x("G1", "Letras"))
+        + fila(2, '<c r="A2" t="s"><v>2</v></c>', texto_x("B2", DNI),
+               f'<c r="C2" t="str"><f>"ana.ruiz"&amp;"@ejemplo.es"</f><v>{CORREO}</v></c>',
+               '<c r="D2"><v>612345678</v></c>', '<c r="E2" s="1"><v>29295</v></c>',
+               f'<c r="F2" t="str"><f>A2</f><v>{NOMBRE}</v></c>',
+               '<c r="G2"><f>LEN("Ana Ruiz")</f><v>8</v></c>')
+        + fila(3, '<c r="A3" t="inlineStr"><is><r><t xml:space="preserve">Juan </t></r><r><rPr><b/></rPr>'
+                  "<t>Pérez Gil</t></r></is></c>", texto_x("B3", "Sin DNI"))
+        + fila(4, texto_x("A4", f"Antes: {NOMBRE}"), atributos=' hidden="1"')
+    )  # fmt: skip
+    extra = (
+        '<autoFilter ref="A1:G4"><filterColumn colId="0"><filters><filter val="Ana Ruiz"/></filters>'
+        "</filterColumn></autoFilter>"
+        '<conditionalFormatting sqref="A2"><cfRule type="expression" priority="1"><formula>A2="Ana Ruiz"</formula>'
+        "</cfRule></conditionalFormatting>"
+        '<dataValidations count="1"><dataValidation type="list" sqref="A5" prompt="Elige a Ana Ruiz">'
+        '<formula1>"Ana Ruiz,Otra"</formula1></dataValidation></dataValidations>'
+        '<hyperlinks><hyperlink ref="C2" r:id="rIdCorreo" display="ana.ruiz@ejemplo.es"/></hyperlinks>'
+        '<pageSetup r:id="rIdImpresora"/>'
+        f"<headerFooter><oddHeader>&amp;LExpediente de {NOMBRE}</oddHeader></headerFooter>"
+        '<drawing r:id="rIdDibujo"/><legacyDrawing r:id="rIdVml"/>'
+        '<tableParts count="1"><tablePart r:id="rIdTabla"/></tableParts>'
+    )
+    rels_hoja = [
+        ("rIdCorreo", "hyperlink", f"mailto:{CORREO}", "External"),
+        ("rIdImpresora", "printerSettings", "../printerSettings/printerSettings1.bin"),
+        ("rIdDibujo", "drawing", "../drawings/drawing1.xml"),
+        ("rIdVml", "vmlDrawing", "../drawings/vmlDrawing1.vml"),
+        ("rIdComentarios", "comments", "../comments1.xml"),
+        ("rIdTabla", "table", "../tables/table1.xml"),
+        ("rIdDinamica", "pivotTable", "../pivotTables/pivotTable1.xml"),
+    ]
+    oculta = hoja(fila(1, texto_x("A1", f"Juan Pérez Gil, {DNI}")))
+    tabla = (
+        f'{DECL}<table xmlns="{X}" id="1" name="Tabla_Ana_Ruiz" displayName="Tabla_Ana_Ruiz" ref="A1:B3">'
+        '<autoFilter ref="A1:B3"/><tableColumns count="2"><tableColumn id="1" name="Nombre">'
+        '<calculatedColumnFormula>"Ana Ruiz"</calculatedColumnFormula></tableColumn>'
+        '<tableColumn id="2" name="DNI"/></tableColumns></table>'
+    )
+    xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+    ancla = "<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>6</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>10</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
+    dibujo = (
+        f'{DECL}<xdr:wsDr xmlns:xdr="{xdr}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+        f'{ancla}<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Nota"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr/>'
+        f"<xdr:txBody><a:bodyPr/>{ap(ar(f'Responsable: {NOMBRE}'))}</xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"
+        f'{ancla}<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="3" name="Foto" descr="Foto de {NOMBRE}"/><xdr:cNvPicPr/></xdr:nvPicPr>'
+        '<xdr:blipFill><a:blip r:embed="rIdImagen"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr/></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>'
+        f'{ancla}<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="4" name="Gráfico"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+        '<xdr:xfrm/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+        '<c:chart r:id="rIdGrafico"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>'
+        "</xdr:wsDr>"
+    )  # fmt: skip
+    grafico = (
+        f'{DECL}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>'
+        f"<c:title><c:tx><c:rich><a:bodyPr/>{ap(ar(f'Pagos a {NOMBRE}'))}</c:rich></c:tx></c:title>"
+        '<c:plotArea><c:barChart><c:ser><c:idx val="0"/><c:tx><c:strRef><c:f>\'Expediente Ana Ruiz\'!$A$2</c:f>'
+        f'<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>{NOMBRE}</c:v></c:pt></c:strCache></c:strRef></c:tx>'
+        '<c:cat><c:strRef><c:f>Oculta!$A$1:$A$2</c:f><c:strCache><c:ptCount val="2"/>'
+        f'<c:pt idx="0"><c:v>{NOMBRE}</c:v></c:pt><c:pt idx="1"><c:v>Juan Pérez Gil</c:v></c:pt></c:strCache></c:strRef></c:cat>'
+        '<c:val><c:numRef><c:f>Oculta!$B$1:$B$2</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="2"/>'
+        '<c:pt idx="0"><c:v>1200</c:v></c:pt><c:pt idx="1"><c:v>800</c:v></c:pt></c:numCache></c:numRef></c:val>'
+        "</c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>"
+    )  # fmt: skip
+    comentarios = (
+        f'{DECL}<comments xmlns="{X}"><authors><author>aruiz</author></authors><commentList>'
+        f'<comment ref="A2" authorId="0"><text><t>Revisar el DNI {DNI}</t></text></comment></commentList></comments>'
+    )
+    cache = (
+        f'{DECL}<pivotCacheDefinition {ESPACIOS_X} r:id="rIdRegistros"><cacheSource type="worksheet">'
+        '<worksheetSource ref="A1:B2" sheet="Oculta"/></cacheSource><cacheFields count="1"><cacheField name="Nombre">'
+        f'<sharedItems><s v="{NOMBRE}"/></sharedItems></cacheField></cacheFields></pivotCacheDefinition>'
+    )
+    libro = (
+        '<fileSharing userName="aruiz" readOnlyRecommended="1"/>'
+        '<mc:AlternateContent><mc:Choice Requires="x15"><x15ac:absPath url="C:\\Users\\aruiz\\Documents\\"/>'
+        '</mc:Choice></mc:AlternateContent><bookViews><workbookView activeTab="1"/></bookViews>'
+    )
+    despues = (
+        '<externalReferences><externalReference r:id="rIdExterno"/></externalReferences>'
+        f'<definedNames><definedName name="Titular">"{NOMBRE}"</definedName>'
+        '<definedName name="_xlnm.Print_Area" localSheetId="0">\'Expediente Ana Ruiz\'!$A$1:$G$4</definedName>'
+        '</definedNames><pivotCaches><pivotCache cacheId="1" r:id="rIdCache"/></pivotCaches>'
+    )
+    partes = {
+        "xl/tables/table1.xml": tabla,
+        "xl/drawings/drawing1.xml": dibujo,
+        "xl/drawings/_rels/drawing1.xml.rels": _rels(
+            [("rIdImagen", "image", "../media/image1.png"), ("rIdGrafico", "chart", "../charts/chart1.xml")]
+        ),
+        "xl/media/image1.png": png_con_texto(NOMBRE),
+        "xl/charts/chart1.xml": grafico,
+        "xl/drawings/vmlDrawing1.vml": f"<xml><v:shape><x:ClientData><x:Row>1</x:Row></x:ClientData>{NOMBRE}</v:shape></xml>",
+        "xl/comments1.xml": comentarios,
+        "xl/printerSettings/printerSettings1.bin": f"Impresora de {NOMBRE}".encode("utf-16-le"),
+        "xl/pivotTables/pivotTable1.xml": f'{DECL}<pivotTableDefinition {ESPACIOS_X} name="Dinámica {NOMBRE}" cacheId="1"/>',
+        "xl/pivotCache/pivotCacheDefinition1.xml": cache,
+        "xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels": _rels(
+            [("rIdRegistros", "pivotCacheRecords", "pivotCacheRecords1.xml")]
+        ),
+        "xl/pivotCache/pivotCacheRecords1.xml": f'{DECL}<pivotCacheRecords {ESPACIOS_X}><r><s v="{DNI}"/></r></pivotCacheRecords>',
+        "xl/externalLinks/externalLink1.xml": f'{DECL}<externalLink {ESPACIOS_X}><externalBook r:id="rIdLibro"><sheetDataSet><sheetData sheetId="0"><row r="1"><cell r="A1" t="str"><v>{NOMBRE}</v></cell></row></sheetData></sheetDataSet></externalBook></externalLink>',
+        "xl/connections.xml": f'{DECL}<connections {ESPACIOS_X}><connection id="1" name="Censo"><dbPr connection="Server=bd;User ID=aruiz;Filter={DNI}"/></connection></connections>',
+        "xl/calcChain.xml": f'{DECL}<calcChain {ESPACIOS_X}><c r="C2" i="1"/></calcChain>',
+        "docProps/core.xml": f'{DECL}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>aruiz</dc:creator></cp:coreProperties>',
+    }  # fmt: skip
+    tipos = [
+        ("xl/tables/table1.xml", f"{TIPO_X}.table+xml"),
+        ("xl/drawings/drawing1.xml", "application/vnd.openxmlformats-officedocument.drawing+xml"),
+        ("xl/charts/chart1.xml", TIPO_GRAFICO),
+        ("xl/comments1.xml", f"{TIPO_X}.comments+xml"),
+        ("xl/pivotTables/pivotTable1.xml", f"{TIPO_X}.pivotTable+xml"),
+        ("xl/pivotCache/pivotCacheDefinition1.xml", f"{TIPO_X}.pivotCacheDefinition+xml"),
+        ("xl/pivotCache/pivotCacheRecords1.xml", f"{TIPO_X}.pivotCacheRecords+xml"),
+        ("xl/externalLinks/externalLink1.xml", f"{TIPO_X}.externalLink+xml"),
+        ("xl/connections.xml", f"{TIPO_X}.connections+xml"),
+        ("xl/calcChain.xml", f"{TIPO_X}.calcChain+xml"),
+    ]
+    return xlsx(
+        [(f"Expediente {NOMBRE}", hoja(filas, extra), rels_hoja), ("Oculta:hidden", oculta, [])],
+        compartidos=compartidos,
+        libro=libro,
+        despues=despues,
+        partes=partes,
+        tipos=tipos,
+        relaciones=[
+            ("rIdExterno", "externalLink", "externalLinks/externalLink1.xml"),
+            ("rIdCache", "pivotCacheDefinition", "pivotCache/pivotCacheDefinition1.xml"),
+            ("rIdConexiones", "connections", "connections.xml"),
+            ("rIdCalculo", "calcChain", "calcChain.xml"),
+        ],
+        paquete=[
+            (
+                "rId2",
+                "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties",
+                "docProps/core.xml",
+            )
+        ],
+        estilos=ESTILO_FECHA,
+    )

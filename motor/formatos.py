@@ -38,13 +38,20 @@ FORMATOS = {
             "pptx",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         ),
+        Formato(
+            "xlsx",
+            "ofimatica",
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
     )
 }
 EXTENSIONES_TEXTO = {"txt": "txt", "text": "txt", "csv": "csv", "md": "md", "markdown": "md"}
 ACEPTA = (
-    ".pdf,.docx,.pptx,.txt,.csv,.md,.markdown,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,text/plain,text/csv,"
+    ".pdf,.docx,.pptx,.xlsx,.txt,.csv,.md,.markdown,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,text/plain,text/csv,"
     "image/png,image/jpeg,image/tiff,application/vnd.openxmlformats-officedocument.wordprocessingml.document,"
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation,"
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 )
 MAXIMO_TIPOS = 1024**2  # tamaño de `[Content_Types].xml` que se lee para reconocer un documento de Office
 
@@ -65,15 +72,21 @@ def reconocer(datos: bytes, nombre: str) -> str | None:
         return "tiff"
     extension = nombre.rsplit(".", 1)[-1].lower() if "." in nombre else ""
     if datos.startswith(b"PK\x03\x04"):
-        tipos = _tipos_office(datos)
-        if b"wordprocessingml" in tipos or b"ms-word" in tipos:
-            return "docx"
-        if b"presentationml" in tipos or b"ms-powerpoint" in tipos:
-            return "pptx"
-        return None
+        # Por el tipo de su parte principal: un documento puede llevar dentro otro de otra clase, como la hoja
+        # de cálculo de un gráfico.
+        m = _PRINCIPAL.search(_tipos_office(datos))
+        return _CLASES_OFFICE.get(m.group(1).decode()) if m else None
     # Uno cifrado se reconoce por la extensión: se rechaza al analizarlo, con un motivo que se entiende.
     if datos.startswith(b"\xd0\xcf\x11\xe0"):
-        return {"docx": "docx", "dotx": "docx", "pptx": "pptx", "ppsx": "pptx", "potx": "pptx"}.get(extension)
+        return {
+            "docx": "docx",
+            "dotx": "docx",
+            "pptx": "pptx",
+            "ppsx": "pptx",
+            "potx": "pptx",
+            "xlsx": "xlsx",
+            "xltx": "xlsx",
+        }.get(extension)
     if extension in EXTENSIONES_TEXTO:
         try:
             decodificar(datos)
@@ -81,6 +94,19 @@ def reconocer(datos: bytes, nombre: str) -> str | None:
             return None
         return EXTENSIONES_TEXTO[extension]
     return None
+
+
+_PRINCIPAL = re.compile(
+    rb'ContentType="application/vnd\.(?:openxmlformats-officedocument\.|ms-)(\w+)\.[\w.]*main\+xml"'
+)
+_CLASES_OFFICE = {
+    "wordprocessingml": "docx",
+    "word": "docx",
+    "presentationml": "pptx",
+    "powerpoint": "pptx",
+    "spreadsheetml": "xlsx",
+    "excel": "xlsx",
+}
 
 
 def _tipos_office(datos: bytes) -> bytes:

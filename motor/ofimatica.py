@@ -69,6 +69,11 @@ class Dialecto:
     # Textos fuera de párrafos, como las etiquetas guardadas de un gráfico: (elemento, antecesor que debe tener).
     sueltos: list[tuple[str, str]] = field(default_factory=list)
     limpiar: Callable | None = None  # (paquete, avisos) → None: limpieza propia del formato
+    # (paquete) → (texto, trozos): lectura propia, para lo que no está en párrafos, como las celdas.
+    leer_propio: Callable | None = None
+    # (paquete, cambiados) → avisos: tras sustituir, lo que exige el formato. `cambiados`: los elementos (o
+    # celdas) cuyo texto ha cambiado.
+    retocar: Callable | None = None
 
     def __post_init__(self):
         self._parrafo = q(self.parrafo)
@@ -212,6 +217,9 @@ def _quitar_referencia(e, quitadas: set[str], dialecto: Dialecto) -> None:
     if nombre == "svgBlip":  # la versión vectorial de una imagen: queda la normal
         quitar(e.getparent())
         return
+    if nombre in ("hlinkClick", "hlinkHover"):  # un vínculo de una forma: la forma se queda
+        quitar(e)
+        return
     if nombre == "blip" and e.get(q("r:embed")) and e.get(q("r:embed")) not in quitadas:
         e.attrib.pop(q("r:link"), None)  # solo era un vínculo a la imagen original
         return
@@ -341,43 +349,56 @@ def _propios(p, parrafo: str):
         yield from _propios(hijo, parrafo)
 
 
-def tramos(paquete: Paquete, dialecto: Dialecto) -> tuple[str, list[tuple]]:
-    """El texto y, para cada trozo que se puede cambiar, `(elemento, atributo, inicio, fin)`."""
-    texto: list[str] = []
-    trozos: list[tuple] = []
-    largo = 0
+class Texto:
+    """El texto que se va formando y sus trozos que se pueden cambiar, `(elemento, atributo, inicio, fin)`."""
 
-    def anadir(s: str, elemento=None, atributo_=None):
-        nonlocal largo
+    def __init__(self):
+        self.partes: list[str] = []
+        self.trozos: list[tuple] = []
+        self.largo = 0
+
+    def anadir(self, s: str, elemento=None, atributo_=None) -> None:
         if elemento is not None:
-            trozos.append((elemento, atributo_, largo, largo + len(s)))
-        texto.append(s)
-        largo += len(s)
+            self.trozos.append((elemento, atributo_, self.largo, self.largo + len(s)))
+        self.partes.append(s)
+        self.largo += len(s)
 
-    for i, parte in enumerate(dialecto.contenido(paquete)):
-        if i:
-            anadir("\n\n")
-        arbol = paquete.arbol(parte)
+    def parte(self, arbol, dialecto: "Dialecto") -> None:
+        """Los párrafos, los textos sueltos y los atributos escritos por alguien de una parte."""
         for p in arbol.iter(dialecto._parrafo):
             for e in _propios(p, dialecto._parrafo):
                 if e.tag in dialecto._textos and e.text:
-                    anadir(e.text, e)
+                    self.anadir(e.text, e)
                 elif e.tag in dialecto._separadores and local(e.getparent()) == "r":
-                    anadir(dialecto._separadores[e.tag])
+                    self.anadir(dialecto._separadores[e.tag])
                 elif e.tag in dialecto._separadores and local(e) == "br":
-                    anadir("\n")
-            anadir("\n")
+                    self.anadir("\n")
+            self.anadir("\n")
         for etiqueta, antecesor in dialecto.sueltos:
             for e in arbol.iter(q(etiqueta)):
                 if e.text and any(a.tag == q(antecesor) for a in e.iterancestors()):
-                    anadir(e.text, e)
-                    anadir("\n")
+                    self.anadir(e.text, e)
+                    self.anadir("\n")
         for etiqueta, nombre in dialecto.atributos:
             for e in arbol.iter(q(etiqueta)):
                 if valor := e.get(atributo(nombre)):
-                    anadir(valor, e, atributo(nombre))
-                    anadir("\n")
-    return "".join(texto), trozos
+                    self.anadir(valor, e, atributo(nombre))
+                    self.anadir("\n")
+
+    def resultado(self) -> tuple[str, list[tuple]]:
+        return "".join(self.partes), self.trozos
+
+
+def tramos(paquete: Paquete, dialecto: Dialecto) -> tuple[str, list[tuple]]:
+    """El texto y, para cada trozo que se puede cambiar, `(elemento, atributo, inicio, fin)`."""
+    if dialecto.leer_propio:
+        return dialecto.leer_propio(paquete)
+    texto = Texto()
+    for i, parte in enumerate(dialecto.contenido(paquete)):
+        if i:
+            texto.anadir("\n\n")
+        texto.parte(paquete.arbol(parte), dialecto)
+    return texto.resultado()
 
 
 def imagenes(paquete: Paquete, dialecto: Dialecto) -> list[str]:
@@ -402,8 +423,11 @@ def imagen(datos: bytes, *, nombre: str) -> tuple[dict, bytes]:
     return {"formato": formato_imagen(contenido)}, contenido
 
 
-def escribir(datos: bytes, dialecto: Dialecto, *, tramos_: list[list], imagenes_: dict[str, str]) -> bytes:
-    """Sustituye cada `[inicio, fin, sustituto]` del texto de `leer` y pone las imágenes (en base64)."""
+def escribir(
+    datos: bytes, dialecto: Dialecto, *, tramos_: list[list], imagenes_: dict[str, str]
+) -> tuple[dict, bytes]:
+    """Sustituye cada `[inicio, fin, sustituto]` del texto de `leer` y pone las imágenes (en base64). Un trozo
+    puede ser un elemento o algo con `text` y `get`, como una celda numérica (`motor.excel`)."""
     paquete = Paquete.abrir(datos)
     _texto, trozos = tramos(paquete, dialecto)
     nuevos: dict[int, str] = {}  # por trozo, su texto actual
@@ -420,18 +444,23 @@ def escribir(datos: bytes, dialecto: Dialecto, *, tramos_: list[list], imagenes_
             elemento.set(nombre, valor)
         else:
             elemento.text = valor
-            if etree.QName(elemento).namespace == NS["w"]:
+            if isinstance(elemento, etree._Element) and etree.QName(elemento).namespace == NS["w"]:
                 elemento.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
     for nombre, contenido in imagenes_.items():
         if nombre not in paquete.partes:
             raise ValueError("imagen desconocida")
         paquete.poner(nombre, base64.b64decode(contenido))
-    return paquete.guardar()
+    avisos = dialecto.retocar(paquete, [trozos[i][0] for i in nuevos]) if dialecto.retocar else []
+    return {"avisos": sorted(set(avisos))}, paquete.guardar()
 
 
 # --- Verificar
 
-RESTOS = re.compile(r"(comments|people|authors|customXml|docProps|vbaProject|embeddings|revisionInfo|tags/)")
+RESTOS = re.compile(
+    r"(comments|people|persons/|authors|customXml|docProps|vbaProject|embeddings|revisionInfo|tags/"
+    r"|externalLinks/|pivotCache|pivotTables/|connections\.xml|queryTables/|sharedStrings|revisions/|calcChain"
+    r"|slicer|timeline|richData/|metadata\.xml|printerSettings)"
+)
 
 
 def textos(datos: bytes, dialecto: Dialecto) -> dict:

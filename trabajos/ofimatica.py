@@ -1,4 +1,4 @@
-"""Proceso de un documento de Office (Word, PowerPoint): preparar, leer el texto y las imágenes, detectar, sustituir y verificar.
+"""Proceso de un documento de Office (Word, PowerPoint, Excel): preparar, leer el texto y las imágenes, detectar, sustituir y verificar.
 
 Las imágenes del documento se tratan como un escaneado, con el mismo proceso que una imagen suelta (#41): se
 convierten en una página de PDF, se leen con OCR, se tachan en sus píxeles, se limpian, se rasterizan, se
@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 SEPARADOR = "\n\n"
 
 
-MODULOS = {"docx": "motor.word", "pptx": "motor.powerpoint"}
+MODULOS = {"docx": "motor.word", "pptx": "motor.powerpoint", "xlsx": "motor.excel"}
 
 
 def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> Salida:
@@ -131,9 +131,10 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
         ).decode()
     avanzar(80)
 
-    _info, resultado = aislado(
+    info_escritura, resultado = aislado(
         f"{modulo}:escribir", preparado, "redaccion_fallo", tramos=tramos, imagenes=nuevas
     )
+    avisos += info_escritura.get("avisos", [])
     avanzar(90)
     restos = aislado(f"{modulo}:textos", resultado, "verificacion_imposible")
     fugas = verificacion.comprobar(
