@@ -140,7 +140,7 @@ button:hover, .boton:hover { background: var(--principal-fuerte); border-color: 
 .pasos span { display: block; font-size: .875rem; font-weight: 400; }
 
 /* Tablas */
-.tabla { overflow-x: auto; margin-bottom: 1.5rem; }
+.tabla { overflow-x: auto; margin-bottom: 1.5rem; position: relative; } /* contiene también el texto oculto */
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 caption { text-align: left; font-weight: 600; padding-bottom: .5rem; }
 th, td { text-align: left; vertical-align: top; padding: .6rem .75rem; border-bottom: 1px solid var(--linea); }
