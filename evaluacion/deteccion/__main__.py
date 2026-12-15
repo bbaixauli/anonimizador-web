@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 
 from evaluacion.corpus.__main__ import SALIDA as CORPUS
-from motor import reglas
+from motor import red, reglas
 from motor.deteccion import combinar
 from motor.infotipos import CONTEXTUALES, INFOTIPOS
 from motor.llm import FORMATOS, DetectorLLM, ErrorLLM, Modelo, Uso
@@ -155,7 +155,12 @@ def conectar(espera: float) -> httpx.Client:
     if not url:
         raise SystemExit("Falta LITELLM_BASE_URL, por ejemplo: https://litellm.example.org/v1")
     clave = os.environ.get("LITELLM_API_KEY", "").strip()
-    return httpx.Client(
+    # Como la aplicación: el proxy de HTTPS_PROXY y NO_PROXY, y la autoridad de la organización, si la hay.
+    autoridad = os.environ.get("CERTIFICADO_CA", "").strip()
+    if autoridad and not Path(autoridad).is_file():
+        raise SystemExit(f"CERTIFICADO_CA no es un fichero: {autoridad}")
+    return red.cliente(
+        autoridad,
         base_url=url.rstrip("/") + "/",
         headers={"Authorization": f"Bearer {clave}"} if clave else {},
         timeout=httpx.Timeout(espera, connect=10),
@@ -170,7 +175,7 @@ def modelos_disponibles(cliente: httpx.Client) -> list[str]:
     except httpx.HTTPStatusError as e:
         raise SystemExit(f"LiteLLM responde HTTP {e.response.status_code} al listar los modelos.") from e
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
-        raise SystemExit(f"No se pueden listar los modelos de LiteLLM ({type(e).__name__}).") from e
+        raise SystemExit(f"No se pueden listar los modelos de LiteLLM ({red.causa(e)}).") from e
 
 
 def main() -> None:
