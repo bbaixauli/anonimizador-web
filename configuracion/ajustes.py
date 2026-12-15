@@ -44,6 +44,9 @@ INSTALLED_APPS = [
 
 # Un texto largo no cabe en el límite por defecto. La longitud exacta la comprueba cada formulario.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024**2
+# Los ficheros subidos de más de 2,5 MB pasan por esta carpeta mientras dura la petición. Lo que quede por un
+# corte se borra cada hora (`limpiar_temporales`).
+FILE_UPLOAD_TEMP_DIR = os.environ.get("CARPETA_TEMPORAL") or None
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -242,6 +245,8 @@ CELERY_IMPORTS = ["trabajos.tareas"]
 CELERY_BEAT_SCHEDULE = {
     "recuperar": {"task": "trabajos.tareas.recuperar", "schedule": 60},
     "caducar_correspondencias": {"task": "trabajos.tareas.caducar_correspondencias", "schedule": 3600},
+    "caducar_trabajos": {"task": "trabajos.tareas.caducar_trabajos", "schedule": 600},
+    "limpiar_temporales": {"task": "trabajos.tareas.limpiar_temporales", "schedule": 3600},
 }
 
 # --- Seguridad: fuera de desarrollo se exige HTTPS, que termina en el proxy de la organización

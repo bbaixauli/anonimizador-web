@@ -31,6 +31,9 @@ class Operacion(models.TextChoices):
     CAMBIAR_CONFIGURACION = "cambiar_configuracion", _("Cambiar la configuración")
     COMPROBAR_CONEXION = "comprobar_conexion", _("Comprobar una conexión")
     CADUCAR_AUDITORIA = "caducar_auditoria", _("Eliminar la auditoría caducada")
+    CADUCAR_TRABAJOS = "caducar_trabajos", _("Eliminar los trabajos caducados")
+    BORRAR_TRABAJO = "borrar_trabajo", _("Borrar un trabajo")
+    LIMPIAR_TEMPORALES = "limpiar_temporales", _("Eliminar contenidos y ficheros temporales abandonados")
     CONSULTAR_AUDITORIA = "consultar_auditoria", _("Consultar la auditoría")
     EXPORTAR_AUDITORIA = "exportar_auditoria", _("Exportar la auditoría")
 

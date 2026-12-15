@@ -49,6 +49,7 @@ urlpatterns = [
     ),
     path("trabajos/<uuid:pk>/resultado/", trabajos.descargar_texto, name="descargar_texto"),
     path("trabajos/<uuid:pk>/cancelar/", trabajos.cancelar, name="cancelar"),
+    path("trabajos/<uuid:pk>/borrar/", trabajos.borrar, name="borrar_trabajo"),
     path("trabajos/<uuid:pk>/correspondencias/", trabajos.correspondencias, name="correspondencias"),
     path(
         "trabajos/<uuid:pk>/correspondencias/borrar/",

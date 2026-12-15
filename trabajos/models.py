@@ -33,6 +33,10 @@ class Trabajo(models.Model):
         PARCIAL = "parcial", _("Terminado con errores")
         FALLIDO = "fallido", _("Fallido")
         CANCELADO = "cancelado", _("Cancelado")
+        CADUCADO = (
+            "caducado",
+            _("Caducado"),
+        )  # sin contenido; queda mientras dure su tabla de correspondencias
 
     ACTIVOS = (Estado.EN_COLA, Estado.EN_PROCESO)
     ACABADOS = (Estado.TERMINADO, Estado.PARCIAL, Estado.FALLIDO)
@@ -134,6 +138,19 @@ class Trabajo(models.Model):
             Correspondencias.objects.filter(trabajo=self).delete()
         self.refresh_from_db()
         return True
+
+    def caducar(self) -> str:
+        """Borra el contenido del trabajo. Si su tabla de correspondencias sigue vigente, queda el trabajo sin
+        contenido hasta que caduque la tabla; si no, se borra entero. Devuelve lo que se ha hecho."""
+        with transaction.atomic():
+            Contenido.objects.filter(documento__trabajo=self).delete()
+            if Correspondencias.objects.vigentes().filter(trabajo=self).exists():
+                Trabajo.objects.filter(pk=self.pk).update(
+                    estado=self.Estado.CADUCADO, privado=None, caduca=None
+                )
+                return "vaciado"
+            self.delete()
+            return "borrado"
 
     def cerrar_si_procede(self) -> bool:
         """Da por terminado el trabajo cuando no queda ningún documento pendiente."""
