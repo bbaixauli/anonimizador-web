@@ -4,6 +4,7 @@ x-desarrollo: &desarrollo
   environment: &entorno
     DEPURACION: "1"
     CLAVE_SECRETA: ${CLAVE_SECRETA:-solo-desarrollo}
+    CLAVES_CIFRADO: ${CLAVES_CIFRADO:-solo-desarrollo-sin-ningun-valor-real}
     POSTGRES_PASSWORD: ${POSTGRES_CLAVE_APP:-desarrollo}
   volumes: [".:/app:ro"]
 
@@ -35,6 +36,9 @@ services:
     command: python manage.py runserver 0.0.0.0:8000
 
   worker:
+    <<: *desarrollo
+
+  planificador:
     <<: *desarrollo
 
   # Accesibles desde el equipo para ejecutar los tests y manage.py fuera de los contenedores.

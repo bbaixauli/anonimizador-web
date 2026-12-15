@@ -1,18 +1,23 @@
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
 
 class Operacion(models.TextChoices):
-    ENTRAR = "entrar", "Entrar"
-    SALIR = "salir", "Salir"
-    ACCESO_DENEGADO = "acceso_denegado", "Acceso denegado"
-    CAMBIAR_CONFIGURACION = "cambiar_configuracion", "Cambiar la configuración"
-    CADUCAR_AUDITORIA = "caducar_auditoria", "Eliminar la auditoría caducada"
+    ENTRAR = "entrar", _("Entrar")
+    SALIR = "salir", _("Salir")
+    ACCESO_DENEGADO = "acceso_denegado", _("Acceso denegado")
+    CREAR_TRABAJO = "crear_trabajo", _("Crear un trabajo")
+    TERMINAR_TRABAJO = "terminar_trabajo", _("Terminar un trabajo")
+    CANCELAR_TRABAJO = "cancelar_trabajo", _("Cancelar un trabajo")
+    CAMBIAR_CONFIGURACION = "cambiar_configuracion", _("Cambiar la configuración")
+    COMPROBAR_CONEXION = "comprobar_conexion", _("Comprobar una conexión")
+    CADUCAR_AUDITORIA = "caducar_auditoria", _("Eliminar la auditoría caducada")
 
 
 class Resultado(models.TextChoices):
-    CORRECTO = "correcto", "Correcto"
-    RECHAZADO = "rechazado", "Rechazado"
-    ERROR = "error", "Error"
+    CORRECTO = "correcto", _("Correcto")
+    RECHAZADO = "rechazado", _("Rechazado")
+    ERROR = "error", _("Error")
 
 
 class Registro(models.Model):
@@ -25,7 +30,7 @@ class Registro(models.Model):
     # Se guarda el nombre, no una relación: el registro no cambia aunque se elimine la cuenta.
     usuario = models.CharField(max_length=150, blank=True)
     direccion = models.GenericIPAddressField("dirección IP", null=True)
-    operacion = models.CharField("operación", max_length=40, choices=Operacion)
+    operacion = models.CharField("operación", max_length=40)  # valores de Operacion
     resultado = models.CharField(max_length=10, choices=Resultado)
     trabajo = models.UUIDField(null=True)
     detalle = models.JSONField(default=dict)
@@ -40,4 +45,8 @@ class Registro(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.fecha:%d/%m/%Y %H:%M} {self.usuario} {self.get_operacion_display()}"
+        return f"{self.fecha:%d/%m/%Y %H:%M} {self.usuario} {self.nombre_operacion}"
+
+    @property
+    def nombre_operacion(self) -> str:
+        return Operacion(self.operacion).label if self.operacion in Operacion else self.operacion

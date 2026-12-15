@@ -2,11 +2,14 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from nucleo import vistas
+from parametros import vistas as parametros
+from trabajos import vistas as trabajos
 from usuarios.formularios import FormularioAcceso
 
 urlpatterns = [
     path("", vistas.inicio, name="inicio"),
     path("salud/", vistas.salud, name="salud"),
+    path("accesibilidad/", vistas.accesibilidad, name="accesibilidad"),
     path(
         "acceso/",
         LoginView.as_view(
@@ -16,5 +19,10 @@ urlpatterns = [
         ),
         name="acceso",
     ),
+    path("administracion/configuracion/", parametros.seccion, name="configuracion"),
+    path("administracion/configuracion/<str:nombre>/", parametros.seccion, name="configuracion"),
+    path("administracion/conexion/<str:servicio>/", parametros.conexion, name="conexion"),
+    path("trabajos/<uuid:pk>/", trabajos.detalle, name="trabajo"),
+    path("trabajos/<uuid:pk>/cancelar/", trabajos.cancelar, name="cancelar"),
     path("salir/", LogoutView.as_view(), name="salir"),
 ]

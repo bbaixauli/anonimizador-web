@@ -2,13 +2,15 @@
 
 import unicodedata
 
-from django.conf import settings
 from django.core.cache import cache
 from django.utils.crypto import salted_hmac
 
+from parametros.valores import leer
+
 
 class DemasiadosIntentos(Exception):
-    pass
+    def __init__(self, minutos: int):
+        self.minutos = minutos
 
 
 class Intento:
@@ -23,17 +25,18 @@ class Intento:
             f"intentos:{tipo}:{salted_hmac('intentos', valor, algorithm='sha256').hexdigest()}"
             for tipo, valor in (("usuario", usuario), ("direccion", direccion))
         )
+        p = leer("seguridad")
+        self.espera = p.espera_intentos * 60
         totales = [self._sumar(self.usuario), self._sumar(self.direccion)]
-        if totales[0] > settings.INTENTOS_POR_USUARIO or totales[1] > settings.INTENTOS_POR_DIRECCION:
-            raise DemasiadosIntentos
+        if totales[0] > p.intentos_usuario or totales[1] > p.intentos_direccion:
+            raise DemasiadosIntentos(p.espera_intentos)
 
-    @staticmethod
-    def _sumar(clave: str) -> int:
-        cache.add(clave, 0, settings.ESPERA_INTENTOS)
+    def _sumar(self, clave: str) -> int:
+        cache.add(clave, 0, self.espera)
         try:
             return cache.incr(clave)
         except ValueError:  # ha caducado entre las dos operaciones
-            cache.set(clave, 1, settings.ESPERA_INTENTOS)
+            cache.set(clave, 1, self.espera)
             return 1
 
     def correcto(self) -> None:

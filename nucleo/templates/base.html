@@ -1,17 +1,43 @@
-<!doctype html>
-<html lang="es">
+{% load i18n static %}{% get_current_language as idioma %}<!doctype html>
+<html lang="{{ idioma }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block titulo %}{% endblock %} · Anonimizador</title>
+  <title>{% if form.errors %}{% translate "Error" %}: {% endif %}{% block titulo %}{% endblock %} · {% translate "Anonimizador" %}</title>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "historyCacheSize": 0}'>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{% static 'nucleo/estilo.css' %}">
+  <script src="{% static 'nucleo/htmx-2.0.11.min.js' %}" defer></script>
+  <script src="{% static 'nucleo/app.js' %}" defer></script>
 </head>
 <body>
-  {% if user.is_authenticated %}
-  <header>
-    <p>{{ user.get_full_name|default:user.username }}</p>
-    <form method="post" action="{% url 'salir' %}">{% csrf_token %}<button>Cerrar sesión</button></form>
+  <a class="saltar" href="#contenido">{% translate "Saltar al contenido" %}</a>
+  <header class="cabecera">
+    <div class="ancho">
+      <a class="marca" href="{% url 'inicio' %}">{% translate "Anonimizador" %}</a>
+      {% if user.is_authenticated %}
+      <nav aria-label="{% translate 'Principal' %}">
+        <ul>{% include "menu.html" %}</ul>
+      </nav>
+      <div class="sesion">
+        <p><span class="oculto">{% translate "Sesión de" %}</span> {{ user.get_full_name|default:user.username }}</p>
+        <form method="post" action="{% url 'salir' %}">{% csrf_token %}<button>{% translate "Cerrar sesión" %}</button></form>
+      </div>
+      {% endif %}
+    </div>
   </header>
-  {% endif %}
-  <main>{% block contenido %}{% endblock %}</main>
+  <main id="contenido" class="ancho" tabindex="-1">
+    <div id="fallo-conexion" class="aviso aviso-error" role="alert" tabindex="-1" hidden>
+      <p class="aviso-titulo">{% translate "No se ha podido completar la operación" %}</p>
+      <p>{% translate "Comprueba tu conexión y vuelve a intentarlo. Si continúa, recarga la página." %}</p>
+    </div>
+    {% for m in messages %}
+    <div class="aviso aviso-{{ m.level_tag }}" role="{% if m.level_tag == 'error' %}alert{% else %}status{% endif %}"><p>{{ m }}</p></div>
+    {% endfor %}
+    {% block contenido %}{% endblock %}
+  </main>
+  <footer class="pie">
+    <div class="ancho"><p><a href="{% url 'accesibilidad' %}">{% translate "Accesibilidad" %}</a></p></div>
+  </footer>
 </body>
 </html>

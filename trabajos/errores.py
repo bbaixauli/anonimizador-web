@@ -1,0 +1,25 @@
+"""Motivos por los que falla un documento y qué puede hacer la persona que lo envió."""
+
+from django.utils.translation import gettext_lazy as _
+
+MENSAJES = {
+    "interno": _("Se ha producido un error inesperado. Vuelve a intentarlo y, si continúa, avisa a soporte."),
+    "interrumpido": _("El proceso se ha interrumpido varias veces. Vuelve a intentarlo más tarde."),
+    "modelo_sin_configurar": _("La aplicación no tiene configurado el modelo de detección. Avisa a soporte."),
+    "modelo_no_disponible": _("El modelo de detección no responde. Vuelve a intentarlo más tarde."),
+    "modelo_respuesta": _("El modelo de detección no ha dado una respuesta válida. Vuelve a intentarlo."),
+}
+
+
+class ErrorProceso(Exception):
+    """Fallo previsto. El código se guarda y se audita: no puede contener datos del documento."""
+
+    def __init__(self, codigo: str, *, reintentable: bool = False):
+        if codigo not in MENSAJES:
+            raise ValueError("código de error desconocido")
+        super().__init__(codigo)
+        self.codigo, self.reintentable = codigo, reintentable
+
+
+class Cancelado(Exception):
+    """El trabajo se ha cancelado, o lo está procesando otra tarea."""

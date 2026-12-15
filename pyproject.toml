@@ -7,9 +7,11 @@ license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 dependencies = [
     "celery[redis]>=5.7.0",
+    "cryptography>=51.0.1",
     "django>=5.2,<5.3",
     "django-auth-ldap>=5.4.0",
     "gunicorn>=27.0.1",
+    "httpx>=0.29.0",
     "psycopg[binary]>=3.3.10",
     "whitenoise>=6.12.0",
 ]
@@ -26,6 +28,7 @@ dev = [
     { include-group = "corpus" },
     { include-group = "deteccion" },
     { include-group = "limpieza" },
+    "playwright>=1.66.0",
     "pytest",
     "pytest-django>=4.14.0",
     "python-stdnum",

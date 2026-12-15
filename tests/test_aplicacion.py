@@ -15,13 +15,15 @@ def test_pagina_de_acceso(client):
     assert '<html lang="es">' in r.content.decode()
 
 
-def test_fuera_de_desarrollo_se_exige_https(client):
+def test_fuera_de_desarrollo_se_exige_https(client, settings):
+    settings.SECURE_SSL_REDIRECT = True
     r = client.get("/")
     assert r.status_code == 301 and r["Location"].startswith("https://")
 
 
 @pytest.mark.django_db
-def test_salud_con_los_servicios_disponibles(client, monkeypatch):
+def test_salud_con_los_servicios_disponibles(client, monkeypatch, settings):
+    settings.SECURE_SSL_REDIRECT = True
     monkeypatch.setattr(redis.Redis, "ping", lambda self: True)
     r = client.get("/salud/")  # sin HTTPS: se consulta desde dentro del contenedor
     assert r.status_code == 200 and r.json() == {"estado": "correcto"}

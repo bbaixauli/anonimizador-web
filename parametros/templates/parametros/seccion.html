@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{{ form.titulo }} · {% translate "Configuración" %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  <nav aria-label="{% translate 'Secciones de configuración' %}" class="lateral">
+    <ul>
+      {% for n, titulo in secciones %}<li><a href="{% url 'configuracion' n %}"{% if n == nombre %} aria-current="page"{% endif %}>{{ titulo }}</a></li>{% endfor %}
+    </ul>
+  </nav>
+  <div>
+    <h1>{{ form.titulo }}</h1>
+    {% if form.descripcion %}<p>{{ form.descripcion }}</p>{% endif %}
+    {% translate "Guardar cambios" as boton %}
+    {% include "formulario.html" %}
+    {% if conexion %}
+    <h2>{% translate "Conexión" %}</h2>
+    <p>{% if conexion == "directorio" %}{% translate "Comprueba el directorio LDAP y los grupos que dan acceso." %}{% elif conexion == "modelo" %}{% translate "Comprueba el servidor y que ofrece los modelos guardados." %}{% else %}{% translate "Comprueba el servidor de correo, sin enviar ningún mensaje." %}{% endif %}</p>
+    <form method="post" action="{% url 'conexion' conexion %}">{% csrf_token %}<button class="secundario">{% translate "Comprobar la conexión" %}</button></form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

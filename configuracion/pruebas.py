@@ -1,4 +1,4 @@
-"""Ajustes de los tests: los mismos que en producción, salvo una clave sin valor."""
+"""Ajustes de los tests: los de producción, salvo lo que se sustituye al final."""
 
 import os
 
@@ -6,6 +6,7 @@ os.environ["DEPURACION"] = "0"
 os.environ["CLAVE_SECRETA"] = "solo-para-los-tests"
 os.environ.setdefault("POSTGRES_PASSWORD", "desarrollo")
 os.environ["ACCESO_LOCAL"] = "0"
+os.environ["CLAVES_CIFRADO"] = "solo-para-los-tests-sin-ningun-valor-real"
 # LDAP de prueba de compose.override.yaml
 os.environ |= {
     "LDAP_SERVIDOR": f"ldaps://127.0.0.1:{os.environ.get('PUERTO_LDAPS', '1636')}",
@@ -28,4 +29,5 @@ STORAGES = {
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 
+SECURE_SSL_REDIRECT = False  # el servidor de los tests con navegador no usa HTTPS
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

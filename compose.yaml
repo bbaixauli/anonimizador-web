@@ -7,12 +7,20 @@ x-app: &app
   image: anonimizador-web
   environment: &entorno
     CLAVE_SECRETA: ${CLAVE_SECRETA:-}
+    CLAVES_CIFRADO: ${CLAVES_CIFRADO:-}
     HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}
     POSTGRES_HOST: postgres
     POSTGRES_DB: anonimizador
     POSTGRES_USER: anonimizador_app # no puede modificar la auditoría
     POSTGRES_PASSWORD: ${POSTGRES_CLAVE_APP:-}
     REDIS_URL: redis://redis:6379/0
+    LITELLM_BASE_URL: ${LITELLM_BASE_URL:-}
+    LITELLM_API_KEY: ${LITELLM_API_KEY:-}
+    SMTP_SERVIDOR: ${SMTP_SERVIDOR:-}
+    SMTP_PUERTO: ${SMTP_PUERTO:-}
+    SMTP_CIFRADO: ${SMTP_CIFRADO:-}
+    SMTP_USUARIO: ${SMTP_USUARIO:-}
+    SMTP_CLAVE: ${SMTP_CLAVE:-}
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   read_only: true
@@ -79,6 +87,12 @@ services:
       timeout: 15s
       retries: 3
       start_period: 20s
+
+  # Lanza las tareas periódicas. Solo debe haber uno.
+  planificador:
+    <<: *app
+    command: celery -A configuracion beat --loglevel=info --schedule=/tmp/planificador --pidfile=
+    depends_on: *preparado
 
   postgres:
     image: postgres:18-alpine

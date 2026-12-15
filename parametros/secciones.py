@@ -1,0 +1,190 @@
+"""Parámetros que se pueden cambiar desde la aplicación. Los secretos no están aquí: se leen del entorno."""
+
+from django import forms
+from django.utils.translation import gettext_lazy as _
+
+
+def _entero(etiqueta, defecto, minimo, maximo, ayuda=""):
+    rango = _("Entre %(minimo)s y %(maximo)s.") % {"minimo": minimo, "maximo": maximo}
+    return forms.IntegerField(
+        label=etiqueta,
+        initial=defecto,
+        min_value=minimo,
+        max_value=maximo,
+        help_text=f"{ayuda} {rango}".strip(),
+    )
+
+
+def _opciones(etiqueta, defecto, opciones, ayuda=""):
+    return forms.ChoiceField(
+        label=etiqueta, initial=defecto, choices=opciones, widget=forms.RadioSelect, help_text=ayuda
+    )
+
+
+class Seccion(forms.Form):
+    titulo = ""
+    descripcion = ""
+
+
+class Modelo(Seccion):
+    titulo = _("Modelo de lenguaje")
+    descripcion = _("El servidor LiteLLM y su clave se configuran en el entorno.")
+
+    deteccion = forms.CharField(
+        label=_("Modelo de detección"),
+        required=False,
+        max_length=200,
+        help_text=_("Nombre del modelo en LiteLLM. Sin él, no se pueden procesar textos ni documentos."),
+    )
+    vision = forms.CharField(
+        label=_("Modelo con visión"),
+        required=False,
+        max_length=200,
+        help_text=_("Opcional. Mejora la lectura de los documentos escaneados."),
+    )
+    espera = _entero(_("Tiempo máximo de cada petición, en segundos"), 120, 5, 900)
+    intentos = _entero(
+        _("Intentos por petición"), 3, 1, 10, _("Se repite si el servidor falla o responde mal.")
+    )
+    concurrencia = _entero(_("Peticiones simultáneas por documento"), 4, 1, 32)
+    fragmento = _entero(
+        _("Caracteres por fragmento"), 3000, 500, 50000, _("El texto largo se analiza por partes.")
+    )
+
+
+class Lectura(Seccion):
+    titulo = _("Lectura de escaneados")
+
+    vision = _opciones(
+        _("Uso del modelo con visión"),
+        "desactivado",
+        [
+            ("desactivado", _("Desactivado")),
+            ("dudosas", _("Solo en las páginas que se leen con poca confianza")),
+            ("siempre", _("En todas las páginas escaneadas")),
+        ],
+        _(
+            "Tesseract se equivoca a veces sin indicarlo: «todas» es la opción que menos datos deja sin detectar."
+        ),
+    )
+    idiomas = forms.MultipleChoiceField(
+        label=_("Idiomas"),
+        initial=["spa"],
+        widget=forms.CheckboxSelectMultiple,
+        choices=[
+            ("spa", _("Castellano")),
+            ("cat", _("Catalán y valenciano")),
+            ("glg", _("Gallego")),
+            ("eus", _("Euskera")),
+            ("eng", _("Inglés")),
+        ],
+        help_text=_("Cada idioma añadido hace más lenta la lectura."),
+    )
+    resolucion = _entero(_("Resolución de lectura, en puntos por pulgada"), 300, 150, 600)
+    confianza = _entero(
+        _("Confianza mínima, en porcentaje"),
+        70,
+        0,
+        100,
+        _("Se avisa de las páginas que se leen con menos confianza."),
+    )
+
+
+class Documentos(Seccion):
+    titulo = _("Documentos")
+
+    caracteres = _entero(_("Caracteres por texto"), 100_000, 1000, 2_000_000)
+    tamano = _entero(_("Tamaño máximo de cada fichero, en MB"), 50, 1, 500)
+    paginas = _entero(_("Páginas por documento"), 300, 1, 5000)
+    ficheros = _entero(_("Documentos por lote"), 100, 2, 500)
+
+
+class Proceso(Seccion):
+    titulo = _("Proceso")
+
+    umbral = _entero(
+        _("Confianza mínima de las detecciones, en porcentaje"),
+        50,
+        0,
+        100,
+        _("Un valor más bajo oculta más datos, también alguno que no lo es."),
+    )
+    modo_seguro = _opciones(
+        _("Modo seguro"),
+        "opcional",
+        [("opcional", _("Lo elige cada persona")), ("obligatorio", _("Obligatorio"))],
+        _(
+            "Convierte las páginas en imágenes para reducir al mínimo los restos ocultos. El resultado no se "
+            "puede seleccionar ni leer con un lector de pantalla."
+        ),
+    )
+
+
+class Retencion(Seccion):
+    titulo = _("Retención")
+    descripcion = _("Los originales se borran siempre al terminar el proceso.")
+
+    resultados = _entero(_("Horas que se conservan los resultados"), 24, 1, 720)
+    borradores = _entero(_("Horas que se conserva un trabajo sin terminar de preparar"), 24, 1, 168)
+    correspondencias = _entero(_("Días que se conservan las tablas de correspondencias"), 30, 1, 3650)
+    auditoria = _entero(_("Días que se conserva la auditoría"), 730, 30, 3650)
+
+
+class Seguridad(Seccion):
+    titulo = _("Seguridad")
+
+    intentos_usuario = _entero(
+        _("Intentos de acceso por cuenta"),
+        5,
+        3,
+        50,
+        _("Debe ser menor que el límite del directorio, para que las cuentas no se bloqueen desde aquí."),
+    )
+    intentos_direccion = _entero(
+        _("Intentos de acceso por dirección IP"), 50, 5, 5000, _("Varias personas pueden compartirla.")
+    )
+    espera_intentos = _entero(_("Minutos de espera tras superar un límite"), 15, 1, 1440)
+    inactividad = _entero(_("Minutos sin actividad para cerrar la sesión"), 30, 5, 480)
+    duracion = _entero(
+        _("Horas de duración máxima de la sesión"),
+        8,
+        1,
+        24,
+        _("Una baja en el directorio no cierra la sesión abierta: este es el tiempo que puede durar."),
+    )
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("intentos_usuario", 0) > datos.get("intentos_direccion", 1e9):
+            self.add_error("intentos_direccion", _("No puede ser menor que el límite por cuenta."))
+        return datos
+
+
+class Avisos(Seccion):
+    titulo = _("Avisos por correo")
+    descripcion = _("El servidor de correo se configura en el entorno.")
+
+    activos = forms.BooleanField(
+        label=_("Avisar por correo al terminar un trabajo"),
+        required=False,
+        initial=False,
+        help_text=_("El mensaje nunca incluye nombres de fichero ni datos personales."),
+    )
+    remitente = forms.EmailField(label=_("Dirección del remitente"), required=False, initial="")
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("activos") and not datos.get("remitente") and "remitente" not in self.errors:
+            self.add_error("remitente", _("Hace falta para enviar avisos."))
+        return datos
+
+
+SECCIONES: dict[str, type[Seccion]] = {
+    "modelo": Modelo,
+    "lectura": Lectura,
+    "documentos": Documentos,
+    "proceso": Proceso,
+    "retencion": Retencion,
+    "seguridad": Seguridad,
+    "avisos": Avisos,
+}

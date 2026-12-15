@@ -1,0 +1,9 @@
+{% load i18n %}{% if form.errors %}
+<div class="aviso aviso-error" role="alert" data-errores>
+  <p class="aviso-titulo">{% translate "Revisa lo siguiente" %}</p>
+  <ul>
+    {% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}
+    {% for campo in form %}{% for e in campo.errors %}<li><a href="#{{ campo.auto_id }}">{{ campo.label }}</a>: {{ e }}</li>{% endfor %}{% endfor %}
+  </ul>
+</div>
+{% endif %}

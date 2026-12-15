@@ -18,6 +18,12 @@ def inicio(request):
 
 
 @login_not_required
+@require_safe
+def accesibilidad(request):
+    return render(request, "accesibilidad.html")
+
+
+@login_not_required
 @never_cache
 @require_safe
 def salud(request):

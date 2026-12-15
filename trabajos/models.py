@@ -1,0 +1,200 @@
+import json
+import uuid
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import models, transaction
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
+
+from nucleo.cifrado import cifrar, descifrar
+from parametros.valores import leer
+
+from .errores import MENSAJES
+
+
+class Trabajos(models.QuerySet):
+    def de(self, usuario):
+        """Toda consulta hecha desde una vista debe pasar por aquí: nadie ve trabajos ajenos."""
+        return self.filter(propietario=usuario)
+
+
+class Trabajo(models.Model):
+    class Tipo(models.TextChoices):
+        TEXTO = "texto", _("Texto")
+        DOCUMENTO = "documento", _("Documento")
+        LOTE = "lote", _("Lote")
+
+    class Estado(models.TextChoices):
+        BORRADOR = "borrador", _("Sin enviar")
+        EN_COLA = "en_cola", _("En espera")
+        EN_PROCESO = "en_proceso", _("En proceso")
+        TERMINADO = "terminado", _("Terminado")
+        PARCIAL = "parcial", _("Terminado con errores")
+        FALLIDO = "fallido", _("Fallido")
+        CANCELADO = "cancelado", _("Cancelado")
+
+    ACTIVOS = (Estado.EN_COLA, Estado.EN_PROCESO)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    propietario = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="trabajos")
+    tipo = models.CharField(max_length=10, choices=Tipo)
+    estado = models.CharField(max_length=10, choices=Estado, default=Estado.BORRADOR)
+    configuracion = models.JSONField(default=dict)
+    creado = models.DateTimeField(auto_now_add=True)
+    iniciado = models.DateTimeField(null=True)
+    terminado = models.DateTimeField(null=True)
+    caduca = models.DateTimeField(null=True, db_index=True)
+
+    objects = Trabajos.as_manager()
+
+    class Meta:
+        ordering = ["-creado"]  # noqa: RUF012
+        indexes = [models.Index(fields=["propietario", "-creado"])]  # noqa: RUF012
+
+    def __str__(self):
+        return str(self.id)
+
+    @property
+    def activo(self) -> bool:
+        return self.estado in self.ACTIVOS
+
+    @property
+    def progreso(self) -> int:
+        valores = [100 if d.acabado else d.progreso for d in self.documentos.all()]
+        return sum(valores) // len(valores) if valores else 0
+
+    def enviar(self, configuracion: dict) -> None:
+        """Fija la configuración y pone los documentos en la cola. Cambiarla después no afecta al trabajo."""
+        from .tareas import encolar
+
+        fija = configuracion | {s: vars(leer(s)) for s in ("modelo", "lectura", "proceso", "retencion")}
+        with transaction.atomic():
+            cambiados = Trabajo.objects.filter(pk=self.pk, estado=self.Estado.BORRADOR).update(
+                estado=self.Estado.EN_COLA, configuracion=fija, caduca=None
+            )
+            if not cambiados:
+                raise ValueError("el trabajo ya se ha enviado")
+            documentos = list(self.documentos.values_list("pk", flat=True))
+            if not documentos:
+                raise ValueError("el trabajo no tiene documentos")
+            for pk in documentos:
+                encolar(pk)
+        self.refresh_from_db()
+
+    def cancelar(self) -> bool:
+        """Detiene el trabajo y borra su contenido. La tarea en curso se entera en su siguiente avance."""
+        with transaction.atomic():
+            if not Trabajo.objects.filter(
+                pk=self.pk, estado__in=[self.Estado.BORRADOR, *self.ACTIVOS]
+            ).update(
+                estado=self.Estado.CANCELADO,
+                terminado=timezone.now(),
+                caduca=timezone.now() + timedelta(hours=leer("retencion").resultados),
+            ):
+                return False
+            self.documentos.filter(estado__in=Documento.PENDIENTES).update(
+                estado=Documento.Estado.CANCELADO, ejecucion=None
+            )
+            Contenido.objects.filter(documento__trabajo=self).delete()
+        self.refresh_from_db()
+        return True
+
+    def cerrar_si_procede(self) -> bool:
+        """Da por terminado el trabajo cuando no queda ningún documento pendiente."""
+        with transaction.atomic():
+            t = Trabajo.objects.select_for_update().get(pk=self.pk)
+            estados = set(t.documentos.values_list("estado", flat=True))
+            if not t.activo or estados & set(Documento.PENDIENTES):
+                return False
+            bien, mal = Documento.Estado.TERMINADO in estados, Documento.Estado.FALLIDO in estados
+            t.estado = (
+                self.Estado.PARCIAL
+                if bien and mal
+                else (self.Estado.TERMINADO if bien else self.Estado.FALLIDO)
+            )
+            t.terminado = timezone.now()
+            t.caduca = t.terminado + timedelta(hours=t.configuracion["retencion"]["resultados"])
+            t.save(update_fields=["estado", "terminado", "caduca"])
+        self.refresh_from_db()
+        return True
+
+
+class Documento(models.Model):
+    class Estado(models.TextChoices):
+        EN_COLA = "en_cola", _("En espera")
+        EN_PROCESO = "en_proceso", _("En proceso")
+        TERMINADO = "terminado", _("Terminado")
+        FALLIDO = "fallido", _("Fallido")
+        CANCELADO = "cancelado", _("Cancelado")
+
+    PENDIENTES = (Estado.EN_COLA, Estado.EN_PROCESO)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    trabajo = models.ForeignKey(Trabajo, models.CASCADE, related_name="documentos")
+    orden = models.PositiveIntegerField(default=1)
+    estado = models.CharField(max_length=10, choices=Estado, default=Estado.EN_COLA)
+    progreso = models.PositiveSmallIntegerField(default=0)
+    error = models.CharField(max_length=40, blank=True)
+    avisos = models.JSONField(default=list)  # códigos, sin datos del documento
+    resumen = models.JSONField(default=dict)  # número de datos por infotipo
+    # Control de la ejecución: solo la tarea que tiene el identificador vigente puede guardar el resultado.
+    ejecucion = models.UUIDField(null=True)
+    intentos = models.PositiveSmallIntegerField(default=0)
+    latido = models.DateTimeField(null=True)
+    encolado = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["orden"]  # noqa: RUF012
+        constraints = [models.UniqueConstraint(fields=["trabajo", "orden"], name="orden_unico")]  # noqa: RUF012
+        indexes = [models.Index(fields=["estado", "latido"])]  # noqa: RUF012
+
+    def __str__(self):
+        return f"{self.trabajo_id}/{self.orden}"
+
+    @property
+    def acabado(self) -> bool:
+        return self.estado not in self.PENDIENTES
+
+    @property
+    def mensaje_error(self) -> str:
+        return MENSAJES.get(self.error, "")
+
+    def guardar(self, tipo: "Contenido.Tipo", datos: bytes | str | list | dict) -> None:
+        if isinstance(datos, list | dict):
+            datos = json.dumps(datos, ensure_ascii=False)
+        if isinstance(datos, str):
+            datos = datos.encode()
+        Contenido.objects.update_or_create(
+            documento=self, tipo=tipo, defaults={"datos": cifrar(datos, f"{self.pk}:{tipo}")}
+        )
+
+    def abrir(self, tipo: "Contenido.Tipo") -> bytes | None:
+        datos = self.contenidos.filter(tipo=tipo).values_list("datos", flat=True).first()
+        return None if datos is None else descifrar(datos, f"{self.pk}:{tipo}")
+
+    def borrar(self, *tipos: "Contenido.Tipo") -> None:
+        self.contenidos.filter(tipo__in=tipos).delete()
+
+
+class Contenido(models.Model):
+    """Datos cifrados de un documento. Se accede con `Documento.guardar` y `Documento.abrir`."""
+
+    class Tipo(models.TextChoices):
+        NOMBRE = "nombre"  # el nombre del fichero puede contener datos personales
+        ORIGINAL = "original"
+        DETECCIONES = "detecciones"
+        RESULTADO = "resultado"
+
+    # Se borran en cuanto el documento termina, por el motivo que sea.
+    TEMPORALES = (Tipo.ORIGINAL, Tipo.DETECCIONES)
+
+    documento = models.ForeignKey(Documento, models.CASCADE, related_name="contenidos")
+    tipo = models.CharField(max_length=20, choices=Tipo)
+    datos = models.BinaryField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["documento", "tipo"], name="contenido_unico")]  # noqa: RUF012
+
+    def __str__(self):
+        return f"{self.documento_id}:{self.tipo}"

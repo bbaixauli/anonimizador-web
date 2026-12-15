@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from auditoria.models import Operacion, Registro
 from auditoria.registro import registrar
+from parametros.valores import leer
 
 
 class Command(BaseCommand):
@@ -15,9 +16,11 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser):
-        parser.add_argument("--dias", type=int, required=True)
+        parser.add_argument("--dias", type=int, help="por defecto, los configurados en la aplicación")
 
     def handle(self, *, dias, **options):
+        if dias is None:
+            dias = leer("retencion").auditoria
         if dias < 30:
             raise CommandError("la auditoría se conserva al menos 30 días")
         limite = timezone.now() - timedelta(days=dias)
