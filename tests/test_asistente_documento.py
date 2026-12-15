@@ -238,7 +238,7 @@ def test_con_navegador(web, cola, ancho, tmp_path):
 
 def test_un_csv_por_el_asistente(client, cola):
     entrar(client, "usuario")
-    datos = "nombre,lugar\nAna Ruiz,Albacete\n".encode()
+    datos = b"nombre,lugar\nAna Ruiz,Albacete\n"
     r = client.post("/documento/", {"ficheros": SimpleUploadedFile("lista.csv", datos, "text/csv")})
     base = r["Location"].removesuffix("modo/")
     client.post(f"{base}modo/", {"modo": "anonimizar:tokenizar"})
