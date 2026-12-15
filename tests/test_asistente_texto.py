@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from playwright.sync_api import expect
 
 from auditoria.models import Registro
+from catalogo.models import Perfil
 from catalogo.predefinidos import NOMBRES
 from motor.deteccion import Deteccion
 from motor.infotipos import INFOTIPOS
@@ -207,6 +208,9 @@ def test_con_navegador(web, cola, ancho):
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
     titulo, continuar = p.get_by_role("heading", level=1), p.get_by_role("button", name="Continuar")
+    perfil = Perfil(nombre="Solo DNI")
+    perfil.poner({"infotipos": ["DNI"], "listas": [], "excepciones": []})
+    perfil.save()
     entrar_en(p, "gestor")
     p.get_by_role("navigation").get_by_role("link", name="Anonimizar un texto").click()
     comprobar()
@@ -217,8 +221,15 @@ def test_con_navegador(web, cola, ancho):
     p.get_by_label("Indicar el tipo de dato y un número").check()
     continuar.click()
     expect(titulo).to_have_text("Qué datos ocultar")
-    expect(p.get_by_label("Nombres y apellidos")).to_be_checked()
+    nombres = p.get_by_label("Nombres y apellidos")
+    expect(nombres).to_be_checked()
     comprobar()
+    p.get_by_label("Perfil").select_option(label="Solo DNI (global)")
+    p.get_by_role("button", name="Aplicar el perfil").click()
+    expect(nombres).not_to_be_checked()
+    expect(p.get_by_label("DNI", exact=True)).to_be_checked()
+    comprobar()
+    nombres.check()  # ajuste solo para este trabajo
     p.get_by_role("button", name="Procesar").click()
     expect(p.get_by_role("progressbar")).to_be_visible()
     comprobar()

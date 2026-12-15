@@ -1,0 +1,12 @@
+{% load i18n %}<form method="post" class="perfil" novalidate hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML" hx-disabled-elt="find button">
+  {% csrf_token %}
+  <div class="campo">
+    <label for="elegir-perfil">{% translate "Perfil" %}</label>
+    <div class="helptext" id="ayuda-perfil">{% translate "Marca los datos de abajo según el perfil. Después puedes cambiarlos solo para este trabajo: el perfil no se modifica." %}</div>
+    <select id="elegir-perfil" name="perfil" aria-describedby="ayuda-perfil">
+      <option value="">{% translate "Ninguno: todos los tipos de dato" %}</option>
+      {% for p in perfiles %}<option value="{{ p.pk }}"{% if perfil_actual == p.pk|stringformat:"s" %} selected{% endif %}>{{ p.nombre }}{% if p.propietario_id is None %} ({% translate "global" %}){% endif %}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="acciones"><button class="secundario" name="aplicar_perfil" value="1">{% translate "Aplicar el perfil" %}</button></div>
+</form>

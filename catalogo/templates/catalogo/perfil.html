@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% if actual %}{{ actual.nombre }}{% else %}{% translate "Nuevo perfil" %}{% endif %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  {% include "lateral.html" %}
+  <div>
+    <h1>{% if actual %}{{ actual.nombre }}{% else %}{% translate "Nuevo perfil" %}{% endif %}</h1>
+    <p>{% translate "Al elegirlo en un asistente se marcan estos datos, que se pueden cambiar para ese trabajo sin modificar el perfil." %}</p>
+    {% translate "Guardar" as boton %}
+    {% include "formulario.html" %}
+  </div>
+</div>
+{% endblock %}

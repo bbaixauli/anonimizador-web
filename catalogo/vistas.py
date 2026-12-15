@@ -1,10 +1,13 @@
+import uuid
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from auditoria.models import Operacion
 from auditoria.registro import registrar
@@ -15,10 +18,11 @@ from trabajos import modelo
 from trabajos.errores import ErrorProceso
 from usuarios.roles import Permiso
 
-from .formularios import FormularioInfotipo, FormularioLista
+from . import perfiles as perfiles_
+from .formularios import FormularioInfotipo, FormularioLista, FormularioPerfil
 from .importar import genericos
 from .infotipos import descripcion_para_el_modelo, disponibles
-from .models import InfotipoPropio, ListaExcepciones
+from .models import InfotipoPropio, ListaExcepciones, Perfil, PerfilPorDefecto
 from .plantillas import PLANTILLAS
 
 
@@ -211,3 +215,98 @@ def _informar(request, form) -> None:
 def borrar_lista(request, pk, global_=False):
     mensaje = _("La lista se ha borrado. Los trabajos ya hechos no cambian.")
     return _borrar(request, ListaExcepciones, pk, global_, Operacion.BORRAR_LISTA, "listas", mensaje)
+
+
+def _ambito_lectura(request, global_: bool):
+    """Perfiles de los que se puede partir: la administración, de los globales; cada persona, de los que ve."""
+    propietario = _ambito(request, global_)
+    return Perfil.objects.del_ambito(None) if global_ else perfiles_.visibles(propietario)
+
+
+@require_safe
+def perfiles(request, global_=False):
+    propietario = _ambito(request, global_)
+    propios = Perfil.objects.del_ambito(propietario)
+    contexto = {
+        "perfiles": propios,
+        "globales": [] if global_ else Perfil.objects.del_ambito(None),
+        "elegibles": _ambito_lectura(request, global_),
+        "defecto": PerfilPorDefecto.objects.filter(usuario=propietario).first(),
+        "sistema": None if global_ else PerfilPorDefecto.objects.filter(usuario=None).first(),
+    }
+    return render(request, "catalogo/perfiles.html", _contexto(request, global_, **contexto))
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def perfil(request, pk=None, global_=False):
+    propietario = _ambito(request, global_)
+    existentes = Perfil.objects.del_ambito(propietario)
+    actual = get_object_or_404(existentes, pk=pk) if pk else None
+    usuario = None if global_ else request.user
+    opciones = {
+        "disponibles": disponibles(usuario),
+        "listas": [
+            (
+                str(x.pk),
+                f"{x.nombre} ({_('global')})" if x.propietario_id is None and not global_ else x.nombre,
+            )
+            for x in (
+                ListaExcepciones.objects.del_ambito(None)
+                if global_
+                else ListaExcepciones.objects.visibles(usuario)
+            )
+        ],
+        "existentes": existentes,
+        "actual": actual,
+    }
+    if request.method == "POST":
+        form = FormularioPerfil(request.POST, **opciones)
+        if form.is_valid():
+            elemento = actual or Perfil(propietario=propietario)
+            elemento.nombre = form.cleaned_data["nombre"]
+            elemento.poner(perfiles_.definicion(form.cleaned_data))
+            with transaction.atomic():
+                elemento.save()
+                registrar(
+                    Operacion.CAMBIAR_PERFIL if actual else Operacion.CREAR_PERFIL,
+                    request=request,
+                    motivo="global" if global_ else "personal",
+                )
+            messages.success(request, _("El perfil se ha guardado."))
+            return redirect(_vista(global_, "perfiles"))
+    elif actual:
+        form = FormularioPerfil(initial=perfiles_.iniciales(actual), **opciones)
+    elif desde := request.GET.get("desde"):
+        # Duplicar: se parte de una copia, que no se guarda hasta que se envía el formulario.
+        origen = get_object_or_404(_ambito_lectura(request, global_), pk=_uuid(desde))
+        iniciales = perfiles_.iniciales(origen)
+        iniciales["nombre"] = _("Copia de %(nombre)s") % {"nombre": origen.nombre}
+        form = FormularioPerfil(initial=iniciales, **opciones)
+    else:
+        form = FormularioPerfil(**opciones)
+    return render(request, "catalogo/perfil.html", _contexto(request, global_, actual=actual, form=form))
+
+
+def _uuid(valor: str):
+    try:
+        return uuid.UUID(valor)
+    except ValueError:
+        raise Http404 from None
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def borrar_perfil(request, pk, global_=False):
+    mensaje = _("El perfil se ha borrado. Los trabajos ya hechos no cambian.")
+    return _borrar(request, Perfil, pk, global_, Operacion.BORRAR_PERFIL, "perfiles", mensaje)
+
+
+@require_POST
+def perfil_por_defecto(request, global_=False):
+    propietario = _ambito(request, global_)
+    elegido = request.POST.get("perfil")
+    perfil = get_object_or_404(_ambito_lectura(request, global_), pk=_uuid(elegido)) if elegido else None
+    with transaction.atomic():
+        PerfilPorDefecto.poner(propietario, perfil)
+        registrar(Operacion.PERFIL_POR_DEFECTO, request=request, motivo="global" if global_ else "personal")
+    messages.success(request, _("Se ha cambiado el perfil por defecto."))
+    return redirect(_vista(global_, "perfiles"))

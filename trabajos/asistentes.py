@@ -1,16 +1,29 @@
+import uuid
+
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from auditoria.models import Operacion
 from auditoria.registro import registrar
+from catalogo import perfiles
 from catalogo.infotipos import disponibles, todos
 from catalogo.models import ListaExcepciones
 from nucleo.asistente import Asistente, Paso
 
 from .formularios import FormaDeOcultar, QueOcultar, Texto
 from .models import Contenido, Documento, Trabajo
+
+
+def es_uuid(valor: str) -> bool:
+    try:
+        uuid.UUID(valor)
+    except ValueError:
+        return False
+    return True
+
 
 PASOS_COMUNES = (
     Paso("modo", _("Cómo ocultar los datos"), FormaDeOcultar),
@@ -36,8 +49,13 @@ class AsistenteTrabajo(Asistente):
     def formulario(self, paso, datos=None, anteriores=None):
         if paso.formulario is QueOcultar:
             listas = ListaExcepciones.objects.visibles(self.request.user)
+            inicial = None
+            if datos is None and (defecto := perfiles.por_defecto(self.request.user)):
+                d = perfiles.para_el_asistente(defecto, self.request.user)
+                inicial = {k: v[0] if k in ("perfil", "excepciones") else v for k, v in d.items()}
             return QueOcultar(
                 datos,
+                initial=inicial,
                 disponibles=disponibles(self.request.user),
                 listas=[
                     (str(x.pk), f"{x.nombre} ({_('global')})" if x.propietario_id is None else x.nombre)
@@ -45,6 +63,31 @@ class AsistenteTrabajo(Asistente):
                 ],
             )
         return super().formulario(paso, datos, anteriores)
+
+    def post(self, request, **kwargs):
+        if "aplicar_perfil" in request.POST and self.paso.formulario is QueOcultar:
+            # Sustituye lo elegido en el paso por lo del perfil. Lo que se cambie después no modifica el perfil.
+            elegido = request.POST.get("perfil")
+            perfil = None
+            if elegido:
+                perfil = (
+                    perfiles.visibles(request.user).filter(pk=elegido).first() if es_uuid(elegido) else None
+                )
+                if perfil is None:
+                    raise Http404
+            self.guardar(self.paso.clave, perfiles.para_el_asistente(perfil, request.user))
+            return redirect(self.url(self.paso.clave))
+        return super().post(request, **kwargs)
+
+    def contexto(self) -> dict:
+        if self.paso.formulario is not QueOcultar:
+            return {}
+        guardado = self.guardado.get(self.paso.clave)
+        if guardado:
+            actual = (guardado.get("perfil") or [""])[0]
+        else:
+            actual = str(getattr(perfiles.por_defecto(self.request.user), "pk", ""))
+        return {"perfiles": perfiles.visibles(self.request.user), "perfil_actual": actual}
 
     def leer(self) -> dict:
         return self.trabajo.abrir_privado().get("pasos", {}) if self.trabajo else {}
