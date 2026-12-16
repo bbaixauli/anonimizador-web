@@ -7,6 +7,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
+from nucleo.contraste import parejas
 from usuarios.roles import Permiso
 
 from .comprobaciones import COMPROBACIONES, comprobar
@@ -28,6 +29,12 @@ CONEXIONES = {
 def seccion(request, nombre="modelo"):
     if nombre not in SECCIONES:
         raise Http404
+    if request.method == "POST" and "restaurar" in request.POST and nombre == "apariencia":
+        defectos = {k: c.initial for k, c in SECCIONES[nombre].base_fields.items()}
+        if cambios := guardar(nombre, defectos, request.user):
+            registrar(Operacion.CAMBIAR_CONFIGURACION, request=request, parametros=cambios)
+        messages.success(request, _("Se han restaurado los valores por defecto."))
+        return redirect("configuracion", nombre)
     if request.method == "POST":
         f = SECCIONES[nombre](request.POST)
         if f.is_valid():
@@ -37,11 +44,15 @@ def seccion(request, nombre="modelo"):
             return redirect("configuracion", nombre)
     else:
         f = SECCIONES[nombre](initial=vars(leer(nombre)))
-    return render(
-        request,
-        "parametros/seccion.html",
-        {"form": f, "nombre": nombre, "lateral": lateral(request, True), "conexion": CONEXIONES.get(nombre)},
-    )
+    contexto = {
+        "form": f,
+        "nombre": nombre,
+        "lateral": lateral(request, True),
+        "conexion": CONEXIONES.get(nombre),
+    }
+    if nombre == "apariencia":
+        contexto["contrastes"] = parejas(vars(leer(nombre)))
+    return render(request, "parametros/seccion.html", contexto)
 
 
 @administrador

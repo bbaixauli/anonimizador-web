@@ -5,6 +5,8 @@ from functools import cache
 
 from django.conf import settings
 
+from . import apariencia
+
 
 @cache
 def version() -> str:
@@ -13,4 +15,5 @@ def version() -> str:
 
 
 def aplicacion(request) -> dict:
-    return {"version": version()}
+    datos = apariencia.vigente()
+    return {"version": version(), "apariencia": datos["valores"], "tema": datos["version"]}

@@ -3,6 +3,7 @@
 {% block contenido %}
 <h1>{% translate "Acceso" %}</h1>
 <p>{% translate "Usa el usuario y la contraseña de tu organización." %}</p>
+{% if apariencia.aviso_acceso %}<div class="aviso aviso-info"><p>{{ apariencia.aviso_acceso|linebreaksbr }}</p></div>{% endif %}
 {% include "errores_formulario.html" %}
 <form method="post" novalidate>
   {% csrf_token %}

@@ -9,6 +9,7 @@ from django.core.management import call_command
 from configuracion.celery import app
 
 
+@pytest.mark.django_db  # la apariencia se lee de la configuración
 def test_pagina_de_acceso(client):
     r = client.get("/acceso/", secure=True)
     assert r.status_code == 200

@@ -10,7 +10,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from . import estado
+from . import apariencia, estado
 
 log = logging.getLogger(__name__)
 
@@ -18,6 +18,19 @@ log = logging.getLogger(__name__)
 @require_safe
 def inicio(request):
     return render(request, "inicio.html")
+
+
+@login_not_required
+@require_safe
+def tema(request):
+    """Variables CSS de la apariencia. Con la versión vigente en la dirección, se conserva un año."""
+    datos = apariencia.vigente()
+    r = HttpResponse(datos["css"], content_type="text/css; charset=utf-8")
+    if request.GET.get("v") == datos["version"]:
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        r.headers["Cache-Control"] = "no-cache"
+    return r
 
 
 @login_not_required
