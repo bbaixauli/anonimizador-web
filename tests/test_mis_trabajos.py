@@ -1,6 +1,6 @@
 import pytest
 from ayuda_ldap import entrar
-from ayuda_web import entrar_en, revisar
+from ayuda_web import entrar_en, menu, revisar
 from django.contrib.auth import get_user_model
 from django.core import mail
 from playwright.sync_api import expect
@@ -137,7 +137,7 @@ def test_con_navegador(web, cola, ancho):
     yo = get_user_model().objects.get(username="usuario")
     t = crear(yo)
     t.enviar({"procedimiento": "anonimizar"})
-    p.get_by_role("navigation").get_by_role("link", name="Mis trabajos").click()
+    menu(p, "Mis trabajos")
     expect(p.get_by_role("heading", level=1)).to_have_text("Mis trabajos")
     expect(p.get_by_role("cell", name="En espera")).to_be_visible()
     revisar(p)

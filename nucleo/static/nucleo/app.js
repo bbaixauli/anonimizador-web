@@ -161,7 +161,32 @@
     });
   });
 
+  // Menú principal: por debajo de 768 px se pliega en el botón «Menú». Sin este código se ve entero.
+  function prepararMenu() {
+    var boton = document.querySelector(".boton-menu");
+    if (!boton) {
+      return;
+    }
+    var menu = document.getElementById(boton.getAttribute("aria-controls"));
+    boton.closest(".cabecera").setAttribute("data-plegable", "");
+    boton.hidden = false;
+    function mostrar(abierto) {
+      boton.setAttribute("aria-expanded", abierto ? "true" : "false");
+      menu.classList.toggle("abierto", abierto);
+    }
+    boton.addEventListener("click", function () {
+      mostrar(boton.getAttribute("aria-expanded") !== "true");
+    });
+    menu.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        mostrar(false);
+        boton.focus();
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    prepararMenu();
     preparar();
     var errores = document.querySelector("[data-errores]");
     if (errores) {

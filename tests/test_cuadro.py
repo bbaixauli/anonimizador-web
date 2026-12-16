@@ -3,7 +3,7 @@ from datetime import timedelta
 
 import pytest
 from ayuda_ldap import entrar
-from ayuda_web import entrar_en, revisar
+from ayuda_web import entrar_en, menu, revisar
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.utils import timezone
@@ -68,7 +68,9 @@ def datos():
 def test_quien_lo_ve(client, quien, estado):
     entrar(client, quien)
     assert client.get("/cuadro/").status_code == estado
-    assert ("Cuadro de mando" in client.get("/").content.decode()) == (estado == 200)
+    # El enlace está en el submenú de «Administración», que solo ve quien tiene acceso.
+    assert ("Administración" in client.get("/").content.decode()) == (estado == 200)
+    assert ("Cuadro de mando" in client.get("/cuadro/").content.decode()) == (estado == 200)
 
 
 def test_cifras(datos):
@@ -141,7 +143,7 @@ def test_con_navegador(web, ancho, datos):
     p = web
     p.set_viewport_size({"width": ancho, "height": 800})
     entrar_en(p, "auditor")
-    p.get_by_role("navigation").get_by_role("link", name="Cuadro de mando").click()
+    menu(p, "Administración", "Cuadro de mando")
     expect(p.get_by_role("heading", level=1)).to_have_text("Cuadro de mando")
     expect(p.get_by_role("table", name="Por procedimiento")).to_be_visible()
     p.get_by_text("Ver como tabla").click()

@@ -22,7 +22,7 @@ Si el directorio falla, la cuenta de emergencia permite entrar (ver el README). 
 
 ## Configuración
 
-En «Configuración» hay una sección para cada grupo de parámetros. Los cambios se aplican a los trabajos que se envíen a partir de ese momento: un trabajo enviado conserva la configuración que tenía. Cada cambio queda en la auditoría, con quién lo hizo y qué parámetros cambió.
+Las páginas de la administración están en «Administración», en el menú principal: «Configuración», «Auditoría» y «Cuadro de mando», según el rol. En «Configuración» hay una sección para cada grupo de parámetros. Los cambios se aplican a los trabajos que se envíen a partir de ese momento: un trabajo enviado conserva la configuración que tenía. Cada cambio queda en la auditoría, con quién lo hizo y qué parámetros cambió.
 
 | Sección | Qué se decide |
 | --- | --- |

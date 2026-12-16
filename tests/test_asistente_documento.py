@@ -4,7 +4,7 @@ import re
 import pymupdf
 import pytest
 from ayuda_ldap import entrar
-from ayuda_web import entrar_en, revisar
+from ayuda_web import entrar_en, menu, revisar
 from django.core.files.uploadedfile import SimpleUploadedFile
 from playwright.sync_api import expect
 
@@ -234,7 +234,7 @@ def test_con_navegador(web, cola, ancho, tmp_path):
     fichero = tmp_path / "expediente.pdf"
     fichero.write_bytes(pdf())
     entrar_en(p, "gestor")
-    p.get_by_role("navigation").get_by_role("link", name="Anonimizar un documento").click()
+    menu(p, "Anonimizar", "Anonimizar o pseudonimizar un documento PDF")
     expect(titulo).to_have_text("Documento")
     comprobar()
     p.get_by_label(re.compile(r"^Documento:?$")).set_input_files(fichero)

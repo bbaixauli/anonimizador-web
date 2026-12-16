@@ -2,7 +2,7 @@ import re
 
 import pytest
 from ayuda_ldap import entrar
-from ayuda_web import entrar_en, revisar
+from ayuda_web import entrar_en, menu, revisar
 from django.contrib.auth import get_user_model
 from playwright.sync_api import expect
 
@@ -212,7 +212,7 @@ def test_con_navegador(web, cola, ancho):
     perfil.poner({"infotipos": ["DNI"], "listas": [], "excepciones": []})
     perfil.save()
     entrar_en(p, "gestor")
-    p.get_by_role("navigation").get_by_role("link", name="Anonimizar un texto").click()
+    menu(p, "Anonimizar", "Anonimizar o pseudonimizar un texto")
     comprobar()
     p.get_by_label("Texto").fill(TEXTO.replace("\r", ""))
     continuar.click()
