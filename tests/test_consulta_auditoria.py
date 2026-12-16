@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import pytest
 from ayuda_ldap import entrar
-from ayuda_web import entrar_en, revisar
+from ayuda_web import entrar_en, menu, revisar
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.utils import timezone
@@ -146,7 +146,7 @@ def test_con_navegador(web, ancho):
     p = web
     p.set_viewport_size({"width": ancho, "height": 800})
     entrar_en(p, "auditor")
-    p.get_by_role("navigation").get_by_role("link", name="Auditoría").click()
+    menu(p, "Administración")
     expect(p.get_by_role("heading", level=1)).to_have_text("Auditoría")
     p.get_by_label("Usuario").fill("ana")
     p.get_by_role("button", name="Filtrar").click()

@@ -16,6 +16,19 @@ def entrar_en(web, usuario):
     expect(web.get_by_role("heading", level=1)).to_have_text("Anonimizador")
 
 
+def menu(web, *opciones):
+    """Sigue las opciones del menú principal y, después, las de la página (los submenús). En una pantalla
+    estrecha, primero abre el menú con el botón «Menú», que debe indicar si está abierto."""
+    boton = web.get_by_role("button", name="Menú")
+    if boton.is_visible():
+        expect(boton).to_have_attribute("aria-expanded", "false")
+        boton.click()
+        expect(boton).to_have_attribute("aria-expanded", "true")
+    web.get_by_role("navigation", name="Principal").get_by_role("link", name=opciones[0]).click()
+    for opcion in opciones[1:]:
+        web.get_by_role("main").get_by_role("link", name=opcion).click()
+
+
 HTMX_OCUPADO = ".htmx-request, .htmx-swapping, .htmx-settling, .htmx-added"
 
 
