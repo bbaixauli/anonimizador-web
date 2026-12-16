@@ -23,6 +23,7 @@
 <div class="aviso aviso-error"><p class="aviso-titulo">{% if documentos|length > 1 %}{% blocktranslate with n=d.orden %}Documento {{ n }}{% endblocktranslate %}{% else %}{% translate "No se ha podido procesar" %}{% endif %}</p><p>{{ d.mensaje_error }}</p></div>
 {% endif %}
 {% for a in d.mensajes_avisos %}<div class="aviso aviso-warning"><p>{{ a }}</p></div>{% endfor %}
+{% if d.restantes %}{% include "trabajos/restantes.html" %}{% endif %}
 {% endfor %}{% endif %}
 {% if resultado is not None %}{% include "trabajos/resultado_texto.html" %}{% endif %}
 {% if pdf %}{% include "trabajos/resultado_documento.html" %}{% endif %}

@@ -50,6 +50,20 @@ def detectar(
             concurrencia=p["concurrencia"],
         )
         try:
-            return detector.detectar(texto, avanzar)
+            hallazgos, uso = detector.detectar(texto, avanzar)
         except ErrorLLM as e:
             raise traducir(e) from None  # sin la causa: puede contener parte del texto
+    registrar(uso)
+    return hallazgos, uso
+
+
+def registrar(uso: Uso) -> None:
+    """Cifras de la detección para el log: sirven para saber si el tiempo se va en el modelo."""
+    if not uso.llamadas:
+        return
+    log.info(
+        "detección: %s peticiones, %s reintentos, %s tokens de entrada y %s de salida (%s de media por "
+        "petición); cada petición tarda %.1f s de media y %.1f s como máximo",
+        uso.llamadas, uso.reintentos, uso.tokens_entrada, uso.tokens_salida, uso.tokens_salida // uso.llamadas,
+        sum(uso.latencias) / len(uso.latencias), max(uso.latencias),
+    )  # fmt: skip

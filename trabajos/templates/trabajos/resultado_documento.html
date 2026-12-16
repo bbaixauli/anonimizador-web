@@ -1,7 +1,7 @@
 {% load i18n %}
 <div class="aviso aviso-warning">
   <p class="aviso-titulo">{% translate "Revisa el resultado antes de usarlo" %}</p>
-  <p>{% if datos %}{% translate "Se ha comprobado que el documento ya no contiene los datos detectados, pero puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}{% else %}{% translate "No se ha encontrado ningún dato que ocultar. Se han eliminado igualmente los elementos ocultos del documento." %}{% endif %}</p>
+  <p>{% if pdf.restantes %}{% translate "La verificación ha vuelto a encontrar algún dato detectado: comprueba la lista. Además, puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}{% elif datos %}{% translate "Se ha comprobado que el documento ya no contiene los datos detectados, pero puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}{% else %}{% translate "No se ha encontrado ningún dato que ocultar. Se han eliminado igualmente los elementos ocultos del documento." %}{% endif %}</p>
 </div>
 <h2>{% translate "Resultado" %}</h2>
 <div class="acciones">

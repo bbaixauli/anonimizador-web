@@ -152,6 +152,35 @@ def descargar_zip(request, pk):
     )
 
 
+LUGARES = {
+    "texto": gettext_lazy("En el texto"),
+    "páginas": gettext_lazy("En la imagen de las páginas, leída con OCR"),
+    "imágenes": gettext_lazy("En las imágenes, leídas con OCR"),
+    "códigos": gettext_lazy("En un código QR o de barras"),
+}
+
+
+def _orden(lugar: str) -> int:
+    return list(LUGARES).index(lugar) if lugar in LUGARES else len(LUGARES)
+
+
+def _restantes(d: Documento, nombres: dict[str, str]) -> list[dict]:
+    """Lo que la verificación encuentra en el resultado entregado, para que su propietario lo compruebe."""
+    if d.estado != Documento.Estado.TERMINADO or "datos_restantes" not in d.avisos:
+        return []
+    otro = _("En el contenido interno del fichero")
+    return [
+        {
+            "dato": r["dato"],
+            "tipo": nombres.get(r["infotipo"]) or NOMBRES.get(r["infotipo"], r["infotipo"]),
+            "donde": "; ".join(
+                dict.fromkeys(str(LUGARES.get(lugar, otro)) for lugar in sorted(r["lugares"], key=_orden))
+            ),
+        }
+        for r in json.loads(d.abrir(Contenido.Tipo.RESTANTES) or "[]")
+    ]
+
+
 @usuario
 @require_safe
 def detalle(request, pk):
@@ -165,13 +194,15 @@ def detalle(request, pk):
             Correspondencias.objects.vigentes().filter(trabajo=t).values_list("caduca", flat=True).first()
         )
     documentos = list(t.documentos.all())
+    nombres = {c: i["nombre"] for c, i in t.abrir_privado().get("infotipos", {}).items()}
+    for d in documentos:
+        d.restantes = _restantes(d, nombres)
     contexto = {
         "trabajo": t,
         "documentos": documentos,
         "tabla_hasta": tabla_hasta,
-        "datos": _recuento(
-            documentos, {c: i["nombre"] for c, i in t.abrir_privado().get("infotipos", {}).items()}
-        ),
+        "datos": _recuento(documentos, nombres),
+        "con_restantes": any(d.restantes for d in documentos),
     }
     asistente = ASISTENTES.get(t.tipo)
     if t.estado == Trabajo.Estado.BORRADOR:

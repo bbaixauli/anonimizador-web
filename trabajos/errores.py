@@ -68,6 +68,10 @@ AVISOS = {
         "Modo seguro con capa de texto: se puede buscar y seleccionar, pero la estructura del documento se pierde "
         "y no es accesible con un lector de pantalla."
     ),
+    "datos_restantes": _(
+        "Al verificar el resultado se ha vuelto a encontrar algún dato detectado: revisa la lista antes de "
+        "usarlo. En lo leído con OCR puede ser un falso aviso, por un texto parecido."
+    ),
     "firmado": _("El documento original estaba firmado electrónicamente. El resultado ya no lleva la firma."),
     "sustituto_pequeno": _(
         "Algún dato ocupaba tan poco espacio que su sustituto se ha escrito con una letra muy pequeña."

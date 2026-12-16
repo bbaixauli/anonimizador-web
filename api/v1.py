@@ -5,6 +5,7 @@ identifican los documentos por su posición en el lote y nunca contienen nombres
 """
 
 import functools
+import json
 
 from django.contrib.auth.decorators import login_not_required
 from django.db import IntegrityError, transaction
@@ -18,7 +19,7 @@ from auditoria.registro import registrar
 from nucleo.peticiones import direccion
 from parametros.valores import leer
 from trabajos import consumo, empaquetado, subida
-from trabajos.models import Documento, Trabajo
+from trabajos.models import Contenido, Documento, Trabajo
 from usuarios.ldap import sigue_con_acceso
 
 from .models import Token, resumen
@@ -97,6 +98,9 @@ def _lote(t: Trabajo) -> dict:
                 "error": {"codigo": d.error, "mensaje": d.mensaje_error} if d.error else None,
                 "avisos": list(d.avisos),
                 "datos": d.resumen,
+                "datos_restantes": json.loads(d.abrir(Contenido.Tipo.RESTANTES) or "[]")
+                if "datos_restantes" in d.avisos
+                else [],
             }
         )
     return {

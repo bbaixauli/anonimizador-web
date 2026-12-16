@@ -77,3 +77,16 @@ def test_sin_configurar(servidor, settings):
     settings.LITELLM_BASE_URL = ""
     with pytest.raises(ErrorProceso, match="modelo_sin_configurar"):
         detectar()
+
+
+def test_la_deteccion_registra_peticiones_tokens_y_tiempos(servidor, caplog):
+    cuerpo = {
+        "choices": [{"message": {"content": json.dumps({"entidades": []})}}],
+        "usage": {"prompt_tokens": 40, "completion_tokens": 6},
+    }
+    servidor(lambda r: httpx.Response(200, json=cuerpo))
+    caplog.set_level(logging.INFO)
+    detectar()
+    linea = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("detección:"))
+    assert "1 peticiones, 0 reintentos, 40 tokens de entrada y 6 de salida (6 de media" in linea
+    assert "Ana" not in caplog.text

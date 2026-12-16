@@ -1,0 +1,7 @@
+{% load i18n %}<div class="tabla" tabindex="0" role="region" aria-labelledby="restantes-{{ d.orden }}">
+<table>
+  <caption id="restantes-{{ d.orden }}">{% if lote %}{% blocktranslate with n=d.orden %}Datos que la verificación encuentra en el documento {{ n }}{% endblocktranslate %}{% else %}{% translate "Datos que la verificación encuentra en el resultado" %}{% endif %}</caption>
+  <thead><tr><th scope="col">{% translate "Dato" %}</th><th scope="col">{% translate "Tipo de dato" %}</th><th scope="col">{% translate "Dónde" %}</th></tr></thead>
+  <tbody>{% for r in d.restantes %}<tr><td>{{ r.dato }}</td><td>{{ r.tipo }}</td><td>{{ r.donde }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>

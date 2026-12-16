@@ -1,3 +1,4 @@
+import logging
 import re
 
 import pymupdf
@@ -181,14 +182,33 @@ def test_un_documento_demasiado_complejo(client, cola, monkeypatch):
     assert "dividirlo en partes" in client.get(f"/trabajos/{t.pk}/").content.decode()
 
 
-def test_si_queda_un_dato_no_se_entrega(client, cola, monkeypatch):
+def test_si_queda_un_dato_se_entrega_con_la_lista(client, cola, monkeypatch, caplog):
     monkeypatch.setattr(documentos, "tachaduras", lambda *a: [])  # no se tacha nada
+    entrar(client, "usuario")
+    t = rellenar(client)
+    caplog.set_level(logging.INFO)
+    procesar(cola.pop())
+    d = t.documentos.get()
+    assert d.estado == "terminado" and "datos_restantes" in d.avisos
+    html = client.get(f"/trabajos/{t.pk}/").content.decode()
+    assert "Datos que la verificación encuentra en el resultado" in html
+    assert re.search(r"<td>Albacete</td><td>[^<]+</td><td>En el texto", html)
+    assert client.get(f"/trabajos/{t.pk}/documentos/1/").status_code == 200
+    # El log explica la fuga con el tipo y la longitud del dato, y el tiempo de cada fase, sin ningún valor.
+    assert "'infotipo': 'LUGAR', 'longitud': 8" in caplog.text
+    assert re.search(r"tiempos del documento \S+: [\d.]+ s en total: .*verificar [\d.]+ s", caplog.text)
+    assert not {"Juan", "Albacete", "Ruiz", "99000001H"} & set(re.findall(r"\w+", caplog.text))
+
+
+def test_si_queda_un_dato_y_se_bloquea_no_se_entrega(client, cola, monkeypatch):
+    monkeypatch.setattr(documentos, "tachaduras", lambda *a: [])
+    guardar("proceso", {"verificacion": "bloquear"})
     entrar(client, "usuario")
     t = rellenar(client)
     procesar(cola.pop())
     d = t.documentos.get()
     assert d.estado == "fallido" and d.error == "verificacion_fallo"
-    assert d.abrir(Contenido.Tipo.RESULTADO) is None
+    assert d.abrir(Contenido.Tipo.RESULTADO) is None and d.abrir(Contenido.Tipo.RESTANTES) is None
     assert client.get(f"/trabajos/{t.pk}/documentos/1/").status_code == 404
 
 

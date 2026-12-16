@@ -53,6 +53,26 @@ DOCUMENTO = {
             "description": "Datos ocultados por tipo de dato.",
             "examples": [{"PERSONA": 3, "DNI": 1}],
         },
+        "datos_restantes": {
+            "type": "array",
+            "description": (
+                "Con el aviso `datos_restantes`: datos detectados que la verificación vuelve a encontrar en "
+                "el resultado, y dónde. En lo leído con OCR puede ser un falso aviso. Contiene datos "
+                "personales del documento."
+            ),
+            "items": {
+                "type": "object",
+                "properties": {
+                    "dato": {"type": "string"},
+                    "infotipo": {"type": "string"},
+                    "lugares": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "examples": [["páginas", "imágenes"]],
+                    },
+                },
+            },
+        },
     },
 }
 

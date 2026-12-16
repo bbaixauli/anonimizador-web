@@ -20,7 +20,7 @@ from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
 from nucleo import estado as supervision
 
-from . import avisos, consumo
+from . import avisos, consumo, restantes, tiempos
 from .errores import Cancelado, ErrorProceso
 from .models import Consumo, Contenido, Correspondencias, Documento, Trabajo
 from .procesadores import PROCESADORES
@@ -107,8 +107,12 @@ def procesar(pk: str) -> None:
     latido = _Latido(vigente)
     latido.start()
     empieza = time.monotonic()
+    fases, quedan = tiempos.empezar(), restantes.empezar()
     try:
         salida = PROCESADORES[documento.trabajo.tipo](documento, avanzar)
+        if quedan and not salida.pendiente:
+            salida.avisos.append("datos_restantes")
+            salida.contenidos[Contenido.Tipo.RESTANTES] = restantes.lista(quedan)
         with transaction.atomic():
             # Primero se confirma que sigue siendo suyo: si no, no se guarda nada.
             if not vigente().update(
@@ -135,6 +139,8 @@ def procesar(pk: str) -> None:
         _fallar(vigente, "interno", reintentable=False)
     finally:
         latido.fin.set()
+        log.info("tiempos del documento %s: %s", pk, tiempos.resumen(fases, time.monotonic() - empieza))
+        restantes.terminar()
         if documento.trabajo.tipo == Trabajo.Tipo.LOTE:
             turno(documento.trabajo.propietario_id)
     cerrar(documento.trabajo)

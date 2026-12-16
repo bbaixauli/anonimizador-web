@@ -29,7 +29,7 @@ En «Configuración» hay una sección para cada grupo de parámetros. Los cambi
 | Modelo de lenguaje | Nombre del modelo de detección en LiteLLM y, si lo hay, del modelo con visión. Tiempo de espera, reintentos, peticiones simultáneas y tamaño de los fragmentos |
 | Lectura de escaneados | Si se usa el modelo con visión para leer las páginas escaneadas |
 | Documentos | Tamaño, páginas y caracteres máximos, y documentos por lote |
-| Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, si el modo seguro es opcional u obligatorio, y si la revisión de lo detectado está desactivada, es opcional o es obligatoria |
+| Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, si el modo seguro es opcional u obligatorio, qué se hace si la verificación vuelve a encontrar datos detectados (entregar el resultado con un aviso y la lista de esos datos, la opción por defecto, o no entregarlo), y si la revisión de lo detectado está desactivada, es opcional o es obligatoria |
 | Retención | Cuánto se conservan los resultados, los trabajos sin enviar, los pendientes de revisión, las tablas de correspondencias y la auditoría |
 | Tipos de dato predefinidos | Los que no se ofrecen a nadie |
 | Seguridad | Intentos de acceso fallidos por persona y por dirección, espera tras superarlos, inactividad y duración máxima de la sesión |
@@ -68,7 +68,7 @@ Solo contiene cifras. Coincide con el informe de consumo: los dos cuentan lo que
 
 Qué mirar:
 
-- **Muchos fallos de verificación (`verificacion_fallo`).** Algún tipo de documento deja restos que la limpieza no elimina. Recomienda el modo seguro para esos documentos o hazlo obligatorio, y comunica el caso a quien mantenga la aplicación.
+- **Muchos fallos de verificación (`verificacion_fallo`).** Solo si la verificación está configurada para no entregar. Algún tipo de documento deja restos que la limpieza no elimina. Recomienda el modo seguro para esos documentos o hazlo obligatorio, y comunica el caso a quien mantenga la aplicación.
 - **Fallos del modelo (`modelo_*`).** Revisa el servidor LiteLLM.
 - **Tiempos que crecen o una cola larga.** Falta capacidad: ver «Capacidad» en [despliegue.md](despliegue.md).
 

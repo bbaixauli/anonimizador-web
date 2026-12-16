@@ -19,7 +19,7 @@ from motor import verificacion
 from motor.aislado import Limite, ejecutar
 from motor.extraccion import Extraido, tachaduras
 
-from . import consumo
+from . import consumo, restantes, tiempos
 from .errores import ErrorProceso
 from .lectura import leer_escaneadas
 from .models import Contenido, Documento
@@ -44,9 +44,10 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
 
     def aislado(funcion: str, datos: bytes, fallo: str, **argumentos):
         try:
-            return ejecutar(
-                funcion, datos, memoria_mb=proceso["memoria"], segundos=proceso["tiempo"], **argumentos
-            )
+            with tiempos.fase(funcion.split(":")[-1]):
+                return ejecutar(
+                    funcion, datos, memoria_mb=proceso["memoria"], segundos=proceso["tiempo"], **argumentos
+                )
         except Limite as e:
             raise ErrorProceso("documento_complejo" if e.motivo in ("memoria", "tiempo") else fallo) from None
 
@@ -99,6 +100,7 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
     valores = list(dict.fromkeys(texto[h.inicio : h.fin] for h in hallazgos))
     sustitutos = [s for s in transformado.sustitutos if s and not set(s) <= {"█"}]
     verificados = [v for v in valores if v not in descartados]
+    tipos = {texto[h.inicio : h.fin]: h.infotipo for h in hallazgos}
 
     # El texto del documento: cada dato, recortado a su parte si cruza el separador.
     fin_documento = len(leido["texto"])
@@ -127,6 +129,7 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
                 descartados,
                 conservar_codigos,
                 idiomas,
+                tipos,
             )
         ).decode()
     avanzar(80)
@@ -137,20 +140,21 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
     avisos += info_escritura.get("avisos", [])
     avanzar(90)
     restos = aislado(f"{modulo}:textos", resultado, "verificacion_imposible")
-    fugas = verificacion.comprobar(
-        restos["lugares"],
-        verificados,
-        sustitutos=sustitutos,
-        detectar=reglas_del_trabajo(trabajo, descartados),
-    )
-    if fugas or restos["problemas"]:
+    with tiempos.fase("verificar"):
+        fugas = verificacion.comprobar(
+            restos["lugares"],
+            verificados,
+            sustitutos=sustitutos,
+            detectar=reglas_del_trabajo(trabajo, descartados),
+            datos=True,
+        )
+    if restos["problemas"]:
+        # Partes que la limpieza debía quitar: el fichero no está como se espera y no se entrega.
         log.warning(
-            "la verificación del documento %s encuentra %s fugas y estos restos: %s",
-            documento.pk,
-            len(fugas),
-            restos["problemas"],
+            "la verificación del documento %s encuentra estos restos: %s", documento.pk, restos["problemas"]
         )
         raise ErrorProceso("verificacion_fallo")
+    restantes.anotar(fugas, verificados, tipos, trabajo)
     if info.get("firmado"):
         avisos.append("firmado")
     return Salida(
@@ -162,7 +166,7 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
 
 
 def _tratar_imagen(aislado, img, hallazgos, valores, verificados, sustitutos, trabajo, descartados,
-                   conservar_codigos, idiomas) -> bytes:  # fmt: skip
+                   conservar_codigos, idiomas, tipos) -> bytes:  # fmt: skip
     """La imagen tachada, en su formato y sin metadatos, verificada tal como se entrega."""
     try:
         lista = tachaduras(img["extraido"], hallazgos, [""] * len(hallazgos))
@@ -184,5 +188,5 @@ def _tratar_imagen(aislado, img, hallazgos, valores, verificados, sustitutos, tr
     _raster, pdf = aislado("motor.rasterizar:rasterizar", pdf, "redaccion_fallo", capa_texto=False)
     _info, contenido = aislado("motor.imagenes:de_pdf", pdf, "redaccion_fallo", formato=img["formato"])
     _info, comprobado = aislado("motor.imagenes:a_pdf", contenido, "verificacion_imposible")
-    verificar_pdf(comprobado, verificados, sustitutos, trabajo, descartados)
+    verificar_pdf(comprobado, verificados, sustitutos, trabajo, descartados, tipos)
     return contenido

@@ -2,7 +2,7 @@
 {% if not trabajo.activo %}
 <div class="aviso aviso-warning">
   <p class="aviso-titulo">{% translate "Revisa los resultados antes de usarlos" %}</p>
-  <p>{% translate "Se ha comprobado que los documentos ya no contienen los datos detectados, pero puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}</p>
+  <p>{% if con_restantes %}{% translate "En algún documento, la verificación ha vuelto a encontrar datos detectados: comprueba su lista. Además, puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}{% else %}{% translate "Se ha comprobado que los documentos ya no contienen los datos detectados, pero puede quedar alguno que no se haya detectado, y alguien puede ser reconocible por el contexto." %}{% endif %}</p>
 </div>
 {% endif %}
 {% if not trabajo.activo and terminados %}
@@ -18,7 +18,7 @@
   <tbody>{% for d in documentos %}<tr>
     <td class="numero">{{ d.orden }}</td>
     <td>{{ d.get_estado_display }}{% if d.estado == "en_proceso" %} ({{ d.progreso }} %){% endif %}</td>
-    <td>{% if d.estado == "terminado" %}<a href="{% url 'descargar_documento' trabajo.pk d.orden %}" download>{% blocktranslate with n=d.orden %}Descargar el documento {{ n }}{% endblocktranslate %}</a>{% elif d.error %}{{ d.mensaje_error }}{% endif %}{% for a in d.mensajes_avisos %}<p class="nota">{{ a }}</p>{% endfor %}</td>
+    <td>{% if d.estado == "terminado" %}<a href="{% url 'descargar_documento' trabajo.pk d.orden %}" download>{% blocktranslate with n=d.orden %}Descargar el documento {{ n }}{% endblocktranslate %}</a>{% elif d.error %}{{ d.mensaje_error }}{% endif %}{% for a in d.mensajes_avisos %}<p class="nota">{{ a }}</p>{% endfor %}{% if d.restantes %}<details><summary>{% translate "Ver los datos que encuentra la verificación" %}</summary>{% include "trabajos/restantes.html" %}</details>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table>
 </div>
