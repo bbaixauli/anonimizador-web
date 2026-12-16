@@ -2,13 +2,47 @@
 {% block titulo %}{% translate "Inicio" %}{% endblock %}
 {% block contenido %}
 <h1>{{ apariencia.nombre }}</h1>
-<h2>{% translate "Qué puedes hacer" %}</h2>
+{% if perms.usuarios.crear_trabajos %}
+<p class="entradilla">{% translate "Oculta los datos personales de textos y documentos antes de compartirlos o publicarlos. Elige qué quieres tratar:" %}</p>
+<ul class="acciones-inicio">
+  <li>
+    <a class="tarjeta-accion" data-icono="texto" href="{% url 'texto' %}">
+      <span class="titulo">{% translate "Un texto" %}</span>
+      <span class="descripcion">{% translate "Pega o escribe un texto y obtén una copia con los datos personales ocultos, lista para copiar." %}</span>
+      <span class="ir" aria-hidden="true">{% translate "Empezar" %}</span>
+    </a>
+  </li>
+  <li>
+    <a class="tarjeta-accion" data-icono="documento" href="{% url 'documento' %}">
+      <span class="titulo">{% translate "Un documento" %}</span>
+      <span class="descripcion">{% translate "Sube un PDF, un documento de Office, un texto o una imagen y descarga una copia en el mismo formato." %}</span>
+      <span class="ir" aria-hidden="true">{% translate "Empezar" %}</span>
+    </a>
+  </li>
+  <li>
+    <a class="tarjeta-accion" data-icono="lote" href="{% url 'lote' %}">
+      <span class="titulo">{% translate "Varios documentos" %}</span>
+      <span class="descripcion">{% translate "Trata muchos documentos a la vez con la misma configuración y descárgalos juntos en un ZIP." %}</span>
+      <span class="ir" aria-hidden="true">{% translate "Empezar" %}</span>
+    </a>
+  </li>
+</ul>
+
+<h2>{% translate "Cómo funciona" %}</h2>
+<ol class="como-funciona">
+  <li><span class="titulo">{% translate "Aporta el contenido" %}</span> {% translate "Pega el texto o sube los documentos. Se guardan cifrados." %}</li>
+  <li><span class="titulo">{% translate "Elige cómo ocultar" %}</span> {% translate "Asteriscos, una barra negra, el tipo de dato o datos ficticios." %}</li>
+  <li><span class="titulo">{% translate "Elige qué ocultar" %}</span> {% translate "Nombres, DNI, direcciones, teléfonos… Si quieres, revisas lo detectado antes de terminar." %}</li>
+  <li><span class="titulo">{% translate "Descarga el resultado" %}</span> {% translate "Lo tendrás también en «Mis trabajos» durante un tiempo." %}</li>
+</ol>
+<p><a href="{% url 'mis_trabajos' %}">{% translate "Ver mis trabajos" %}</a></p>
+{% endif %}
+{% if perms.usuarios.descargar_correspondencias or perms.usuarios.administrar or perms.usuarios.consultar_auditoria %}
+<h2>{% if perms.usuarios.crear_trabajos %}{% translate "Otras tareas" %}{% else %}{% translate "Qué puedes hacer" %}{% endif %}</h2>
 <ul>
-  {% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'texto' %}">{% translate "Anonimizar o pseudonimizar un texto" %}</a></li>{% endif %}
-  {% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'documento' %}">{% translate "Anonimizar o pseudonimizar un documento PDF" %}</a></li>{% endif %}
-  {% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'lote' %}">{% translate "Anonimizar o pseudonimizar varios documentos a la vez" %}</a></li>{% endif %}
   {% if perms.usuarios.descargar_correspondencias %}<li>{% translate "Descargar la tabla de correspondencias de tus trabajos" %}</li>{% endif %}
   {% if perms.usuarios.administrar %}<li><a href="{% url 'configuracion' %}">{% translate "Configurar la aplicación" %}</a></li>{% endif %}
   {% if perms.usuarios.consultar_auditoria %}<li><a href="{% url 'auditoria' %}">{% translate "Consultar la auditoría" %}</a></li>{% endif %}
 </ul>
+{% endif %}
 {% endblock %}

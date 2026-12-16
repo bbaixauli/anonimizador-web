@@ -206,15 +206,15 @@ class Ficheros(forms.Form):
             campo.label = _("Documento")
             campo.widget = forms.FileInput(attrs={"accept": ACEPTA})
             campo.help_text = _(
-                "PDF, TXT, CSV, Markdown, JPG, PNG o TIFF, de %(mb)s MB y %(paginas)s páginas como mucho."
+                "PDF, Word, PowerPoint, Excel, TXT, CSV, Markdown, JPG, PNG o TIFF, de %(mb)s MB y %(paginas)s páginas como mucho."
             ) % {
                 "mb": documentos.tamano,
                 "paginas": documentos.paginas,
             }
         else:
             campo.help_text = _(
-                "Hasta %(n)s documentos PDF, TXT, CSV, Markdown, JPG, PNG o TIFF, de %(mb)s MB y %(paginas)s "
-                "páginas como mucho cada uno."
+                "Hasta %(n)s documentos PDF, Word, PowerPoint, Excel, TXT, CSV, Markdown, JPG, PNG o TIFF, de "
+                "%(mb)s MB y %(paginas)s páginas como mucho cada uno."
             ) % {"n": self.maximo, "mb": documentos.tamano, "paginas": documentos.paginas}
         if subidos and anadir:
             campo.required = False

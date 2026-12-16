@@ -24,7 +24,10 @@
     </table>
     </div>
     {% else %}
-    <p>{% translate "Todavía no hay ninguno." %}</p>
+    <div class="vacio">
+      <p class="titulo">{% translate "Todavía no hay ninguno." %}</p>
+      {% if not global %}<p>{% translate "Un perfil guarda qué tipos de dato ocultar y qué excepciones aplicar, para elegirlo en los asistentes con un clic." %}</p>{% endif %}
+    </div>
     {% endif %}
     <p><a class="boton" href="{% if global %}{% url 'perfil_globales' %}{% else %}{% url 'perfil' %}{% endif %}">{% translate "Crear un perfil" %}</a></p>
 

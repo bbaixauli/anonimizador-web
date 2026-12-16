@@ -1,0 +1,2 @@
+{% load i18n %}<h3 id="titulo-recuento">{% translate "Datos ocultados" %}</h3>
+<ul class="recuento" aria-labelledby="titulo-recuento">{% for nombre, n in datos %}<li><span class="n">{{ n }}</span> {{ nombre }}</li>{% endfor %}</ul>

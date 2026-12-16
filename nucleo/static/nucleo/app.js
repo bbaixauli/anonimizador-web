@@ -185,6 +185,15 @@
     });
   }
 
+  // Zona de subida: se resalta mientras se arrastra un fichero encima. Soltarlo lo hace el propio control.
+  ["dragenter", "dragleave", "drop"].forEach(function (evento) {
+    document.addEventListener(evento, function (e) {
+      if (e.target instanceof HTMLInputElement && e.target.type === "file") {
+        e.target.classList.toggle("arrastrando", evento === "dragenter");
+      }
+    });
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     prepararMenu();
     preparar();

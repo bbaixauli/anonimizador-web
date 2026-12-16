@@ -3,14 +3,15 @@
 {% block contenido %}
 {% include "asistente/pasos.html" %}
 <h1>{{ paso.titulo }}</h1>
+{% if paso.descripcion %}<p class="entradilla">{{ paso.descripcion }}</p>{% endif %}
 {% include "errores_formulario.html" %}
 {% if perfiles %}{% include "asistente/perfil.html" %}{% endif %}
 {% if subidos %}{% include "asistente/subidos.html" %}{% endif %}
-<form method="post" novalidate hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML" hx-push-url="true" hx-disabled-elt="find button"{% if form.is_multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}>
+<form method="post" class="asistente" novalidate hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML" hx-push-url="true" hx-disabled-elt="find button"{% if form.is_multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}>
   {% csrf_token %}
   {% block campos %}{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}{% for campo in form.visible_fields %}{{ campo.as_field_group }}{% endfor %}{% endblock %}
   <div class="acciones">
-    <button>{% if ultimo %}{{ boton_final }}{% else %}{% translate "Continuar" %}{% endif %}</button>
+    <button class="principal">{% if ultimo %}{{ boton_final }}{% else %}{% translate "Continuar" %}{% endif %}</button>
     {% if anadir %}<button class="secundario" name="anadir" value="1">{% translate "Subir y elegir más" %}</button>{% endif %}
     {% if numero > 1 %}<button class="secundario" name="atras" value="1">{% translate "Volver al paso anterior" %}</button>{% endif %}
   </div>

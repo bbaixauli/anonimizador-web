@@ -26,14 +26,14 @@ Formas de ocultar los datos:
 
 ## Un texto
 
-1. En el menú, elige «Anonimizar» y después «Anonimizar o pseudonimizar un texto».
+1. En el menú, elige «Anonimizar» y después la tarjeta «Un texto».
 2. Pega el texto y elige la forma de ocultar los datos.
 3. Elige qué tipos de dato ocultar y, si quieres, excepciones: palabras que no se deben ocultar, como el nombre del organismo.
 4. Al terminar, revisa el resultado. Puedes copiarlo o descargarlo.
 
 ## Un documento PDF
 
-1. En el menú, elige «Anonimizar» y después «Anonimizar o pseudonimizar un documento PDF».
+1. En el menú, elige «Anonimizar» y después la tarjeta «Un documento».
 2. Sube el PDF. Se comprueba su contenido: no se aceptan ficheros dañados, cifrados ni de otro tipo, aunque tengan la extensión `.pdf`.
 3. Elige la forma de ocultar, los tipos de dato y las excepciones, igual que con un texto.
 4. Opciones del resultado:
@@ -97,7 +97,7 @@ Las opciones de modo seguro y de capa de texto no se aplican a estos formatos: u
 
 ## Varios documentos: lotes
 
-1. En el menú, elige «Anonimizar» y después «Anonimizar o pseudonimizar varios documentos a la vez».
+1. En el menú, elige «Anonimizar» y después la tarjeta «Varios documentos».
 2. Sube los documentos, hasta 100, en cualquiera de los formatos admitidos. Puedes subirlos en varias veces con «Subir y elegir más».
 3. Elige la configuración, igual que para un documento. Al pseudonimizar, puedes usar el mismo seudónimo para el mismo dato en todos los documentos, o seudónimos distintos en cada uno.
 4. Los documentos se procesan de uno en uno o de dos en dos, para no retrasar a las demás personas. Puedes cerrar la página: el trabajo continúa.
