@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if form.errors %}{% translate "Error" %}: {% endif %}{% block titulo %}{% endblock %} – {% translate "Anonimizador" %}</title>
+  <title>{% if form.errors %}{% translate "Error" %}: {% endif %}{% block titulo %}{% endblock %} – {{ apariencia.nombre }}{% if apariencia.organizacion %} – {{ apariencia.organizacion }}{% endif %}</title>
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "historyCacheSize": 0}'>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{% static 'nucleo/estilo.css' %}">
+  <link rel="stylesheet" href="{% url 'tema' %}?v={{ tema }}">
   {% block cabeza %}{% endblock %}
   <script src="{% static 'nucleo/htmx-2.0.11.min.js' %}" defer></script>
   <script src="{% static 'nucleo/app.js' %}" defer></script>
@@ -15,7 +16,7 @@
   <a class="saltar" href="#contenido">{% translate "Saltar al contenido principal" %}</a>
   <header class="cabecera">
     <div class="ancho">
-      <a class="marca" href="{% url 'inicio' %}"><span class="nombre">{% translate "Anonimizador" %}</span></a>
+      <a class="marca" href="{% url 'inicio' %}"><span class="nombre">{{ apariencia.nombre }}</span></a>
       {% if menu %}
       <button type="button" class="boton-menu" aria-expanded="false" aria-controls="menu-principal" hidden>{% translate "Menú" %}</button>
       <nav id="menu-principal" aria-label="{% translate 'Principal' %}">
@@ -48,7 +49,9 @@
   <div id="anuncios" class="oculto" role="status"></div>
   <footer class="pie">
     <div class="ancho">
-      <p>{% translate "Anonimizador" %} · {% blocktranslate %}versión {{ version }}{% endblocktranslate %}</p>
+      <p>{{ apariencia.nombre }} · {% blocktranslate %}versión {{ version }}{% endblocktranslate %}</p>
+      {% if apariencia.organizacion or apariencia.unidad %}<p>{{ apariencia.organizacion }}{% if apariencia.organizacion and apariencia.unidad %} · {% endif %}{{ apariencia.unidad }}</p>{% endif %}
+      {% if apariencia.soporte %}<p>{% translate "Soporte:" %} {% if apariencia.soporte_enlace %}<a href="{{ apariencia.soporte_enlace }}">{{ apariencia.soporte }}</a>{% else %}{{ apariencia.soporte }}{% endif %}</p>{% endif %}
       <p><a href="{% url 'accesibilidad' %}">{% translate "Declaración de accesibilidad" %}</a></p>
     </div>
   </footer>

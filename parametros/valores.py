@@ -37,4 +37,8 @@ def guardar(nombre: str, valores: dict, usuario=None) -> list[str]:
         else:
             Parametro.objects.update_or_create(clave=clave, defaults={"valor": valor, "por": usuario})
         cambios.append(clave)
+    if cambios and nombre == "apariencia":
+        from nucleo.apariencia import olvidar
+
+        olvidar()
     return cambios

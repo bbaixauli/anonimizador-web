@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block titulo %}{% translate "Inicio" %}{% endblock %}
 {% block contenido %}
-<h1>{% translate "Anonimizador" %}</h1>
+<h1>{{ apariencia.nombre }}</h1>
 <h2>{% translate "Qué puedes hacer" %}</h2>
 <ul>
   {% if perms.usuarios.crear_trabajos %}<li><a href="{% url 'texto' %}">{% translate "Anonimizar o pseudonimizar un texto" %}</a></li>{% endif %}

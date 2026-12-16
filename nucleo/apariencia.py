@@ -1,0 +1,64 @@
+"""Apariencia configurada en la administración: las variables CSS del tema y los textos de la página.
+
+El CSS se genera solo con valores validados (colores #RRGGBB y listas de tipos de letra): nunca se acepta
+CSS escrito a mano. Se sirve aparte (`tema.css`), porque la política de contenido no admite estilos en la
+página, con una versión en la dirección para que el navegador lo conserve hasta que cambie.
+"""
+
+import hashlib
+import logging
+import re
+
+from django.core.cache import cache
+from django.db import DatabaseError
+from redis.exceptions import RedisError
+
+from parametros.secciones import Apariencia
+from parametros.valores import leer
+
+from .contraste import HEX
+
+log = logging.getLogger(__name__)
+CLAVE = "apariencia"
+PILA = re.compile(r'^[A-Za-z0-9 ,"\'-]+$')
+VARIABLES = {
+    **{c: "--color-" + c.replace("_", "-") for c in Apariencia.COLORES},
+    "fuente": "--fuente",
+    "fuente_mono": "--fuente-mono",
+}
+
+
+def _datos(valores: dict) -> dict:
+    hoja = css(valores)
+    return {"valores": valores, "css": hoja, "version": hashlib.sha256(hoja.encode()).hexdigest()[:12]}
+
+
+def vigente() -> dict:
+    """Los valores de la sección «Apariencia», con su CSS y su versión. Se guardan en la caché.
+
+    Si no se pueden leer (por ejemplo, en la página de error con la base de datos caída), los de por defecto.
+    """
+    try:
+        if (datos := cache.get(CLAVE)) is None:
+            datos = _datos(vars(leer("apariencia")))
+            cache.set(CLAVE, datos, 300)
+    except (DatabaseError, OSError, RedisError) as e:  # la base de datos o la caché no responden
+        log.warning("no se puede leer la apariencia: %s", type(e).__name__)
+        datos = _datos({k: c.initial for k, c in Apariencia.base_fields.items()})
+    return datos
+
+
+def olvidar() -> None:
+    cache.delete(CLAVE)
+
+
+def css(valores: dict) -> str:
+    defectos = {k: c.initial for k, c in Apariencia.base_fields.items()}
+    lineas = []
+    for campo, variable in VARIABLES.items():
+        valor = valores.get(campo, "")
+        patron = PILA if campo.startswith("fuente") else HEX
+        if not patron.match(valor or ""):  # no debería pasar: el formulario ya lo valida
+            valor = defectos[campo]
+        lineas.append(f"  {variable}: {valor};")
+    return ":root {\n" + "\n".join(lineas) + "\n}\n"

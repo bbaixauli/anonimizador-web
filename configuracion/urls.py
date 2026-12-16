@@ -19,6 +19,7 @@ urlpatterns = [
     path("salud/servicios/", vistas.servicios, name="servicios"),
     path("metricas/", vistas.metricas, name="metricas"),
     path("accesibilidad/", vistas.accesibilidad, name="accesibilidad"),
+    path("apariencia/tema.css", vistas.tema, name="tema"),
     path(
         "acceso/",
         LoginView.as_view(

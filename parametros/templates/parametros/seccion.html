@@ -8,6 +8,19 @@
     {% if form.descripcion %}<p>{{ form.descripcion }}</p>{% endif %}
     {% translate "Guardar cambios" as boton %}
     {% include "formulario.html" %}
+    {% if contrastes %}
+    <h2>{% translate "Contraste de los colores guardados" %}</h2>
+    <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-contrastes">
+    <table>
+      <caption id="titulo-contrastes">{% translate "Colores que se ven uno sobre otro" %}</caption>
+      <thead><tr><th scope="col">{% translate "Pareja" %}</th><th scope="col" class="numero">{% translate "Contraste" %}</th><th scope="col" class="numero">{% translate "Mínimo" %}</th><th scope="col">{% translate "Resultado" %}</th></tr></thead>
+      <tbody>{% for c in contrastes %}<tr><td>{{ c.pareja }}</td><td class="numero">{{ c.contraste|floatformat:2 }}:1</td><td class="numero">{{ c.minimo|floatformat:1 }}:1</td><td>{% if c.cumple %}{% translate "Cumple" %}{% else %}<strong class="no-cumple">{% translate "No cumple" %}</strong>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+    <h2>{% translate "Valores por defecto" %}</h2>
+    <p>{% translate "Vuelve al nombre, los colores, los tipos de letra y los textos con los que se instala la aplicación." %}</p>
+    <form method="post">{% csrf_token %}<button class="secundario" name="restaurar" value="1">{% translate "Restaurar los valores por defecto" %}</button></form>
+    {% endif %}
     {% if conexion %}
     <h2>{% translate "Conexión" %}</h2>
     <p>{% if conexion == "directorio" %}{% translate "Comprueba el directorio LDAP y los grupos que dan acceso." %}{% elif conexion == "modelo" %}{% translate "Comprueba el servidor y que ofrece los modelos guardados." %}{% elif conexion == "vision" %}{% translate "Envía al modelo con visión una imagen con un texto conocido y comprueba que lo lee." %}{% else %}{% translate "Comprueba el servidor de correo, sin enviar ningún mensaje." %}{% endif %}</p>
