@@ -326,6 +326,15 @@ class Apariencia(Seccion):
         max_length=100,
         help_text=_("Aparece en el título de las páginas y en el pie."),
     )
+    logo_texto = forms.CharField(
+        label=_("Texto alternativo del logotipo"),
+        initial="",
+        required=False,
+        max_length=120,
+        help_text=_(
+            "Lo que dice el logotipo, normalmente el nombre de la organización. El logotipo se sube más abajo."
+        ),
+    )
     cabecera = _color(_("Color de la cabecera"), "#083a66")
     marca = _color(_("Color de marca"), "#0b4f8a", _("Botón primario y elementos activos."))
     marca_oscuro = _color(_("Color de marca oscuro"), "#083a66", _("Botón primario al pasar el ratón."))

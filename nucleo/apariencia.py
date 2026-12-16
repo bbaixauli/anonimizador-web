@@ -13,6 +13,7 @@ from django.core.cache import cache
 from django.db import DatabaseError
 from redis.exceptions import RedisError
 
+from parametros.models import Imagen
 from parametros.secciones import Apariencia
 from parametros.valores import leer
 
@@ -20,6 +21,7 @@ from .contraste import HEX
 
 log = logging.getLogger(__name__)
 CLAVE = "apariencia"
+IMAGENES = ("logo", "favicon")
 PILA = re.compile(r'^[A-Za-z0-9 ,"\'-]+$')
 VARIABLES = {
     **{c: "--color-" + c.replace("_", "-") for c in Apariencia.COLORES},
@@ -28,19 +30,27 @@ VARIABLES = {
 }
 
 
-def _datos(valores: dict) -> dict:
+def _version(datos: bytes) -> str:
+    return hashlib.sha256(datos).hexdigest()[:12]
+
+
+def _datos(valores: dict, imagenes: dict | None = None) -> dict:
     hoja = css(valores)
-    return {"valores": valores, "css": hoja, "version": hashlib.sha256(hoja.encode()).hexdigest()[:12]}
+    return {"valores": valores, "css": hoja, "version": _version(hoja.encode()), "imagenes": imagenes or {}}
 
 
 def vigente() -> dict:
-    """Los valores de la sección «Apariencia», con su CSS y su versión. Se guardan en la caché.
+    """Los valores de la sección «Apariencia», con su CSS, su versión y la de cada imagen. Se guardan en la
+    caché.
 
     Si no se pueden leer (por ejemplo, en la página de error con la base de datos caída), los de por defecto.
     """
     try:
         if (datos := cache.get(CLAVE)) is None:
-            datos = _datos(vars(leer("apariencia")))
+            imagenes = {
+                clave: _version(bytes(d)) for clave, d in Imagen.objects.values_list("clave", "datos")
+            }
+            datos = _datos(vars(leer("apariencia")), imagenes)
             cache.set(CLAVE, datos, 300)
     except (DatabaseError, OSError, RedisError) as e:  # la base de datos o la caché no responden
         log.warning("no se puede leer la apariencia: %s", type(e).__name__)

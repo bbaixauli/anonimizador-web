@@ -20,6 +20,7 @@ urlpatterns = [
     path("metricas/", vistas.metricas, name="metricas"),
     path("accesibilidad/", vistas.accesibilidad, name="accesibilidad"),
     path("apariencia/tema.css", vistas.tema, name="tema"),
+    path("apariencia/<slug:clave>", vistas.imagen, name="imagen"),
     path(
         "acceso/",
         LoginView.as_view(
@@ -32,6 +33,7 @@ urlpatterns = [
     path("administracion/configuracion/", parametros.seccion, name="configuracion"),
     path("administracion/configuracion/<str:nombre>/", parametros.seccion, name="configuracion"),
     path("administracion/conexion/<str:servicio>/", parametros.conexion, name="conexion"),
+    path("administracion/apariencia/<slug:clave>/", parametros.imagen, name="subir_imagen"),
     path("texto/", trabajos.usuario(AsistenteTexto.as_view()), {"paso": "contenido"}, name="texto"),
     path("texto/<uuid:pk>/<slug:paso>/", trabajos.usuario(AsistenteTexto.as_view()), name="texto"),
     path("documento/", trabajos.usuario(AsistenteDocumento.as_view()), {"paso": "fichero"}, name="documento"),

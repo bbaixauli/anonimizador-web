@@ -15,6 +15,15 @@ La sección «Apariencia» de la configuración adapta la aplicación a la ident
 
 Los tipos de letra no se descargan: deben estar instalados en los equipos. Se escribe una lista, del preferido al de respaldo.
 
+## Logotipo y favicon
+
+En la misma página se suben el logotipo de la cabecera y el favicon de la pestaña del navegador: SVG, PNG o WebP, de hasta 200 KB.
+
+- **Logotipo:** se muestra a 40 píxeles de alto delante del nombre de la aplicación, con un separador. Como va sobre el color de la cabecera, debe ser la versión en negativo. Su texto alternativo es el campo «Texto alternativo del logotipo» o, si está vacío, la organización.
+- **PNG y WebP:** se vuelven a codificar, sin metadatos.
+- **SVG:** se limpia antes de guardarlo. Solo quedan los elementos de dibujo y sus atributos; se quitan los scripts, `foreignObject`, los atributos `on*`, los enlaces que no apuntan al propio documento, `@import` y `url()` externas. Las entidades y la DTD no se procesan.
+- **Cómo se sirven las imágenes:** en `/apariencia/logo` y `/apariencia/favicon`, con `X-Content-Type-Options: nosniff` y una política de contenido `sandbox` que impide ejecutar nada aunque se abran directamente. La dirección lleva la versión, como el tema.
+
 ## Valores para el Ayuntamiento de Valladolid
 
 Proceden del *Manual de estilos para aplicaciones internas* del Ayuntamiento (secciones 2.4, 3.1 y 3.3), basado en su Manual de Identidad Corporativa. Cumplen todos los contrastes (se comprueba en `tests/test_apariencia.py`).
@@ -44,6 +53,9 @@ Proceden del *Manual de estilos para aplicaciones internas* del Ayuntamiento (se
 | Tipo de letra monoespaciado | `Consolas, "Courier New", monospace` |
 | Unidad responsable | La que figure en el organigrama oficial |
 | Canal de soporte | El del servicio de informática |
+| Texto alternativo del logotipo | Ayuntamiento de Valladolid |
+| Logotipo | El escudo oficial en SVG, versión en negativo (blanco) y en una línea, descargado de la [página de identidad corporativa](https://www.valladolid.es/es/temas/hacemos/identidad-corporativa). No se incluye en el repositorio: lo sube el Ayuntamiento. El manual pide al menos 40 píxeles de alto para el identificador con texto y que no se deforme ni se recoloree |
+| Favicon | El escudo en color, cuadrado |
 | Aviso en la página de acceso | Por ejemplo: «Sistema de uso exclusivo para fines municipales. La actividad queda registrada.» (manual, 6.1) |
 
 Según el manual:

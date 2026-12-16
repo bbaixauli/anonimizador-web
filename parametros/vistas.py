@@ -1,21 +1,38 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
+from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _l
 from django.views.decorators.http import require_http_methods, require_POST
 
 from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
+from nucleo.apariencia import IMAGENES, olvidar, vigente
 from nucleo.contraste import parejas
 from usuarios.roles import Permiso
 
+from . import imagenes
 from .comprobaciones import COMPROBACIONES, comprobar
+from .models import Imagen
 from .navegacion import lateral
 from .secciones import SECCIONES
 from .valores import guardar, leer
 
 administrador = permission_required(Permiso.ADMINISTRAR, raise_exception=True)
+TEXTOS_IMAGENES = [
+    (
+        "logo",
+        _l("Logotipo"),
+        _l(
+            "Aparece en la cabecera, a 40 píxeles de alto, delante del nombre de la aplicación. Usa la versión en "
+            "negativo, que se vea sobre el color de la cabecera."
+        ),
+    ),
+    ("favicon", _l("Favicon"), _l("El icono de la pestaña del navegador. Mejor cuadrado.")),
+]
 CONEXIONES = {
     "modelo": "modelo",
     "lectura": "vision",
@@ -52,7 +69,47 @@ def seccion(request, nombre="modelo"):
     }
     if nombre == "apariencia":
         contexto["contrastes"] = parejas(vars(leer(nombre)))
+        versiones = vigente()["imagenes"]
+        contexto["imagenes_apariencia"] = [
+            (
+                clave,
+                titulo,
+                ayuda,
+                f"{reverse('imagen', args=[clave])}?v={versiones[clave]}" if clave in versiones else "",
+            )
+            for clave, titulo, ayuda in TEXTOS_IMAGENES
+        ]
     return render(request, "parametros/seccion.html", contexto)
+
+
+@administrador
+@require_POST
+def imagen(request, clave):
+    """Sube, sustituye o quita el logotipo o el favicon."""
+    if clave not in IMAGENES:
+        raise Http404
+    if "quitar" in request.POST:
+        Imagen.objects.filter(clave=clave).delete()
+        mensaje = _("Se ha quitado la imagen.")
+    else:
+        fichero = request.FILES.get("imagen")
+        try:
+            if fichero is None:
+                raise ValidationError(_("Elige una imagen."))
+            if fichero.size > imagenes.MAXIMO:
+                raise ValidationError(_("La imagen ocupa más de 200 KB."))
+            tipo, datos = imagenes.validar(fichero.read())
+        except ValidationError as e:
+            messages.error(request, e.messages[0])
+            return redirect("configuracion", "apariencia")
+        Imagen.objects.update_or_create(
+            clave=clave, defaults={"tipo": tipo, "datos": datos, "por": request.user}
+        )
+        mensaje = _("Se ha guardado la imagen.")
+    olvidar()
+    registrar(Operacion.CAMBIAR_CONFIGURACION, request=request, parametros=[f"apariencia.{clave}"])
+    messages.success(request, mensaje)
+    return redirect("configuracion", "apariencia")
 
 
 @administrador

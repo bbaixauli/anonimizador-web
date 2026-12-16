@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% if form.errors %}{% translate "Error" %}: {% endif %}{% block titulo %}{% endblock %} – {{ apariencia.nombre }}{% if apariencia.organizacion %} – {{ apariencia.organizacion }}{% endif %}</title>
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "historyCacheSize": 0}'>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="{{ imagenes.favicon|default:'data:,' }}">
   <link rel="stylesheet" href="{% static 'nucleo/estilo.css' %}">
   <link rel="stylesheet" href="{% url 'tema' %}?v={{ tema }}">
   {% block cabeza %}{% endblock %}
@@ -16,7 +16,7 @@
   <a class="saltar" href="#contenido">{% translate "Saltar al contenido principal" %}</a>
   <header class="cabecera">
     <div class="ancho">
-      <a class="marca" href="{% url 'inicio' %}"><span class="nombre">{{ apariencia.nombre }}</span></a>
+      <a class="marca" href="{% url 'inicio' %}">{% if imagenes.logo %}<img src="{{ imagenes.logo }}" alt="{{ apariencia.logo_texto|default:apariencia.organizacion }}">{% endif %}<span class="nombre">{{ apariencia.nombre }}</span></a>
       {% if menu %}
       <button type="button" class="boton-menu" aria-expanded="false" aria-controls="menu-principal" hidden>{% translate "Menú" %}</button>
       <nav id="menu-principal" aria-label="{% translate 'Principal' %}">
