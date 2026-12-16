@@ -187,7 +187,28 @@ def _aparece(texto: str, valor: str, con_erratas: bool, buscador: Localizador) -
     if not con_erratas:
         return False
     objetivo = simplificar(valor)[0]
-    return bool(_errores(objetivo) and aproximado(buscador.simple[0], objetivo, _errores(objetivo)))
+    errores = _errores(objetivo)
+    if not errores:
+        return False
+    simple = buscador.simple[0]
+    # Como en la búsqueda exacta, no vale una parte de otra palabra: «2024004» no está en «2024/004817». La
+    # errata puede estar en un extremo, así que se prueban también los tramos vecinos.
+    for a, b in aproximado(simple, objetivo, errores):
+        for desde in range(max(0, a - errores), a + errores + 1):
+            for hasta in range(max(desde + 1, b - errores), min(len(simple), b + errores) + 1):
+                if buscador.limites(desde, hasta) and _distancia(simple[desde:hasta], objetivo) <= errores:
+                    return True
+    return False
+
+
+def _distancia(a: str, b: str) -> int:
+    """Letras que hay que cambiar, añadir o quitar para pasar de una cadena a la otra."""
+    fila = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        anterior, fila[0] = fila[0], i
+        for j, y in enumerate(b, 1):
+            anterior, fila[j] = fila[j], min(fila[j] + 1, fila[j - 1] + 1, anterior + (x != y))
+    return fila[-1]
 
 
 def comprobar(
@@ -196,11 +217,15 @@ def comprobar(
     *,
     sustitutos: Iterable[str] = (),
     detectar: Callable[[str], Iterable[tuple[int, int, str]]] | None = None,
+    datos: bool = False,
 ) -> list[dict]:
     """Fugas: cada una con su lugar y el número del valor, o el tipo de dato que han encontrado las reglas.
 
     `detectar(texto)` devuelve los datos que encuentran las reglas, como (inicio, fin, infotipo), ya sin las
     excepciones. Solo se aplica al texto de las páginas: en lo leído con OCR daría falsos fallos.
+
+    Con `datos`, lo que encuentran las reglas lleva también el texto encontrado, para mostrárselo a quien
+    recibe el resultado. Nunca debe ir al log.
     """
     sustitutos = list(sustitutos)
     fugas: dict[tuple, dict] = {}
@@ -211,6 +236,7 @@ def comprobar(
             if _aparece(texto, valor, lugar in CON_OCR, buscador):
                 fugas.setdefault((lugar, n), {"lugar": lugar, "valor": n})
         if detectar and lugar == "texto":
-            for _inicio, _fin, infotipo in detectar(texto):
-                fugas.setdefault((lugar, infotipo), {"lugar": lugar, "infotipo": infotipo})
+            for inicio, fin, infotipo in detectar(texto):
+                fuga = {"lugar": lugar, "infotipo": infotipo} | ({"dato": texto[inicio:fin]} if datos else {})
+                fugas.setdefault((lugar, infotipo, fuga.get("dato")), fuga)
     return list(fugas.values())

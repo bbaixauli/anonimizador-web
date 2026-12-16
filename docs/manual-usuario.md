@@ -52,7 +52,7 @@ Las páginas escaneadas se leen con reconocimiento de texto. Si alguna se lee co
   - las capas ocultas y el texto invisible;
   - los formularios y el código;
   - las miniaturas y las versiones anteriores.
-- Antes de entregarlo, se vuelve a leer el resultado en todos sus elementos, incluidas las imágenes. Si aún aparece algún dato, **no se entrega**: el trabajo falla y explica qué hacer, normalmente probar con el modo seguro.
+- Antes de entregarlo, se vuelve a leer el resultado en todos sus elementos, incluidas las imágenes. Si aún aparece algún dato detectado, se entrega con un aviso y la lista de esos datos y de dónde aparecen: **compruébalos antes de usar el resultado**. En lo leído con OCR se admiten erratas, así que algún aviso puede deberse a un texto parecido y no al dato. Si la administración lo ha configurado así, el resultado no se entrega y el trabajo explica qué hacer, normalmente probar con el modo seguro.
 - Un documento firmado electrónicamente pierde la firma, porque se modifica.
 
 ## Revisar lo detectado

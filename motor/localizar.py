@@ -50,7 +50,7 @@ class Localizador:
         if len(objetivo) < 3:
             return []
         tramos = [(m.start(), m.end()) for m in re.finditer(re.escape(objetivo), simple)]
-        tramos = [t for t in tramos if self._limites(*t)] or self._aproximado(objetivo)
+        tramos = [t for t in tramos if self.limites(*t)] or self._aproximado(objetivo)
         return [(posiciones[a], posiciones[b - 1] + 1) for a, b in tramos]
 
     @property
@@ -73,7 +73,7 @@ class Localizador:
         tramos, i = [], -1
         while (i := simple.find(objetivo, i + 1)) >= 0:
             a, b = posiciones[i], posiciones[i + len(objetivo) - 1] + 1
-            if not self._limites(i, i + len(objetivo)) or (palabra and self.texto[a].islower()):
+            if not self.limites(i, i + len(objetivo)) or (palabra and self.texto[a].islower()):
                 continue
             # Los signos del valor («S.L.») también forman parte de él.
             if cola := re.search(r"[^\w\s]+$", valor):
@@ -81,7 +81,7 @@ class Localizador:
             tramos.append((a, b))
         return tramos
 
-    def _limites(self, a: int, b: int) -> bool:
+    def limites(self, a: int, b: int) -> bool:
         """No empieza ni acaba en mitad de una palabra: «Ana» no está en «Anabel»."""
         simple, posiciones = self.simple
         antes = a == 0 or posiciones[a] - posiciones[a - 1] != 1

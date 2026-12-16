@@ -242,7 +242,7 @@ Las reglas de [alertas.yml](alertas.yml) avisan de:
 - un servicio caído;
 - una cola que no avanza;
 - más de un 10 % de documentos fallidos en una hora;
-- documentos que no superan la verificación.
+- documentos que no superan la verificación, si está configurada para no entregarlos. Con la opción por defecto se entregan con el aviso `datos_restantes` y no cuentan como fallidos.
 
 Además, vigila en el log las líneas con `ALERTA`, que indican un borrado que ha fallado (ver el README), y los avisos de LDAP sin cifrar.
 

@@ -17,7 +17,7 @@ from auditoria.models import Operacion, Registro
 from motor.deteccion import Deteccion
 from motor.llm import Uso
 from parametros.valores import guardar
-from trabajos import modelo
+from trabajos import documentos, modelo
 from trabajos.models import Trabajo
 from trabajos.tareas import procesar
 
@@ -166,6 +166,20 @@ def test_crear_consultar_y_descargar(client, cola):
     assert {Operacion.CREAR_TRABAJO, Operacion.DESCARGAR_RESULTADO} <= set(
         registros.values_list("operacion", flat=True)
     )
+
+
+def test_los_datos_que_quedan_se_indican(client, cola, monkeypatch):
+    monkeypatch.setattr(documentos, "tachaduras", lambda *a: [])  # no se tacha nada
+    _token, valor = crear_token(client)
+    c = api(valor)
+    t = enviar(c, n=1).json()
+    vaciar(cola)
+    d = c.get(f"/api/v1/lotes/{t['id']}/").json()["documentos"][0]
+    assert d["estado"] == "terminado" and "datos_restantes" in d["avisos"]
+    restante = d["datos_restantes"][0]
+    assert NOMBRE in restante["dato"] and restante["infotipo"] == "PERSONA" and "texto" in restante["lugares"]
+    html = client.get(f"/trabajos/{t['id']}/").content.decode()
+    assert "Ver los datos que encuentra la verificación" in html and NOMBRE in html
 
 
 def test_la_configuracion_es_la_del_token(client, cola):

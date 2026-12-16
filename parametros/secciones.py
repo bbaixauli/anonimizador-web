@@ -136,6 +136,19 @@ class Proceso(Seccion):
             "puede seleccionar ni leer con un lector de pantalla."
         ),
     )
+    verificacion = _opciones(
+        _("Si al verificar el resultado quedan datos detectados"),
+        "avisar",
+        [
+            ("avisar", _("Se entrega con un aviso que indica qué datos quedan y dónde")),
+            ("bloquear", _("No se entrega")),
+        ],
+        _(
+            "Antes de entregarlo, se vuelve a leer el resultado, también con OCR, y se buscan los datos "
+            "detectados. En lo leído con OCR se admiten erratas, así que puede avisar de algo que no es un "
+            "dato: con el aviso, quien lo recibe decide si le basta."
+        ),
+    )
     revision = _opciones(
         _("Revisión de las detecciones"),
         "opcional",

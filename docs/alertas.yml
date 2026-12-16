@@ -38,7 +38,8 @@ groups:
           summary: "Más del 10 % de los documentos fallan"
 
       - alert: AnonimizadorVerificacionFallida
-        # Un resultado contenía todavía algún dato y no se entregó: conviene revisar el motivo.
+        # Un resultado contenía todavía algún dato y no se entregó: conviene revisar el motivo. Solo si la
+        # verificación está configurada para no entregar; si no, se entrega con el aviso `datos_restantes`.
         expr: increase(anonimizador_documentos_fallidos_total{error="verificacion_fallo"}[1h]) > 0
         labels: { severity: warning }
         annotations:

@@ -13,7 +13,7 @@ from motor.extraccion import Extraido, tachaduras
 from motor.formatos import FORMATOS
 from motor.redaccion import ZONA
 
-from . import consumo
+from . import consumo, tiempos
 from .errores import ErrorProceso
 from .ficheros import procesar_fichero_texto
 from .lectura import leer_escaneadas
@@ -54,9 +54,10 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
 
     def aislado(funcion: str, datos: bytes, fallo: str, **argumentos):
         try:
-            return ejecutar(
-                funcion, datos, memoria_mb=proceso["memoria"], segundos=proceso["tiempo"], **argumentos
-            )
+            with tiempos.fase(funcion.split(":")[-1]):
+                return ejecutar(
+                    funcion, datos, memoria_mb=proceso["memoria"], segundos=proceso["tiempo"], **argumentos
+                )
         except Limite as e:
             raise ErrorProceso("documento_complejo" if e.motivo in ("memoria", "tiempo") else fallo) from None
 
@@ -73,7 +74,8 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
     else:
         extraido = Extraido(aislado("motor.extraccion:extraer", preparado, "documento_no_valido"))
         avanzar(10)
-        avisos, uso_vision = leer_escaneadas(preparado, extraido, configuracion)
+        with tiempos.fase("lectura"):
+            avisos, uso_vision = leer_escaneadas(preparado, extraido, configuracion)
         avanzar(30)
         hallazgos, avisos_deteccion, uso_deteccion = detectar(
             extraido.texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
@@ -126,7 +128,8 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
     sustitutos = [s for s in transformado.sustitutos if s and not set(s) <= {"█"}]
     # Lo que se ha dejado a la vista en algún sitio al revisar no se busca como fuga en el resultado.
     valores = [v for v in valores if v not in descartados]
-    verificacion = verificar_pdf(resultado, valores, sustitutos, trabajo, descartados)
+    tipos = {extraido.texto[h.inicio : h.fin]: h.infotipo for h in hallazgos}
+    verificacion = verificar_pdf(resultado, valores, sustitutos, trabajo, descartados, tipos)
     log.info("verificación del documento %s: %s", documento.pk, verificacion)
     if imagen:
         # Se entrega en el formato original, rehecho con los píxeles verificados, y se vuelve a verificar tal
@@ -135,7 +138,7 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
             "motor.imagenes:de_pdf", resultado, "redaccion_fallo", formato=documento.formato
         )
         _info, comprobado = aislado("motor.imagenes:a_pdf", resultado, "verificacion_imposible")
-        verificar_pdf(comprobado, valores, sustitutos, trabajo, descartados)
+        verificar_pdf(comprobado, valores, sustitutos, trabajo, descartados, tipos)
     if info.get("firmado"):
         avisos.append("firmado")
     return Salida(

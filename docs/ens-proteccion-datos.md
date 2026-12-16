@@ -21,7 +21,7 @@ Los documentos pueden contener **cualquier dato personal**, incluidas las catego
 
 El resultado reduce el riesgo, pero **no garantiza la anonimización**:
 
-- La detección puede omitir datos. La verificación solo garantiza que no quedan los datos *detectados*.
+- La detección puede omitir datos. La verificación solo garantiza que no quedan los datos *detectados*. Con la configuración por defecto, si encuentra alguno, el resultado se entrega igualmente con un aviso y la lista de esos datos, y quien lo recibe decide si le basta; se puede configurar para que no se entregue.
 - Aunque no queden identificadores, alguien puede ser reconocible por el contexto.
 - Un resultado pseudonimizado sigue siendo un dato personal (artículo 4.5 y considerando 26 del RGPD).
 

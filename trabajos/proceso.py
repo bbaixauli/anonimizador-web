@@ -12,7 +12,7 @@ from motor.llm import Uso
 from motor.propios import ErrorPatron, PatronCostoso, Propio
 from motor.sustitucion import Modo, Procedimiento, Sustituidor, Transformado
 
-from . import consumo, modelo
+from . import consumo, modelo, restantes, tiempos
 from .correspondencias import entidades
 from .errores import ErrorProceso
 from .models import Contenido, Documento, Trabajo
@@ -67,11 +67,13 @@ def detectar(
     """Datos que hay que ocultar, avisos y uso del modelo. `avanzar` recibe la parte completada, de 0 a 1."""
     privado, configuracion = trabajo.abrir_privado(), trabajo.configuracion
     infotipos = privado["infotipos"]
-    por_reglas = _por_reglas(texto, trabajo, privado)
+    with tiempos.fase("reglas"):
+        por_reglas = _por_reglas(texto, trabajo, privado)
     descripciones = {c: i["descripcion"] for c, i in infotipos.items() if i["descripcion"]}
     por_modelo, uso = [], Uso()
     if descripciones:  # basta con las reglas si solo se buscan infotipos propios con formato o términos
-        por_modelo, uso = modelo.detectar(texto, configuracion, descripciones, avanzar)
+        with tiempos.fase("modelo"):
+            por_modelo, uso = modelo.detectar(texto, configuracion, descripciones, avanzar)
     excepciones = _excepciones(privado)
     avisos = ["entidad_no_localizada"] if uso.no_localizadas else []
     return analizar(texto, por_reglas, por_modelo, excepciones=excepciones), avisos, uso
@@ -108,11 +110,10 @@ def verificar_texto(
         v for v in dict.fromkeys(original[h.inicio : h.fin] for h in hallazgos) if v not in descartados
     ]
     fugas = verificacion.comprobar(
-        [("texto", "".join(texto))], valores, detectar=reglas_del_trabajo(trabajo, descartados)
+        [("texto", "".join(texto))], valores, detectar=reglas_del_trabajo(trabajo, descartados), datos=True
     )
-    if fugas:
-        log.warning("la verificación encuentra %s fugas en el texto: %s", len(fugas), fugas)
-        raise ErrorProceso("verificacion_fallo")
+    tipos = {original[h.inicio : h.fin]: h.infotipo for h in hallazgos}
+    restantes.anotar(fugas, valores, tipos, trabajo)
 
 
 def procesar_texto(documento: Documento, avanzar: Callable[[int], None]) -> Salida:

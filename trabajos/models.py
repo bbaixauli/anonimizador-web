@@ -279,6 +279,7 @@ class Contenido(models.Model):
         DETECCIONES = "detecciones"  # lo detectado, mientras espera la revisión
         REVISION = "revision"  # las detecciones que se aplican, tras la revisión
         RESULTADO = "resultado"
+        RESTANTES = "restantes"  # datos que la verificación vuelve a encontrar en el resultado
 
     # Se borran en cuanto el documento termina, por el motivo que sea.
     TEMPORALES = (Tipo.ORIGINAL, Tipo.DETECCIONES, Tipo.REVISION)
