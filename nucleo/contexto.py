@@ -4,6 +4,9 @@ import tomllib
 from functools import cache
 
 from django.conf import settings
+from django.urls import reverse
+
+from . import apariencia
 
 
 @cache
@@ -13,4 +16,11 @@ def version() -> str:
 
 
 def aplicacion(request) -> dict:
-    return {"version": version()}
+    datos = apariencia.vigente()
+    imagenes = {clave: f"{reverse('imagen', args=[clave])}?v={v}" for clave, v in datos["imagenes"].items()}
+    return {
+        "version": version(),
+        "apariencia": datos["valores"],
+        "tema": datos["version"],
+        "imagenes": imagenes,
+    }

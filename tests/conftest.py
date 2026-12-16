@@ -17,6 +17,14 @@ def certificado(tmp_path_factory):
     return str(ruta)
 
 
+@pytest.fixture(autouse=True)
+def apariencia_por_defecto():
+    """La apariencia se guarda en la caché, que sobrevive a la base de datos de cada test."""
+    cache.delete("apariencia")
+    yield
+    cache.delete("apariencia")
+
+
 @pytest.fixture
 def ldap_de_prueba(settings, certificado):
     opciones = dict(settings.AUTH_LDAP_CONNECTION_OPTIONS)

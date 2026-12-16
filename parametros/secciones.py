@@ -1,9 +1,11 @@
 """Parámetros que se pueden cambiar desde la aplicación. Los secretos no están aquí: se leen del entorno."""
 
 from django import forms
+from django.core.validators import RegexValidator
 from django.utils.translation import gettext_lazy as _
 
 from catalogo.predefinidos import GRUPOS
+from nucleo.contraste import HEX, parejas
 
 
 def _entero(etiqueta, defecto, minimo, maximo, ayuda=""):
@@ -283,6 +285,136 @@ class Api(Seccion):
     caducidad = _entero(_("Días de validez máxima de un token"), 365, 1, 3650)
 
 
+def _color(etiqueta, defecto, ayuda=""):
+    return forms.CharField(
+        label=etiqueta,
+        initial=defecto,
+        max_length=7,
+        validators=[RegexValidator(HEX.pattern, _("Escribe el color como #RRGGBB, por ejemplo #0b4f8a."))],
+        help_text=ayuda,
+        widget=forms.TextInput(attrs={"class": "color", "spellcheck": "false", "autocomplete": "off"}),
+    )
+
+
+def _pila(etiqueta, defecto, ayuda):
+    return forms.CharField(
+        label=etiqueta,
+        initial=defecto,
+        max_length=200,
+        validators=[
+            RegexValidator(
+                r'^[A-Za-z0-9 ,"\'-]+$',
+                _("Solo nombres de tipos de letra separados por comas, con comillas si tienen espacios."),
+            )
+        ],
+        help_text=ayuda,
+    )
+
+
+class Apariencia(Seccion):
+    titulo = _("Apariencia")
+    descripcion = _(
+        "Nombre, colores, tipos de letra y pie de la aplicación. Al guardar se comprueba que los colores "
+        "tienen el contraste que exige WCAG 2.1 AA: si alguno no llega, no se guarda nada."
+    )
+
+    nombre = forms.CharField(label=_("Nombre de la aplicación"), initial="Anonimizador", max_length=60)
+    organizacion = forms.CharField(
+        label=_("Organización"),
+        initial="",
+        required=False,
+        max_length=100,
+        help_text=_("Aparece en el título de las páginas y en el pie."),
+    )
+    logo_texto = forms.CharField(
+        label=_("Texto alternativo del logotipo"),
+        initial="",
+        required=False,
+        max_length=120,
+        help_text=_(
+            "Lo que dice el logotipo, normalmente el nombre de la organización. El logotipo se sube más abajo."
+        ),
+    )
+    cabecera = _color(_("Color de la cabecera"), "#083a66")
+    marca = _color(_("Color de marca"), "#0b4f8a", _("Botón primario y elementos activos."))
+    marca_oscuro = _color(_("Color de marca oscuro"), "#083a66", _("Botón primario al pasar el ratón."))
+    sobre_marca = _color(_("Texto sobre la marca y la cabecera"), "#ffffff")
+    enlace = _color(_("Enlaces"), "#0b4f8a")
+    marca_suave = _color(_("Color de marca suave"), "#eef5fb", _("Fondo del menú activo."))
+    texto = _color(_("Texto"), "#1b2430")
+    texto_secundario = _color(_("Texto secundario"), "#4d5866", _("Ayudas y notas."))
+    borde_control = _color(_("Borde de los controles"), "#6b7685")
+    linea = _color(_("Líneas separadoras"), "#c5ccd6", _("Solo decorativas: no se exige contraste."))
+    fondo = _color(_("Fondo"), "#ffffff")
+    fondo_alt = _color(_("Fondo alternativo"), "#f3f5f8", _("Pie y cabeceras de tabla."))
+    foco = _color(_("Foco"), "#005fcc", _("Anillo que marca el elemento activo con el teclado."))
+    error = _color(_("Error"), "#a61b1b", _("Errores y botones de peligro."))
+    exito = _color(_("Éxito"), "#17603a")
+    aviso = _color(_("Advertencia"), "#7a4b00")
+    info = _color(_("Información"), "#0b4f8a")
+    fuente = _pila(
+        _("Tipo de letra"),
+        'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif',
+        _(
+            "Lista de tipos de letra instalados en los equipos, del preferido al de respaldo. No se descargan."
+        ),
+    )
+    fuente_mono = _pila(
+        _("Tipo de letra monoespaciado"),
+        'ui-monospace, Consolas, "Courier New", monospace',
+        _("Para los códigos y los tokens."),
+    )
+    unidad = forms.CharField(
+        label=_("Unidad responsable"),
+        initial="",
+        required=False,
+        max_length=120,
+        help_text=_("Aparece en el pie."),
+    )
+    soporte = forms.CharField(
+        label=_("Canal de soporte"),
+        initial="",
+        required=False,
+        max_length=120,
+        help_text=_("Aparece en el pie, por ejemplo una dirección de correo o una extensión."),
+    )
+    soporte_enlace = forms.CharField(
+        label=_("Enlace del canal de soporte"),
+        initial="",
+        required=False,
+        max_length=300,
+        validators=[RegexValidator(r"^(https://|mailto:)\S+$", _("Debe empezar por https:// o mailto:."))],
+        help_text=_("Opcional. Por ejemplo, mailto:soporte@ejemplo.es."),
+    )
+    aviso_acceso = forms.CharField(
+        label=_("Aviso en la página de acceso"),
+        initial="",
+        required=False,
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text=_("Por ejemplo, que el uso es exclusivo para fines de la organización y queda registrado."),
+    )
+
+    COLORES = ("cabecera", "marca", "marca_oscuro", "sobre_marca", "enlace", "marca_suave", "texto",
+               "texto_secundario", "borde_control", "linea", "fondo", "fondo_alt", "foco", "error", "exito",
+               "aviso", "info")  # fmt: skip
+
+    def clean(self):
+        datos = super().clean()
+        for campo in self.COLORES:
+            if datos.get(campo):
+                datos[campo] = datos[campo].lower()
+        if all(datos.get(c) for c in self.COLORES):
+            for p in parejas(datos):
+                if not p["cumple"]:
+                    self.add_error(
+                        None,
+                        _("%(pareja)s: el contraste es %(contraste).2f:1 y debe ser al menos %(minimo).1f:1.")
+                        % p,
+                    )
+        return datos
+
+
 SECCIONES: dict[str, type[Seccion]] = {
     "modelo": Modelo,
     "lectura": Lectura,
@@ -294,4 +426,5 @@ SECCIONES: dict[str, type[Seccion]] = {
     "avisos": Avisos,
     "limites": Limites,
     "api": Api,
+    "apariencia": Apariencia,
 }

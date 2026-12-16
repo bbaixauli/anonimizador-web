@@ -1,0 +1,24 @@
+{% load i18n %}<h2>{% translate "Logotipo y favicon" %}</h2>
+<p>{% translate "SVG, PNG o WebP, de hasta 200 KB. Un SVG se limpia antes de guardarlo: se quitan los scripts, los enlaces externos y los elementos que no son dibujo." %}</p>
+{% for clave, titulo, ayuda, url in imagenes_apariencia %}
+<section class="imagen-apariencia" aria-labelledby="titulo-{{ clave }}">
+  <h3 id="titulo-{{ clave }}">{{ titulo }}</h3>
+  <p class="nota">{{ ayuda }}</p>
+  {% if url %}
+  <div class="muestra-{{ clave }}"><img src="{{ url }}" alt="{% if clave == 'logo' %}{% translate 'Logotipo actual' %}{% else %}{% translate 'Favicon actual' %}{% endif %}"></div>
+  {% else %}
+  <p>{% translate "No hay ninguna imagen." %}</p>
+  {% endif %}
+  <form method="post" action="{% url 'subir_imagen' clave %}" enctype="multipart/form-data" class="acciones">
+    {% csrf_token %}
+    <div class="campo">
+      <label for="imagen-{{ clave }}">{% if url %}{% translate "Sustituir por" %}{% else %}{% translate "Imagen" %}{% endif %}</label>
+      <input type="file" id="imagen-{{ clave }}" name="imagen" accept="image/svg+xml,image/png,image/webp">
+    </div>
+    <div><button class="secundario">{% translate "Subir la imagen" %}</button></div>
+  </form>
+  {% if url %}
+  <form method="post" action="{% url 'subir_imagen' clave %}">{% csrf_token %}<button class="peligro" name="quitar" value="1">{% if clave == "logo" %}{% translate "Quitar el logotipo" %}{% else %}{% translate "Quitar el favicon" %}{% endif %}</button></form>
+  {% endif %}
+</section>
+{% endfor %}

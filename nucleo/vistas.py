@@ -10,7 +10,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from . import estado
+from . import apariencia, estado
 
 log = logging.getLogger(__name__)
 
@@ -18,6 +18,41 @@ log = logging.getLogger(__name__)
 @require_safe
 def inicio(request):
     return render(request, "inicio.html")
+
+
+@login_not_required
+@require_safe
+def tema(request):
+    """Variables CSS de la apariencia. Con la versión vigente en la dirección, se conserva un año."""
+    datos = apariencia.vigente()
+    r = HttpResponse(datos["css"], content_type="text/css; charset=utf-8")
+    if request.GET.get("v") == datos["version"]:
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
+# Una imagen se sirve como documento aislado: aunque se abra directamente, no puede ejecutar nada.
+POLITICA_IMAGEN = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+
+
+@login_not_required
+@require_safe
+def imagen(request, clave):
+    """Logotipo o favicon de la apariencia. Con la versión vigente en la dirección, se conserva un año."""
+    from parametros.models import Imagen
+
+    if clave not in apariencia.IMAGENES or not (img := Imagen.objects.filter(clave=clave).first()):
+        raise Http404
+    r = HttpResponse(bytes(img.datos), content_type=img.tipo)
+    r.headers["Content-Security-Policy"] = POLITICA_IMAGEN
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    vigente = apariencia.vigente()["imagenes"].get(clave)
+    r.headers["Cache-Control"] = (
+        "public, max-age=31536000, immutable" if request.GET.get("v") == vigente else "no-cache"
+    )
+    return r
 
 
 @login_not_required
