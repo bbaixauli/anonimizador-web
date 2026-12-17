@@ -62,6 +62,13 @@ def accesibilidad(request):
 
 
 @login_not_required
+@require_safe
+def ayuda(request):
+    """Tareas frecuentes paso a paso y el canal de soporte. Sin sesión, para quien no consigue entrar."""
+    return render(request, "ayuda.html")
+
+
+@login_not_required
 @never_cache
 @require_safe
 def salud(request):

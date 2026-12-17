@@ -450,7 +450,9 @@ class Apariencia(Seccion):
         initial="",
         required=False,
         max_length=120,
-        help_text=_("Aparece en el pie, por ejemplo una dirección de correo o una extensión."),
+        help_text=_(
+            "Aparece en el pie y en la página de ayuda, por ejemplo una dirección de correo o una extensión."
+        ),
     )
     soporte_enlace = forms.CharField(
         label=_("Enlace del canal de soporte"),

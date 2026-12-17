@@ -81,6 +81,9 @@ h1:focus, [role="alert"]:focus { outline: none; }
 .cabecera nav a[aria-current] { border-bottom-color: var(--color-sobre-marca); }
 .sesion { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .sesion p { margin: 0; }
+.enlace-ayuda { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.5rem; font-weight: 700; }
+.enlace-ayuda::before { content: "?" / ""; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 2px solid currentColor; border-radius: 50%; font-size: .75rem; line-height: 1; }
+.enlace-ayuda[aria-current] { text-decoration-thickness: 3px; }
 .cabecera button { background: transparent; border-color: var(--color-sobre-marca); color: var(--color-sobre-marca); min-height: 2.5rem; padding: .25rem .75rem; }
 .cabecera button:hover { background: var(--color-sobre-marca); border-color: var(--color-sobre-marca); color: var(--color-cabecera); }
 .boton-menu::before { content: ""; display: inline-block; width: 1.25rem; height: 1.25rem; margin-right: .5rem; vertical-align: -.25rem; background: currentColor; mask: url("iconos/menu.svg") center / contain no-repeat; }
@@ -420,3 +423,10 @@ td .estado + progress { display: block; margin-top: .375rem; max-width: 10rem; }
 
 /* Configuración: parámetros en JSON */
 textarea.json { font-family: var(--fuente-mono); min-height: 4.5rem; max-width: 44rem; }
+
+/* Ayuda: índice de tareas en columnas y pasos numerados. */
+.indice-ayuda { margin-block: 2rem; }
+.indice-ayuda ul { columns: 2 16rem; column-gap: 2rem; padding-left: 1.25rem; max-width: none; }
+.indice-ayuda li { break-inside: avoid; padding-block: .25rem; }
+.pasos-ayuda li { padding-block: .25rem; }
+main section[aria-labelledby] { scroll-margin-top: 1rem; }
