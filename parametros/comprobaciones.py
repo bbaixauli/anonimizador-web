@@ -1,8 +1,10 @@
 """Pruebas de conexión con los servicios externos. Ningún mensaje incluye direcciones ni claves."""
 
+import json
 import logging
 import smtplib
 import time
+from dataclasses import dataclass
 
 import httpx
 import ldap
@@ -11,6 +13,7 @@ from django.core.mail import get_connection
 from django.utils.translation import gettext as _
 
 from motor import red
+from motor.llm import parametros, razonamiento
 from usuarios.ldap import bases_inexistentes, grupos_con_problemas, motivo
 
 from .valores import leer
@@ -50,6 +53,9 @@ def directorio() -> str:
 def modelo() -> str:
     if not settings.LITELLM_BASE_URL:
         raise Fallo(_("No está configurado: falta LITELLM_BASE_URL."))
+    from .modelos_litellm import olvidar
+
+    olvidar()  # la página vuelve a pedir la lista de modelos: puede haber cambiado
     p = leer("modelo")
     try:
         with red.cliente(
@@ -70,34 +76,89 @@ def modelo() -> str:
         raise Fallo(
             _("LiteLLM no ofrece estos modelos: %(modelos)s.") % {"modelos": ", ".join(sorted(ausentes))}
         )
-    segundos = _responde(p.deteccion, min(p.espera, ESPERA_PRUEBA))
-    return _(
+    limite = time.monotonic() + PRESUPUESTO
+    adicionales = p.adicionales or {}
+    prueba = _responde(p.deteccion, adicionales, min(p.espera, ESPERA_PRUEBA))
+    texto = _(
         "Hay conexión, los modelos configurados están disponibles y el de detección ha respondido "
         "a una petición de prueba en %(s).1f s."
-    ) % {"s": segundos}
+    ) % {"s": prueba.segundos}
+    if adicionales:
+        texto += " " + _("Acepta los parámetros adicionales.")
+    if not prueba.razona:
+        return texto
+    return Atencion(f"{texto} {_quitar_razonamiento(p.deteccion, adicionales, prueba, limite)}")
+
+
+class Atencion(str):
+    """Resultado correcto, pero con algo que conviene corregir: se muestra como advertencia."""
 
 
 # Por debajo del tiempo máximo del servidor web (300 s).
 ESPERA_PRUEBA = 240
+PRESUPUESTO = 270  # para todas las peticiones de la comprobación
+ESPERA_ALTERNATIVA = 60
+# Para responder «OK» bastan unos pocos tokens: muchos más indican que el modelo razona aunque no lo diga.
+TOKENS_RESPUESTA = 50
+# Formas conocidas de quitar o reducir el razonamiento, según el modelo que haya detrás de LiteLLM.
+SIN_RAZONAMIENTO = (
+    {"reasoning_effort": "none"},
+    {"reasoning_effort": "minimal"},
+    {"reasoning_effort": "disable"},
+    {"chat_template_kwargs": {"enable_thinking": False}},
+    {"think": False},
+)
 
 
-def _responde(nombre: str, espera: float) -> float:
-    """Pide al modelo una respuesta mínima, como las del proceso, y devuelve lo que tarda.
+@dataclass
+class Prueba:
+    segundos: float
+    razona: str  # por qué se sabe que razona; vacío si no
+    tokens: int  # de razonamiento, o de salida si el servidor no los distingue
+
+
+def _analizar(datos: dict, segundos: float) -> Prueba:
+    mensaje = datos["choices"][0]["message"]
+    consumo = datos.get("usage") or {}
+    salida = consumo.get("completion_tokens") or 0
+    if n := razonamiento(consumo):
+        return Prueba(segundos, _("ha usado %(n)s tokens de razonamiento") % {"n": n}, n)
+    if (
+        mensaje.get("reasoning_content")
+        or mensaje.get("reasoning")
+        or "<think>" in (mensaje.get("content") or "")
+    ):
+        return Prueba(segundos, _("devuelve su razonamiento junto a la respuesta"), salida)
+    if salida > TOKENS_RESPUESTA:
+        return Prueba(
+            segundos,
+            _("ha usado %(n)s tokens para responder «OK», lo normal es menos de 10") % {"n": salida},
+            salida,
+        )
+    return Prueba(segundos, "", salida)
+
+
+def _peticion(nombre: str, adicionales: dict, espera: float) -> Prueba:
+    cuerpo = {"model": nombre, "messages": [{"role": "user", "content": "Responde solo: OK"}]}
+    t0 = time.perf_counter()
+    with red.cliente(
+        settings.CERTIFICADO_CA,
+        headers=settings.LITELLM_CABECERAS,
+        timeout=httpx.Timeout(espera, connect=10),
+    ) as c:
+        r = c.post(f"{settings.LITELLM_BASE_URL}/chat/completions", json=cuerpo | parametros(adicionales))
+        r.raise_for_status()
+        return _analizar(r.json(), time.perf_counter() - t0)
+
+
+def _responde(nombre: str, adicionales: dict, espera: float) -> Prueba:
+    """Pide al modelo una respuesta mínima, con los mismos parámetros que el proceso, y mide lo que tarda.
 
     La lista de modelos puede funcionar aunque las peticiones de respuesta se queden colgadas: un proxy que
     no deja pasar el POST, un modelo que tarda en cargarse o un servidor detrás de LiteLLM que no responde.
     """
-    cuerpo = {"model": nombre, "messages": [{"role": "user", "content": "Responde solo: OK"}]}
-    t0 = time.perf_counter()
     try:
-        with red.cliente(
-            settings.CERTIFICADO_CA,
-            headers=settings.LITELLM_CABECERAS,
-            timeout=httpx.Timeout(espera, connect=10),
-        ) as c:
-            r = c.post(f"{settings.LITELLM_BASE_URL}/chat/completions", json=cuerpo)
-            r.raise_for_status()
-            r.json()["choices"]
+        return _peticion(nombre, adicionales, espera)
     except httpx.TimeoutException as e:
         raise Fallo(
             _(
@@ -108,18 +169,69 @@ def _responde(nombre: str, espera: float) -> float:
             % {"s": espera}
         ) from e
     except httpx.HTTPStatusError as e:
+        codigo = e.response.status_code
+        if codigo in (400, 422) and adicionales and _acepta_sin_adicionales(nombre, espera):
+            raise Fallo(
+                _(
+                    "El modelo de detección rechaza los parámetros adicionales (error %(codigo)s): sin ellos "
+                    "responde bien. Corrígelos o quítalos."
+                )
+                % {"codigo": codigo}
+            ) from e
         raise Fallo(
             _(
                 "Hay conexión, pero el modelo de detección responde a una petición de prueba con el error %(codigo)s."
             )
-            % {"codigo": e.response.status_code}
+            % {"codigo": codigo}
         ) from e
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
         raise Fallo(
             _("Hay conexión, pero falla una petición de prueba al modelo de detección (%(error)s).")
             % {"error": red.causa(e)}
         ) from e
-    return time.perf_counter() - t0
+
+
+def _acepta_sin_adicionales(nombre: str, espera: float) -> bool:
+    try:
+        _peticion(nombre, {}, min(espera, ESPERA_ALTERNATIVA))
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return False
+    return True
+
+
+def _quitar_razonamiento(nombre: str, adicionales: dict, prueba: Prueba, limite: float) -> str:
+    """Prueba las formas conocidas de quitar el razonamiento y propone la primera que funciona."""
+    aviso = _("Pero el modelo razona (%(motivo)s): es más lento y no mejora la detección.") % {
+        "motivo": prueba.razona
+    }
+    rechazadas, reduce = [], None
+    for opcion in SIN_RAZONAMIENTO:
+        if all(adicionales.get(k) == v for k, v in opcion.items()):
+            continue  # ya está puesta
+        espera = min(ESPERA_ALTERNATIVA, limite - time.monotonic())
+        if espera < 5:
+            break
+        try:
+            otra = _peticion(nombre, adicionales | opcion, espera)
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            rechazadas.append(opcion)
+            continue
+        propuesta = json.dumps(adicionales | opcion, ensure_ascii=False)
+        if not otra.razona:
+            return f"{aviso} " + _(
+                "Con %(parametros)s en «Parámetros adicionales del modelo de detección» deja de razonar y "
+                "responde en %(s).1f s."
+            ) % {"parametros": propuesta, "s": otra.segundos}
+        if otra.tokens < prueba.tokens and (reduce is None or otra.tokens < reduce[1]):
+            reduce = (propuesta, otra.tokens)
+    if reduce:
+        return f"{aviso} " + _(
+            "Con %(parametros)s en «Parámetros adicionales del modelo de detección» razona menos (%(n)s tokens). "
+            "Si es posible, elige un modelo sin razonamiento."
+        ) % {"parametros": reduce[0], "n": reduce[1]}
+    return f"{aviso} " + _(
+        "Ninguna de las formas conocidas de quitarlo funciona con este modelo. Elige un modelo sin razonamiento."
+    )
 
 
 PRUEBA_VISION = "Expediente 4831 de prueba"
@@ -169,11 +281,13 @@ def vision() -> str:
             raise Fallo(_("Según LiteLLM, el modelo %(modelo)s no admite imágenes.") % {"modelo": p.vision})
         c.base_url = f"{settings.LITELLM_BASE_URL}/"
         try:
-            lineas = transcribir(Modelo(c, p.vision, intentos=1), _imagen_de_prueba(), uso)
+            modelo = Modelo(c, p.vision, intentos=1, parametros=parametros(p.adicionales_vision))
+            lineas = transcribir(modelo, _imagen_de_prueba(), uso)
         except ErrorLLM as e:
-            raise Fallo(
-                _("El modelo no ha transcrito la imagen de prueba (%(error)s).") % {"error": str(e)[:80]}
-            ) from e
+            texto = _("El modelo no ha transcrito la imagen de prueba (%(error)s).") % {"error": str(e)[:80]}
+            if p.adicionales_vision and str(e).startswith(("HTTP 400", "HTTP 422")):
+                texto += " " + _("Puede que no admita los parámetros adicionales del modelo con visión.")
+            raise Fallo(texto) from e
     if normalizar(PRUEBA_VISION) not in normalizar(" ".join(lineas)):
         raise Fallo(
             _("El modelo responde, pero no ha leído bien la imagen de prueba: puede que no admita imágenes.")

@@ -417,3 +417,6 @@ td .estado + progress { display: block; margin-top: .375rem; max-width: 10rem; }
 .acceso .acciones button { width: 100%; min-height: 3rem; font-size: 1.0625rem; }
 @media (max-width: 40rem) { .acceso { padding: 1.25rem; margin-top: 0; } }
 @media (forced-colors: active) { .descarga::before { forced-color-adjust: none; background: CanvasText; } }
+
+/* Configuración: parámetros en JSON */
+textarea.json { font-family: var(--fuente-mono); min-height: 4.5rem; max-width: 44rem; }
