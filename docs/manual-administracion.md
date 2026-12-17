@@ -26,7 +26,7 @@ Las páginas de la administración están en «Administración», en el menú pr
 
 | Sección | Qué se decide |
 | --- | --- |
-| Modelo de lenguaje | Nombre del modelo de detección en LiteLLM y, si lo hay, del modelo con visión. Tiempo de espera, reintentos, peticiones simultáneas y tamaño de los fragmentos |
+| Modelo de lenguaje | El modelo de detección y, si lo hay, el modelo con visión, elegidos de la lista que ofrece LiteLLM. Parámetros adicionales de cada uno, en JSON, por ejemplo para quitar el razonamiento (ver «Elección del modelo» en `despliegue.md`). Tiempo de espera, reintentos, peticiones simultáneas y tamaño de los fragmentos. «Comprobar la conexión» avisa si el modelo razona y propone cómo quitarlo |
 | Lectura de escaneados | Si se usa el modelo con visión para leer las páginas escaneadas |
 | Documentos | Tamaño, páginas y caracteres máximos, y documentos por lote |
 | Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, si el modo seguro es opcional u obligatorio, qué se hace si la verificación vuelve a encontrar datos detectados (entregar el resultado con un aviso y la lista de esos datos, la opción por defecto, o no entregarlo), y si la revisión de lo detectado está desactivada, es opcional o es obligatoria |
@@ -99,6 +99,7 @@ docker compose -f compose.yaml run --rm migrar python manage.py caducar_auditori
 | Nadie puede entrar | El directorio no responde o ha cambiado su certificado | Revisa el log del servicio `web` y las variables `LDAP_*`. Si es urgente, usa la cuenta de emergencia |
 | Los trabajos se quedan en espera | Las tareas están paradas | `/salud/servicios/` indicará `tareas: false`: revisa los servicios `worker` y `planificador` |
 | Todos los documentos fallan con «modelo» | LiteLLM no responde o el modelo ha cambiado de nombre | Revisa LiteLLM y «Configuración → Modelo de lenguaje» |
+| Cada documento tarda minutos | El modelo de detección razona | «Comprobar la conexión» en «Configuración → Modelo de lenguaje» propone los parámetros adicionales que lo quitan, o elige otro modelo |
 | No se acepta ningún fichero | El antivirus está configurado y no responde | Revisa el servicio `clamav`. Tarda varios minutos en arrancar |
 | Una persona no ve una opción | Le falta el rol | Añádela al grupo del directorio. El cambio se aplica la próxima vez que entre |
 | Aparece «ALERTA» en el log | No se ha podido borrar algo caducado | Se reintenta solo. Si se repite, revisa la base de datos |

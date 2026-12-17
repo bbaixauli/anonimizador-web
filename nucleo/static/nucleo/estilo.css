@@ -294,3 +294,4 @@ input.color { max-width: 10rem; font-family: var(--fuente-mono); }
 .muestra-logo { display: inline-block; padding: .75rem 1rem; background: var(--color-cabecera); border-radius: var(--radio); }
 .muestra-logo img { display: block; height: 2.5rem; width: auto; }
 .muestra-favicon img { display: block; width: 2rem; height: 2rem; }
+textarea.json { font-family: var(--fuente-mono); min-height: 4.5rem; max-width: 44rem; }

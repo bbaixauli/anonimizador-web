@@ -13,7 +13,7 @@ Guía para instalar, actualizar, vigilar y hacer copias de seguridad de la aplic
 
 También hacen falta:
 
-- un servidor LiteLLM con el modelo de detección;
+- un servidor LiteLLM con el modelo de detección, mejor sin razonamiento (ver «Elección del modelo»);
 - un directorio LDAP o Active Directory;
 - un nombre en el DNS y un certificado TLS para él;
 - opcionalmente, un servidor de correo para los avisos.
@@ -48,7 +48,7 @@ Ver «Capacidad» para dimensionar.
    docker compose -f compose.yaml --profile proxy up --build --detach --wait
    ```
 
-5. Entra con una cuenta del grupo de administración y, en «Configuración → Modelo de lenguaje», escribe el nombre del modelo de detección. Hasta entonces no se puede procesar nada.
+5. Entra con una cuenta del grupo de administración y, en «Configuración → Modelo de lenguaje», elige el modelo de detección y pulsa «Comprobar la conexión». Hasta entonces no se puede procesar nada. La lista de modelos sale de LiteLLM; si no se puede obtener, se escribe el nombre.
 
 6. Comprueba que todos los servicios funcionan (ver «Supervisión»):
 
@@ -97,7 +97,7 @@ docker compose -f compose.yaml exec web python manage.py comprobar_ldap nombre.u
 | Certificado no válido | `CERTIFICADO_CA`, con la autoridad que firma el certificado de LiteLLM o el del proxy |
 | El proxy responde con un error | 407: faltan las credenciales del proxy; 403: el proxy no permite ese destino |
 
-El botón pide la lista de modelos y, además, una respuesta corta al modelo de detección, como las del proceso, e indica cuánto tarda. Puede haber conexión y que la respuesta no llegue.
+El botón pide la lista de modelos y, además, una respuesta corta al modelo de detección, con los mismos parámetros que el proceso, e indica cuánto tarda. Puede haber conexión y que la respuesta no llegue. También avisa si el modelo razona y si rechaza los parámetros adicionales: ver «Elección del modelo».
 
 **Los documentos no avanzan.** Si se quedan «en proceso» sin errores en el log, casi siempre esperan al modelo: cada petición espera hasta «Tiempo máximo de cada petición» y se reintenta, así que un documento puede tardar más de 20 minutos en fallar. «Comprobar la conexión» lo detecta:
 
@@ -106,8 +106,69 @@ El botón pide la lista de modelos y, además, una respuesta corta al modelo de 
 | El modelo de detección no responde a una petición de prueba | El proxy deja pasar la lista de modelos, pero no las respuestas (`NO_PROXY` si LiteLLM es interno), o el modelo no responde en LiteLLM |
 | Responde con un error | El modelo configurado en LiteLLM o los permisos de la clave para ese modelo |
 | Responde, pero tarda mucho | El modelo está cargando o saturado. Si es normal que tarde, aumenta «Tiempo máximo de cada petición» |
+| Responde, pero el modelo razona | Quita el razonamiento con los parámetros adicionales que propone la comprobación, o elige otro modelo (ver «Elección del modelo») |
 
 Si la prueba responde rápido y los documentos siguen sin avanzar, comprueba que el worker los recibe: `docker compose -f compose.yaml logs worker` debe mostrar una línea `received` por documento y una línea `HTTP Request: POST …/chat/completions` por petición al modelo.
+
+**El proceso es lento.** Al terminar cada documento, el worker deja dos líneas en el log que dicen dónde se va el tiempo:
+
+```text
+detección: 12 peticiones, 0 reintentos, 9800 tokens de entrada y 1400 de salida (116 de media por petición, 0 de razonamiento); cada petición tarda 2.1 s de media y 3.4 s como máximo
+tiempos del documento 7f3c…: 41.2 s en total: modelo 26.0 s, verificar 11.5 s, lectura 1.3 s, reglas 0.2 s, resto 2.2 s
+```
+
+Se ven con `docker compose -f compose.yaml logs worker | grep -E "detección:|tiempos del documento"`.
+
+| Lo que se ve | Qué revisar |
+| --- | --- |
+| Muchos tokens de salida por petición (cientos) o «de razonamiento» mayor que 0 | El modelo razona. Además, el log avisa con «el modelo de detección razona». Ver «Elección del modelo» |
+| Cada petición tarda mucho con pocos tokens | El servidor del modelo está saturado o lejos. Prueba con menos «Peticiones simultáneas por documento» |
+| La mayor parte del tiempo en la lectura o la verificación | El OCR de las páginas escaneadas, que depende de la CPU (ver «Capacidad») |
+
+### Elección del modelo
+
+En «Configuración → Modelo de lenguaje», los modelos se eligen de la lista que ofrece LiteLLM. Si LiteLLM lo sabe (`/model/info`), la lista marca los que razonan («razona: lento») y, en el modelo con visión, los que leen imágenes. La lista se guarda un minuto y se vuelve a pedir al comprobar la conexión. Si no se puede obtener, por ejemplo porque la clave no tiene permiso para verla, se escribe el nombre. Si LiteLLM ofrece un único modelo, se propone; hay que guardar igualmente.
+
+**Usa un modelo sin razonamiento para la detección.** Un modelo que razona genera muchos tokens antes de responder, y cada documento hace una petición por fragmento: el proceso pasa de segundos a minutos y la detección no mejora, porque es una tarea de extracción.
+
+Muchos modelos permiten quitar o reducir el razonamiento con un parámetro de la petición. Se pone en «Parámetros adicionales del modelo de detección», en JSON, y se añade a cada petición. El modelo con visión tiene su propio campo, porque puede ser otro servidor.
+
+| Modelo detrás de LiteLLM | Parámetros adicionales |
+| --- | --- |
+| OpenAI con razonamiento (gpt-5, serie o) | `{"reasoning_effort": "minimal"}`, o `"none"` en los más recientes |
+| Gemini 2.5 Flash | `{"reasoning_effort": "disable"}` |
+| Qwen3 y similares en vLLM | `{"chat_template_kwargs": {"enable_thinking": false}}` |
+| Qwen3 y similares en Ollama | `{"think": false}` |
+| Claude | Nada: no razona salvo que se le pida |
+| Modelos que solo razonan (DeepSeek-R1, Gemini 2.5 Pro…) | No se puede quitar: elige otro modelo |
+
+No hace falta acertar: «Comprobar la conexión» detecta si el modelo razona y prueba estas opciones. Si alguna lo quita, indica cuál poner; si solo lo reduce, la que más; si ninguna, recomienda otro modelo. El razonamiento se detecta por:
+
+- los tokens de razonamiento que indica la respuesta;
+- el razonamiento devuelto junto a la respuesta (`reasoning_content` o `<think>`);
+- o una respuesta desproporcionada: más de 50 tokens para responder «OK».
+
+La comprobación también avisa si el modelo rechaza los parámetros adicionales: repite la petición sin ellos y, si así responde, lo dice. Puede tardar unos minutos si el modelo es lento: cada prueba espera como mucho 60 segundos.
+
+Más cosas sobre los parámetros adicionales:
+
+- No pueden cambiar lo que pone la aplicación (`model`, `messages`, `response_format`, `stream`, `n`, `tools`…).
+- Sí pueden cambiar la temperatura, que por defecto es 0: algunos modelos con razonamiento solo admiten `{"temperature": 1}`.
+- Se fijan en cada trabajo al enviarlo, como el resto de la configuración del modelo.
+- Si LiteLLM descarta en silencio los parámetros que no entiende (`drop_params: true`), la comprobación lo detecta, porque el modelo sigue razonando.
+
+**Alternativa: configurarlo en LiteLLM.** Quien administra LiteLLM puede fijar el parámetro en el modelo, en el `config.yaml` del proxy. Así vale para cualquier aplicación que lo use, y aquí no hace falta poner nada:
+
+```yaml
+model_list:
+  - model_name: deteccion
+    litellm_params:
+      model: hosted_vllm/Qwen/Qwen3-32B
+      api_base: http://vllm:8000/v1
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: false
+```
 
 ### Proxy TLS
 

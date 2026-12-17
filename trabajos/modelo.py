@@ -8,7 +8,7 @@ from django.conf import settings
 
 from motor import red
 from motor.deteccion import Deteccion
-from motor.llm import DetectorLLM, ErrorLLM, Modelo, Uso
+from motor.llm import DetectorLLM, ErrorLLM, Modelo, Uso, parametros
 
 from .errores import ErrorProceso
 
@@ -43,7 +43,7 @@ def detectar(
         raise ErrorProceso("modelo_sin_configurar")
     with cliente(p["espera"]) as c:
         detector = DetectorLLM(
-            Modelo(c, p["deteccion"], intentos=p["intentos"]),
+            Modelo(c, p["deteccion"], intentos=p["intentos"], parametros=parametros(p.get("adicionales"))),
             tamano=p["fragmento"],
             solape=min(200, p["fragmento"] // 4),
             infotipos=infotipos,
@@ -63,7 +63,13 @@ def registrar(uso: Uso) -> None:
         return
     log.info(
         "detección: %s peticiones, %s reintentos, %s tokens de entrada y %s de salida (%s de media por "
-        "petición); cada petición tarda %.1f s de media y %.1f s como máximo",
+        "petición, %s de razonamiento); cada petición tarda %.1f s de media y %.1f s como máximo",
         uso.llamadas, uso.reintentos, uso.tokens_entrada, uso.tokens_salida, uso.tokens_salida // uso.llamadas,
-        sum(uso.latencias) / len(uso.latencias), max(uso.latencias),
+        uso.tokens_razonamiento, sum(uso.latencias) / len(uso.latencias), max(uso.latencias),
     )  # fmt: skip
+    if uso.tokens_razonamiento:
+        log.warning(
+            "el modelo de detección razona (%s tokens): es más lento y no mejora la detección. Prueba a quitarlo "
+            "con los parámetros adicionales del modelo (Configuración > Modelo de lenguaje)",
+            uso.tokens_razonamiento,
+        )

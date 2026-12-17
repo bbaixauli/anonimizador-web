@@ -1,5 +1,7 @@
 """Parámetros que se pueden cambiar desde la aplicación. Los secretos no están aquí: se leen del entorno."""
 
+import json
+
 from django import forms
 from django.core.validators import RegexValidator
 from django.utils.translation import gettext_lazy as _
@@ -30,6 +32,42 @@ class Seccion(forms.Form):
     descripcion = ""
 
 
+# Lo que la aplicación pone en cada petición: los parámetros adicionales no lo pueden cambiar.
+RESERVADOS = {"model", "messages", "response_format", "stream", "n", "tools", "tool_choice", "functions",
+              "function_call"}  # fmt: skip
+EJEMPLOS_ADICIONALES = _(
+    "Se añaden a cada petición, en JSON. Sirven para quitar el razonamiento, que hace lento el proceso y no "
+    'mejora la detección. Según el modelo: {"reasoning_effort": "minimal"} o "none" (OpenAI), '
+    '{"reasoning_effort": "disable"} (Gemini), {"chat_template_kwargs": {"enable_thinking": '
+    'false}} (Qwen3 en vLLM) o {"think": false} (Ollama). «Comprobar la conexión» indica cuál funciona. '
+    "Vacío o {} si no hace falta."
+)
+
+
+def _adicionales(etiqueta, ayuda=EJEMPLOS_ADICIONALES):
+    return forms.JSONField(
+        label=etiqueta,
+        required=False,
+        initial={},
+        widget=forms.Textarea(attrs={"rows": 2, "class": "json", "spellcheck": "false"}),
+        help_text=ayuda,
+    )
+
+
+def limpiar_adicionales(valor) -> dict:
+    if valor in (None, ""):
+        return {}
+    if not isinstance(valor, dict):
+        raise forms.ValidationError(_('Debe ser un objeto JSON, entre llaves: {"nombre": valor}.'))
+    if prohibidos := sorted(RESERVADOS & set(valor)):
+        raise forms.ValidationError(
+            _("No se puede cambiar %(campos)s: lo pone la aplicación.") % {"campos": ", ".join(prohibidos)}
+        )
+    if len(json.dumps(valor)) > 2000:
+        raise forms.ValidationError(_("Es demasiado largo: 2000 caracteres como mucho."))
+    return valor
+
+
 class Modelo(Seccion):
     titulo = _("Modelo de lenguaje")
     descripcion = _("El servidor LiteLLM y su clave se configuran en el entorno.")
@@ -40,11 +78,16 @@ class Modelo(Seccion):
         max_length=200,
         help_text=_("Nombre del modelo en LiteLLM. Sin él, no se pueden procesar textos ni documentos."),
     )
+    adicionales = _adicionales(_("Parámetros adicionales del modelo de detección"))
     vision = forms.CharField(
         label=_("Modelo con visión"),
         required=False,
         max_length=200,
         help_text=_("Opcional. Mejora la lectura de los documentos escaneados."),
+    )
+    adicionales_vision = _adicionales(
+        _("Parámetros adicionales del modelo con visión"),
+        _("Como los del modelo de detección, para el modelo con visión, que puede estar en otro servidor."),
     )
     espera = _entero(_("Tiempo máximo de cada petición, en segundos"), 120, 5, 900)
     intentos = _entero(
@@ -54,6 +97,37 @@ class Modelo(Seccion):
     fragmento = _entero(
         _("Caracteres por fragmento"), 3000, 500, 50000, _("El texto largo se analiza por partes.")
     )
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        from django.conf import settings
+
+        from .modelos_litellm import disponibles, opciones
+
+        lista = disponibles()
+        if lista is None:
+            if settings.LITELLM_BASE_URL:
+                aviso = _("No se ha podido obtener la lista de modelos de LiteLLM: escribe el nombre.")
+                for campo in ("deteccion", "vision"):
+                    self.fields[campo].help_text = f"{self.fields[campo].help_text} {aviso}"
+            return
+        for campo in ("deteccion", "vision"):
+            actual = self.data.get(campo) if self.is_bound else self.initial.get(campo)
+            self.fields[campo].widget = forms.Select(
+                choices=opciones(lista, actual or "", vision=campo == "vision")
+            )
+            self.fields[campo].help_text = _("Los que ofrece LiteLLM. %(ayuda)s") % {
+                "ayuda": self.fields[campo].help_text
+            }
+        # Si solo hay uno, se propone: hay que guardar igualmente.
+        if not self.is_bound and not self.initial.get("deteccion") and len(lista) == 1:
+            self.initial["deteccion"] = lista[0]["nombre"]
+
+    def clean_adicionales(self):
+        return limpiar_adicionales(self.cleaned_data.get("adicionales"))
+
+    def clean_adicionales_vision(self):
+        return limpiar_adicionales(self.cleaned_data.get("adicionales_vision"))
 
 
 class Lectura(Seccion):
