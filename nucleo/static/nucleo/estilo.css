@@ -434,3 +434,6 @@ th.numero a.ordenar { flex-direction: row-reverse; }
 .paginacion a { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .75rem; border: 1px solid var(--color-linea); border-radius: var(--radio); text-decoration: none; font-variant-numeric: tabular-nums; }
 .paginacion a:hover { background: var(--color-marca-suave); border-color: var(--color-marca); }
 .paginacion a[aria-current] { background: var(--color-marca); border-color: var(--color-marca); color: var(--color-sobre-marca); font-weight: 700; }
+
+/* Configuración: parámetros en JSON */
+textarea.json { font-family: var(--fuente-mono); min-height: 4.5rem; max-width: 44rem; }

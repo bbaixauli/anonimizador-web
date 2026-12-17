@@ -19,10 +19,10 @@ def certificado(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def apariencia_por_defecto():
-    """La apariencia se guarda en la caché, que sobrevive a la base de datos de cada test."""
-    cache.delete("apariencia")
+    """La apariencia y la lista de modelos se guardan en la caché, que sobrevive a la base de datos de cada test."""
+    cache.delete_many(["apariencia", "modelos_litellm"])
     yield
-    cache.delete("apariencia")
+    cache.delete_many(["apariencia", "modelos_litellm"])
 
 
 @pytest.fixture

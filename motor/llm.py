@@ -34,6 +34,18 @@ Normas:
 - Responde solo con JSON: {{"entidades": [{{"infotipo": "...", "texto": "..."}}]}}. Si no hay datos, usa una lista vacía."""
 
 FORMATOS = ("json_schema", "json_object", "texto")
+PARAMETROS = {"temperature": 0}  # los de cada petición, además de los adicionales que se configuren
+
+
+def parametros(adicionales: dict | None) -> dict:
+    """Los adicionales pueden cambiar la temperatura: algunos modelos con razonamiento solo admiten 1."""
+    return PARAMETROS | (adicionales or {})
+
+
+def razonamiento(consumo: dict | None) -> int:
+    """Tokens de razonamiento de una respuesta, si el servidor los indica."""
+    detalle = (consumo or {}).get("completion_tokens_details") or {}
+    return detalle.get("reasoning_tokens") or 0 if isinstance(detalle, dict) else 0
 
 
 class ErrorLLM(Exception):
@@ -53,6 +65,7 @@ class Uso:
     reintentos: int = 0
     tokens_entrada: int = 0
     tokens_salida: int = 0
+    tokens_razonamiento: int = 0  # incluidos en los de salida
     sin_uso: int = 0  # respuestas en las que el servidor no informa de tokens
     no_localizadas: list[str] = field(default_factory=list)
     latencias: list[float] = field(default_factory=list)
@@ -120,7 +133,7 @@ class Modelo:
         self.cliente, self.nombre = cliente, nombre
         self.auto = formato == "auto"
         self.formato = FORMATOS[0] if self.auto else formato
-        self.parametros = {"temperature": 0} if parametros is None else parametros
+        self.parametros = PARAMETROS if parametros is None else parametros
         self.intentos, self.espera = intentos, espera
 
     def cuerpo(self, mensajes: list[dict], nombre: str, esquema: dict, formato: str) -> dict:
@@ -175,6 +188,7 @@ class Modelo:
             if consumo:
                 uso.tokens_entrada += consumo.get("prompt_tokens") or 0
                 uso.tokens_salida += consumo.get("completion_tokens") or 0
+                uso.tokens_razonamiento += razonamiento(consumo)
             else:
                 uso.sin_uso += 1
             if eleccion.get("finish_reason") == "length":

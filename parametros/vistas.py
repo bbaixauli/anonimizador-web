@@ -15,7 +15,7 @@ from nucleo.contraste import parejas
 from usuarios.roles import Permiso
 
 from . import imagenes
-from .comprobaciones import COMPROBACIONES, comprobar
+from .comprobaciones import COMPROBACIONES, Atencion, comprobar
 from .models import Imagen
 from .navegacion import lateral
 from .secciones import SECCIONES
@@ -124,5 +124,10 @@ def conexion(request, servicio):
         request=request,
         motivo=servicio,
     )
-    (messages.success if bien else messages.error)(request, mensaje)
+    if not bien:
+        messages.error(request, mensaje)
+    elif isinstance(mensaje, Atencion):
+        messages.warning(request, mensaje)
+    else:
+        messages.success(request, mensaje)
     return redirect("configuracion", next(s for s, c in CONEXIONES.items() if c == servicio))
