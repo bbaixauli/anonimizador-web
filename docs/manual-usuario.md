@@ -2,6 +2,8 @@
 
 La aplicación oculta los datos personales de textos y documentos PDF antes de difundirlos o reutilizarlos. Entra con tu usuario y tu contraseña corporativos. Si no ves alguna de las opciones de este manual, tu cuenta no tiene ese permiso: pídelo a quien administre la aplicación.
 
+El enlace «Ayuda» de la cabecera, en todas las páginas y también antes de entrar, lleva a un resumen de este manual con las tareas frecuentes paso a paso y el canal de soporte de tu organización.
+
 > **El resultado siempre debe revisarlo una persona.** La detección combina reglas y un modelo de lenguaje y es muy completa, pero no es infalible. Además, una persona puede ser reconocible por el contexto aunque no aparezca su nombre: eso no lo detecta ninguna herramienta.
 
 ## Anonimizar o pseudonimizar

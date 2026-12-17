@@ -1,0 +1,109 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Ayuda" %}{% endblock %}
+{% block contenido %}
+{# Resumen de docs/manual-usuario.md con las tareas frecuentes. Si cambia el manual, revisa también esta página. #}
+<h1>{% translate "Ayuda" %}</h1>
+<p class="entradilla">{% blocktranslate %}La aplicación oculta los datos personales de textos y documentos antes de difundirlos o reutilizarlos. Aquí tienes las tareas más frecuentes, paso a paso.{% endblocktranslate %}</p>
+
+<div class="aviso aviso-warning">
+  <p class="aviso-titulo">{% translate "El resultado siempre debe revisarlo una persona" %}</p>
+  <p>{% blocktranslate %}La detección es muy completa, pero no es infalible. Además, una persona puede ser reconocible por el contexto aunque no aparezca su nombre.{% endblocktranslate %}</p>
+</div>
+
+<nav class="indice-ayuda" aria-labelledby="titulo-indice">
+  <h2 id="titulo-indice">{% translate "Tareas frecuentes" %}</h2>
+  <ul>
+    <li><a href="#texto">{% translate "Anonimizar un texto" %}</a></li>
+    <li><a href="#documento">{% translate "Anonimizar un documento" %}</a></li>
+    <li><a href="#lote">{% translate "Anonimizar varios documentos a la vez" %}</a></li>
+    <li><a href="#revisar">{% translate "Revisar lo detectado antes del resultado" %}</a></li>
+    <li><a href="#resultados">{% translate "Descargar o borrar un resultado" %}</a></li>
+    <li><a href="#ajustes">{% translate "Guardar una configuración para otras veces" %}</a></li>
+    <li><a href="#preguntas">{% translate "Preguntas frecuentes" %}</a></li>
+    <li><a href="#soporte">{% translate "Si necesitas más ayuda" %}</a></li>
+  </ul>
+</nav>
+
+<section aria-labelledby="texto">
+  <h2 id="texto">{% translate "Anonimizar un texto" %}</h2>
+  <ol class="pasos-ayuda">
+    <li>{% blocktranslate %}En el menú, elige «Anonimizar» y después la tarjeta «Un texto».{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Pega el texto y elige cómo ocultar los datos: anonimizar o pseudonimizar (consulta las <a href="#preguntas">preguntas frecuentes</a>).{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Elige qué tipos de dato ocultar y, si quieres, excepciones: palabras que no se deben ocultar, como el nombre del organismo.{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Revisa el resultado. Puedes copiarlo o descargarlo.{% endblocktranslate %}</li>
+  </ol>
+</section>
+
+<section aria-labelledby="documento">
+  <h2 id="documento">{% translate "Anonimizar un documento" %}</h2>
+  <ol class="pasos-ayuda">
+    <li>{% blocktranslate %}En el menú, elige «Anonimizar» y después la tarjeta «Un documento».{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Sube el documento: PDF, Word, PowerPoint, Excel, CSV, texto o una imagen. No se aceptan ficheros dañados, cifrados ni con macros.{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Elige la forma de ocultar, los tipos de dato y las excepciones, igual que con un texto.{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}En un PDF puedes elegir el «Modo seguro», que convierte cada página en una imagen. Reduce al mínimo los restos ocultos, pero el documento pierde calidad y deja de ser accesible. Úsalo si la limpieza normal falla.{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Cuando termine, descarga el resultado. Si trae un aviso con datos que aún aparecen, compruébalos antes de usarlo.{% endblocktranslate %}</li>
+  </ol>
+  <p>{% blocktranslate %}Los datos se eliminan del fichero, no solo se tapan. También se quitan los metadatos, los comentarios, el texto oculto y las versiones anteriores. Un documento firmado pierde la firma.{% endblocktranslate %}</p>
+</section>
+
+<section aria-labelledby="lote">
+  <h2 id="lote">{% translate "Anonimizar varios documentos a la vez" %}</h2>
+  <ol class="pasos-ayuda">
+    <li>{% blocktranslate %}En el menú, elige «Anonimizar» y después la tarjeta «Varios documentos».{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Sube hasta 100 documentos. Puedes subirlos en varias veces con «Subir y elegir más».{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Elige la configuración, igual que para un documento.{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Puedes cerrar la página: el trabajo continúa. Al terminar, descarga un ZIP con los documentos y un informe del resultado de cada uno.{% endblocktranslate %}</li>
+  </ol>
+</section>
+
+<section aria-labelledby="revisar">
+  <h2 id="revisar">{% translate "Revisar lo detectado antes del resultado" %}</h2>
+  <ol class="pasos-ayuda">
+    <li>{% blocktranslate %}Al configurar un texto o un documento, marca «Revisar lo detectado antes de generar el resultado».{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Cuando termina la detección, el trabajo queda «Pendiente de revisión». Ábrelo y elige «Revisar lo detectado».{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Para cada dato, decide si se oculta siempre, solo en algunas apariciones o no se oculta. Puedes añadir lo que falte: un dato o, en un documento, una zona como una firma o un sello.{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Pulsa «Confirmar y generar el resultado».{% endblocktranslate %}</li>
+  </ol>
+  <p>{% blocktranslate %}Si no confirmas la revisión en 24 horas, salvo que la administración haya fijado otro plazo, el trabajo se borra.{% endblocktranslate %}</p>
+</section>
+
+<section aria-labelledby="resultados">
+  <h2 id="resultados">{% translate "Descargar o borrar un resultado" %}</h2>
+  <ol class="pasos-ayuda">
+    <li>{% blocktranslate %}En el menú, elige «Mis trabajos». Verás tus trabajos con su estado y cuándo se borran.{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Pulsa en un trabajo para ver el resultado y descargarlo, o para borrarlo.{% endblocktranslate %}</li>
+  </ol>
+  <p>{% blocktranslate %}Los resultados se borran a las 24 horas de terminar, salvo que la administración haya fijado otro plazo: descárgalos antes. Los originales se borran siempre al terminar.{% endblocktranslate %}</p>
+</section>
+
+<section aria-labelledby="ajustes">
+  <h2 id="ajustes">{% translate "Guardar una configuración para otras veces" %}</h2>
+  <ol class="pasos-ayuda">
+    <li>{% blocktranslate %}En el menú, elige «Mis ajustes».{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Crea listas de excepciones con los términos que no se deben ocultar nunca, como nombres de organismos o de cargos públicos.{% endblocktranslate %}</li>
+    <li>{% blocktranslate %}Crea un perfil con los tipos de dato y las excepciones que usas. Después, elígelo al anonimizar.{% endblocktranslate %}</li>
+  </ol>
+</section>
+
+<section aria-labelledby="preguntas">
+  <h2 id="preguntas">{% translate "Preguntas frecuentes" %}</h2>
+  <h3>{% translate "¿Anonimizar o pseudonimizar?" %}</h3>
+  <p>{% blocktranslate %}Anonimizar oculta cada dato sin que se pueda saber si dos datos ocultos son el mismo: es lo adecuado para publicar. Pseudonimizar sustituye cada dato siempre por el mismo seudónimo, como [PER_1]: sirve para estudiar documentos sabiendo que dos menciones son de la misma persona. Un documento pseudonimizado sigue conteniendo datos personales.{% endblocktranslate %}</p>
+  <h3>{% translate "No veo alguna de las opciones" %}</h3>
+  <p>{% blocktranslate %}Tu cuenta no tiene ese permiso. Pídelo a quien administre la aplicación.{% endblocktranslate %}</p>
+  <h3>{% translate "¿Qué se guarda de mis documentos?" %}</h3>
+  <p>{% blocktranslate %}Solo lo necesario para entregarte el resultado, y se borra en el plazo indicado. La auditoría registra quién hace cada operación, pero nunca el contenido, los datos detectados ni los nombres de los ficheros.{% endblocktranslate %}</p>
+  <h3>{% translate "¿Dónde veo cuánto he usado?" %}</h3>
+  <p>{% blocktranslate %}En «Mis trabajos», en «Consulta tu consumo y tus límites».{% endblocktranslate %}</p>
+</section>
+
+<section class="panel" aria-labelledby="soporte">
+  <h2 id="soporte">{% translate "Si necesitas más ayuda" %}</h2>
+  {% if apariencia.soporte %}
+  <p>{% translate "Ponte en contacto con el servicio de soporte:" %} {% if apariencia.soporte_enlace %}<a href="{{ apariencia.soporte_enlace }}">{{ apariencia.soporte }}</a>{% else %}<strong>{{ apariencia.soporte }}</strong>{% endif %}</p>
+  {% else %}
+  <p>{% translate "Ponte en contacto con el servicio de soporte de tu organización." %}</p>
+  {% endif %}
+  <p>{% blocktranslate %}No envíes nunca los documentos ni los datos personales que contienen: describe solo qué hacías y qué ha pasado.{% endblocktranslate %}</p>
+</section>
+{% endblock %}
