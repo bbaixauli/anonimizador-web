@@ -111,6 +111,8 @@ Las opciones de modo seguro y de capa de texto no se aplican a estos formatos: u
 
 «Mis trabajos» muestra tus trabajos, con su estado y cuándo se borran. El menú indica cuántos han terminado desde la última vez que los consultaste. Si la administración lo ha activado, recibes también un correo, sin ningún dato del documento.
 
+La lista muestra 25 trabajos por página; puedes elegir 10, 25, 50 o 100 en «Filas por página». Pulsa el título de una columna para ordenar por ella y vuelve a pulsarlo para invertir el orden. Lo mismo vale para las demás tablas de la aplicación.
+
 - Los **resultados se borran** a las 24 horas de terminar, salvo que la administración haya fijado otro plazo. Descárgalos antes.
 - Puedes **borrar** un trabajo antes de que caduque.
 - Para **repetir** un trabajo con la misma configuración hay que volver a subir los documentos: los originales se borran siempre al terminar.

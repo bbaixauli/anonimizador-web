@@ -10,7 +10,7 @@
     <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-propios">
     <table>
       <caption id="titulo-propios" class="oculto">{% if global %}{% translate "Perfiles globales" %}{% else %}{% translate "Mis perfiles" %}{% endif %}</caption>
-      <thead><tr><th scope="col">{% translate "Nombre" %}</th><th scope="col"><span class="oculto">{% translate "Acciones" %}</span></th></tr></thead>
+      {% include "tabla/cabecera.html" %}
       <tbody>
       {% for p in perfiles %}
       <tr>
@@ -23,6 +23,7 @@
       </tbody>
     </table>
     </div>
+    {% include "tabla/paginacion.html" with id="perfiles" %}
     {% else %}
     <div class="vacio">
       <p class="titulo">{% translate "Todavía no hay ninguno." %}</p>

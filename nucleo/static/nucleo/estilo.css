@@ -302,7 +302,6 @@ details > summary { cursor: pointer; color: var(--color-enlace); text-decoration
 .insignia { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 1em; background: var(--color-marca); color: var(--color-sobre-marca); font-size: .875em; font-weight: 700; text-align: center; line-height: 1.5; }
 .filtros { display: flex; flex-wrap: wrap; gap: 0 1.5rem; align-items: end; }
 .filtros .acciones { margin: 0 0 1.5rem; }
-.paginacion ul { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; }
 .cabecera .insignia { background: var(--color-sobre-marca); color: var(--color-cabecera); }
 
 input.token { width: 100%; max-width: 40rem; font-family: var(--fuente-mono); }
@@ -417,6 +416,24 @@ td .estado + progress { display: block; margin-top: .375rem; max-width: 10rem; }
 .acceso .acciones button { width: 100%; min-height: 3rem; font-size: 1.0625rem; }
 @media (max-width: 40rem) { .acceso { padding: 1.25rem; margin-top: 0; } }
 @media (forced-colors: active) { .descarga::before { forced-color-adjust: none; background: CanvasText; } }
+
+/* Tablas de datos: ordenación por columnas y paginación (manual de estilos, §4.5) */
+th a.ordenar { display: inline-flex; align-items: center; gap: .375rem; color: inherit; text-decoration: none; }
+th a.ordenar:hover { text-decoration: underline; color: var(--color-enlace); }
+th a.ordenar::after { content: "↕" / ""; color: var(--color-texto-secundario); font-weight: 400; }
+th[aria-sort="ascending"] a.ordenar::after { content: "▲" / ""; color: inherit; font-size: .75em; }
+th[aria-sort="descending"] a.ordenar::after { content: "▼" / ""; color: inherit; font-size: .75em; }
+th.numero a.ordenar { flex-direction: row-reverse; }
+.pie-tabla { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin: 0 0 1.5rem; }
+.pie-tabla .mostrando { margin: 0; color: var(--color-texto-secundario); font-variant-numeric: tabular-nums; }
+.tamano-pagina { display: flex; align-items: center; gap: .5rem; }
+.tamano-pagina label { font-weight: 400; }
+.tamano-pagina select { width: auto; min-width: 5rem; }
+.paginacion ul { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; list-style: none; padding: 0; margin: 0; max-width: none; }
+.paginacion li[aria-hidden] { padding: 0 .25rem; color: var(--color-texto-secundario); }
+.paginacion a { display: inline-grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .75rem; border: 1px solid var(--color-linea); border-radius: var(--radio); text-decoration: none; font-variant-numeric: tabular-nums; }
+.paginacion a:hover { background: var(--color-marca-suave); border-color: var(--color-marca); }
+.paginacion a[aria-current] { background: var(--color-marca); border-color: var(--color-marca); color: var(--color-sobre-marca); font-weight: 700; }
 
 /* Configuración: parámetros en JSON */
 textarea.json { font-family: var(--fuente-mono); min-height: 4.5rem; max-width: 44rem; }

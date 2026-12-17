@@ -80,15 +80,20 @@ def test_el_csv_evita_las_formulas(client):
     assert fila[1] == "'=HYPERLINK(1)" and fila[6] == "motivo: +suma"
 
 
-def test_pagina_por_la_clave(client):
+def test_paginas_y_orden(client):
     for i in range(120):
         registro(f"u{i:03d}", "descargar_resultado")
     entrar(client, "auditor")
     html = client.get("/auditoria/?operacion=descargar_resultado").content.decode()
-    assert "u119" in html and "u070" in html and "u069" not in html
-    siguiente = html.split("antes=")[1].split('"')[0]
-    html = client.get(f"/auditoria/?operacion=descargar_resultado&antes={siguiente}").content.decode()
-    assert "u069" in html and "u020" in html and "u019" not in html and "Más recientes" in html
+    assert "u119" in html and "u095" in html and "u094" not in html
+    assert "Mostrando 1–25 de 120" in html
+    assert 'aria-sort="descending"' in html  # por fecha, de la más reciente a la más antigua
+    html = client.get("/auditoria/?operacion=descargar_resultado&pagina=2").content.decode()
+    assert "u094" in html and "u070" in html and "u069" not in html
+    html = client.get("/auditoria/?operacion=descargar_resultado&orden=usuario&tamano=10").content.decode()
+    assert "u000" in html and "u009" in html and "u010" not in html and "Mostrando 1–10 de 120" in html
+    # Los enlaces conservan el filtro, el orden y el tamaño.
+    assert 'href="?operacion=descargar_resultado&amp;orden=usuario&amp;tamano=10&amp;pagina=2"' in html
 
 
 def test_responde_con_fluidez_con_un_ano_de_datos(client):
@@ -103,7 +108,9 @@ def test_responde_con_fluidez_con_un_ano_de_datos(client):
     for url in (
         "/auditoria/",
         "/auditoria/?usuario=u7",
-        "/auditoria/?operacion=descargar_resultado&antes=1000",
+        "/auditoria/?operacion=descargar_resultado&pagina=500",
+        "/auditoria/?orden=usuario",
+        "/auditoria/?orden=-resultado&tamano=100",
         f"/auditoria/?usuario=u7&desde={timezone.localdate() - timedelta(days=365)}",
     ):
         inicio = time.monotonic()

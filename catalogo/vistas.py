@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from auditoria.models import Operacion
 from auditoria.registro import registrar
 from motor.propios import PatronCostoso, Propio
+from nucleo.tablas import Columna, Tabla
 from parametros.navegacion import lateral
 from parametros.valores import leer
 from trabajos import modelo
@@ -45,11 +46,21 @@ def _contexto(request, global_, **extra) -> dict:
 @require_safe
 def infotipos(request, global_=False):
     propietario = _ambito(request, global_)
-    lista = InfotipoPropio.objects.del_ambito(propietario)
+    listado = Tabla(
+        request,
+        InfotipoPropio.objects.del_ambito(propietario),
+        [
+            Columna(_("Nombre"), "nombre"),
+            Columna(_("Etiqueta"), "etiqueta"),
+            Columna(_("Estado"), "activo"),
+            Columna(_("Acciones"), oculta=True),
+        ],
+        "nombre",
+    )
     return render(
         request,
         "catalogo/infotipos.html",
-        _contexto(request, global_, infotipos=lista, plantillas=PLANTILLAS),
+        _contexto(request, global_, infotipos=listado.pagina, tabla=listado, plantillas=PLANTILLAS),
     )
 
 
@@ -142,7 +153,19 @@ def listas(request, global_=False):
         (lista, len(lista.abrir().get("terminos", [])))
         for lista in ListaExcepciones.objects.del_ambito(propietario)
     ]
-    return render(request, "catalogo/listas.html", _contexto(request, global_, listas=filas))
+    listado = Tabla(
+        request,
+        filas,
+        [
+            Columna(_("Nombre"), lambda f: f[0].nombre.casefold(), clave="nombre"),
+            Columna(_("Términos"), lambda f: f[1], numero=True, clave="terminos"),
+            Columna(_("Acciones"), oculta=True),
+        ],
+        "nombre",
+    )
+    return render(
+        request, "catalogo/listas.html", _contexto(request, global_, listas=listado.pagina, tabla=listado)
+    )
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -226,9 +249,15 @@ def _ambito_lectura(request, global_: bool):
 @require_safe
 def perfiles(request, global_=False):
     propietario = _ambito(request, global_)
-    propios = Perfil.objects.del_ambito(propietario)
+    listado = Tabla(
+        request,
+        Perfil.objects.del_ambito(propietario),
+        [Columna(_("Nombre"), "nombre"), Columna(_("Acciones"), oculta=True)],
+        "nombre",
+    )
     contexto = {
-        "perfiles": propios,
+        "perfiles": listado.pagina,
+        "tabla": listado,
         "globales": [] if global_ else Perfil.objects.del_ambito(None),
         "elegibles": _ambito_lectura(request, global_),
         "defecto": PerfilPorDefecto.objects.filter(usuario=propietario).first(),

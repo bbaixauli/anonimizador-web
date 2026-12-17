@@ -75,10 +75,14 @@ def test_solo_ve_los_suyos_y_filtra(client, cola):
 
 def test_paginas(client):
     yo = usuario(client)
-    for _ in range(25):
+    for _ in range(30):
         crear(yo)
     html = client.get("/trabajos/?pagina=2").content.decode()
-    assert "Página 2 de 2" in html and html.count('href="/trabajos/') - html.count('href="/trabajos/?') >= 5
+    assert "Mostrando 26–30 de 30" in html and "página 2 de 2" in html
+    assert html.count('href="/trabajos/') - html.count('href="/trabajos/?') >= 5
+    assert "Mostrando 1–10 de 30" in client.get("/trabajos/?tamano=10").content.decode()
+    # Solo se admiten 10, 25, 50 o 100.
+    assert "Mostrando 1–25 de 30" in client.get("/trabajos/?tamano=7").content.decode()
 
 
 def test_aviso_en_la_aplicacion(client, cola):
