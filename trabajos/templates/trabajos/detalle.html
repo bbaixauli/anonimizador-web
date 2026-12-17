@@ -5,17 +5,20 @@
 {% if pasos %}{% include "asistente/pasos.html" %}{% endif %}
 <h1>{{ trabajo.get_tipo_display }} {% blocktranslate with fecha=trabajo.creado|date:"j \d\e F, H:i" %}del {{ fecha }}{% endblocktranslate %}</h1>
 <div id="proceso" data-anuncio="{{ trabajo.get_estado_display }}"{% if trabajo.activo %} hx-get="{% url 'trabajo' trabajo.pk %}" hx-trigger="every 2s" hx-select="#proceso" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1"}'{% endif %}>
-<p><strong>{{ trabajo.get_estado_display }}</strong></p>
+<p class="estado-trabajo"><span class="estado" data-estado="{{ trabajo.estado }}">{{ trabajo.get_estado_display }}</span></p>
 {% if trabajo.activo %}
-<p><progress max="100" value="{{ trabajo.progreso }}" aria-label="{% translate 'Progreso' %}"></progress></p>
-<p>{% translate "Puedes cerrar esta página: el trabajo continúa." %}</p>
-<form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro">{% translate "Cancelar el trabajo" %}</button></form>
+<div class="panel en-proceso">
+<p>{% if trabajo.estado == "en_cola" %}{% translate "El trabajo está en la cola y empezará en cuanto haya un hueco." %}{% else %}{% translate "Se están buscando y ocultando los datos personales. Según el tamaño, puede tardar unos minutos." %}{% endif %}</p>
+<p><progress max="100" value="{{ trabajo.progreso }}" aria-label="{% translate 'Progreso' %}"></progress> <span class="porcentaje" aria-hidden="true">{{ trabajo.progreso }} %</span></p>
+<p>{% translate "Puedes cerrar esta página: el trabajo continúa y lo encontrarás en «Mis trabajos»." %}</p>
+<form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro-secundario">{% translate "Cancelar el trabajo" %}</button></form>
+</div>
 {% endif %}
 {% if trabajo.estado == "revision" %}
 <p>{% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}Ya se han detectado los datos. Revísalos para generar el resultado antes del {{ fecha }}: si no, el trabajo se borrará.{% endblocktranslate %}</p>
 <div class="acciones">
   <a class="boton" href="{% url 'revisar' trabajo.pk %}">{% translate "Revisar lo detectado" %}</a>
-  <form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro">{% translate "Cancelar el trabajo" %}</button></form>
+  <form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro-secundario">{% translate "Cancelar el trabajo" %}</button></form>
 </div>
 {% endif %}
 {% if not lote %}{% for d in documentos %}
@@ -28,8 +31,18 @@
 {% if resultado is not None %}{% include "trabajos/resultado_texto.html" %}{% endif %}
 {% if pdf %}{% include "trabajos/resultado_documento.html" %}{% endif %}
 {% if lote %}{% include "trabajos/resultado_lote.html" %}{% endif %}
-{% if not trabajo.activo %}<p><a class="boton secundario" href="{% url 'borrar_trabajo' trabajo.pk %}">{% translate "Borrar el trabajo ya" %}</a></p>{% endif %}
 {% if trabajo.estado == "caducado" %}<p>{% translate "El resultado ha caducado y se ha borrado." %}</p>{% endif %}
+{% if not trabajo.activo and trabajo.estado != "revision" %}
+<section class="siguiente" aria-labelledby="titulo-siguiente">
+<h2 id="titulo-siguiente">{% translate "¿Y ahora?" %}</h2>
+<div class="acciones">
+  {% if trabajo.tipo == "texto" %}<a class="boton secundario" href="{% url 'texto' %}">{% translate "Anonimizar otro texto" %}</a>
+  {% elif trabajo.tipo == "documento" %}<a class="boton secundario" href="{% url 'documento' %}">{% translate "Procesar otro documento" %}</a>
+  {% else %}<a class="boton secundario" href="{% url 'lote' %}">{% translate "Procesar otros documentos" %}</a>{% endif %}
+  <a class="boton secundario" href="{% url 'mis_trabajos' %}">{% translate "Ver mis trabajos" %}</a>
+</div>
+</section>
+{% endif %}
 {% if tabla_hasta %}
 <h2>{% translate "Tabla de correspondencias" %}</h2>
 <p>{% blocktranslate with fecha=tabla_hasta|date:"j \d\e F \d\e Y" %}Relaciona cada seudónimo con el dato original. Se borrará el {{ fecha }}.{% endblocktranslate %}</p>
@@ -37,6 +50,12 @@
 <div class="acciones">
   <a class="boton" href="{% url 'correspondencias' trabajo.pk %}">{% translate "Descargar la tabla (CSV)" %}</a>
   <a class="boton secundario" href="{% url 'borrar_correspondencias' trabajo.pk %}">{% translate "Borrar la tabla" %}</a>
+</div>
+{% endif %}
+{% if not trabajo.activo %}
+<div class="otras-acciones">
+  <p>{% translate "Si ya no lo necesitas, puedes borrarlo sin esperar a que caduque." %}</p>
+  <a class="boton peligro-secundario" href="{% url 'borrar_trabajo' trabajo.pk %}">{% translate "Borrar el trabajo ya" %}</a>
 </div>
 {% endif %}
 </div>

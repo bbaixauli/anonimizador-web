@@ -152,8 +152,3 @@ def test_con_navegador(web, tmp_path):
     expect(p.get_by_role("status").filter(has_text="Se ha guardado")).to_be_visible()
     expect(p.get_by_role("img", name="Logotipo actual")).to_be_visible()
     revisar(p)
-    p.wait_for_load_state("networkidle")
-    p.screenshot(
-        path="/tmp/claude-1000/-home-bruno-desarrollo-anonimizador-web-anonimizador-web/9afeccfe-6700-4227-8737-7312b608848f/scratchpad/capturas/logo.png",
-        caret="initial",
-    )

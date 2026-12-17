@@ -2,8 +2,11 @@
 {% block titulo %}{% translate "Mis trabajos" %}{% endblock %}
 {% block cabeza %}{% if activos %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}{% endblock %}
 {% block contenido %}
-<h1>{% translate "Mis trabajos" %}</h1>
-<p><a href="{% url 'consumo' %}">{% translate "Consulta tu consumo y tus límites" %}</a> · <a href="{% url 'tokens' %}">{% translate "Tokens de la API" %}</a></p>
+<div class="cabecera-pagina">
+  <h1>{% translate "Mis trabajos" %}</h1>
+  <a class="boton" href="{% url 'inicio' %}">{% translate "Nuevo trabajo" %}</a>
+</div>
+<p>{% translate "Aquí están los textos y documentos que has tratado hasta que se borran. Pulsa en uno para ver el resultado o descargarlo." %}</p>
 {% for t, frase in nuevos %}
 <div class="aviso {% if t.estado == 'terminado' %}aviso-success{% elif t.estado == 'parcial' %}aviso-warning{% elif t.estado == 'revision' %}aviso-info{% else %}aviso-error{% endif %}">
   <p><a href="{% url 'trabajo' t.pk %}">{% blocktranslate with tipo=t.get_tipo_display fecha=t.creado|date:"j \d\e F, H:i" %}Tu trabajo de tipo «{{ tipo }}» del {{ fecha }}{% endblocktranslate %}</a> {{ frase }}.</p>
@@ -31,7 +34,7 @@
   </tr></thead>
   <tbody>{% for t in pagina %}<tr>
     <td><a href="{% url 'trabajo' t.pk %}">{{ t.get_tipo_display }} {% blocktranslate with fecha=t.creado|date:"j \d\e F, H:i" %}del {{ fecha }}{% endblocktranslate %}</a>{% if t.nuevo %} <span class="insignia">{% translate "Nuevo" %}</span>{% endif %}</td>
-    <td>{{ t.get_estado_display }}{% if t.activo %} <progress max="100" value="{{ t.progreso }}" aria-label="{% blocktranslate with p=t.progreso %}Progreso: {{ p }} %{% endblocktranslate %}"></progress>{% endif %}</td>
+    <td><span class="estado" data-estado="{{ t.estado }}">{{ t.get_estado_display }}</span>{% if t.activo %} <progress max="100" value="{{ t.progreso }}" aria-label="{% blocktranslate with p=t.progreso %}Progreso: {{ p }} %{% endblocktranslate %}"></progress>{% endif %}</td>
     <td class="numero">{{ t.documentos.all|length }}</td>
     <td>{% if t.caduca %}{{ t.caduca|date:"j \d\e F, H:i" }}{% else %}—{% endif %}</td>
   </tr>{% endfor %}</tbody>
@@ -45,7 +48,21 @@
 </ul></nav>
 {% endif %}
 {% else %}
-<p>{% if estado or tipo %}{% translate "No hay ningún trabajo con estos filtros." %}{% else %}{% translate "Todavía no has creado ningún trabajo." %}{% endif %}</p>
+<div class="vacio">
+  {% if estado or tipo %}
+  <p class="titulo">{% translate "No hay ningún trabajo con estos filtros." %}</p>
+  <p>{% translate "Prueba con otro estado u otro tipo." %}</p>
+  <div class="acciones"><a class="boton secundario" href="{% url 'mis_trabajos' %}">{% translate "Ver todos" %}</a></div>
+  {% else %}
+  <p class="titulo">{% translate "Todavía no has creado ningún trabajo." %}</p>
+  <p>{% translate "Cuando anonimices un texto o un documento, aparecerá aquí." %}</p>
+  <div class="acciones"><a class="boton" href="{% url 'inicio' %}">{% translate "Anonimizar algo" %}</a></div>
+  {% endif %}
+</div>
 {% endif %}
 </div>
+<ul class="enlaces-secundarios">
+  <li><a href="{% url 'consumo' %}">{% translate "Consulta tu consumo y tus límites" %}</a></li>
+  <li><a href="{% url 'tokens' %}">{% translate "Tokens de la API" %}</a></li>
+</ul>
 {% endblock %}

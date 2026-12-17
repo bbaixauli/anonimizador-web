@@ -212,7 +212,7 @@ def test_con_navegador(web, cola, ancho):
     perfil.poner({"infotipos": ["DNI"], "listas": [], "excepciones": []})
     perfil.save()
     entrar_en(p, "gestor")
-    menu(p, "Anonimizar", "Anonimizar o pseudonimizar un texto")
+    menu(p, "Anonimizar", re.compile("^Un texto"))
     comprobar()
     p.get_by_label("Texto").fill(TEXTO.replace("\r", ""))
     continuar.click()

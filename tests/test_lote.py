@@ -184,7 +184,7 @@ def test_con_navegador(web, cola, ancho, tmp_path):
         rutas[-1].write_bytes(pdf())
     titulo = p.get_by_role("heading", level=1)
     entrar_en(p, "usuario")
-    menu(p, "Anonimizar", "Anonimizar o pseudonimizar varios documentos a la vez")
+    menu(p, "Anonimizar", re.compile("^Varios documentos"))
     expect(titulo).to_have_text("Documentos")
     comprobar()
     p.get_by_label(re.compile(r"^Documentos:?$")).set_input_files(rutas[:2])

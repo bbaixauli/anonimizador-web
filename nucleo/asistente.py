@@ -14,6 +14,7 @@ class Paso:
     clave: str
     titulo: str
     formulario: type[forms.Form]
+    descripcion: str = ""  # qué se decide en el paso, para quien no conoce la aplicación
 
 
 def estados(titulos: list[str], actual: int) -> list[dict]:
