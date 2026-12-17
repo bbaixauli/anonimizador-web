@@ -19,6 +19,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.http import require_safe
 
+from nucleo.tablas import PROPIOS, Columna, Tabla
 from trabajos.models import Consumo
 from usuarios.roles import Permiso
 
@@ -27,7 +28,6 @@ from .models import Operacion, Registro, Resultado
 from .registro import registrar
 
 auditor = permission_required(Permiso.CONSULTAR_AUDITORIA, raise_exception=True)
-POR_PAGINA = 50
 
 
 def celda(valor) -> str:
@@ -120,8 +120,10 @@ def _detalle(r: Registro) -> str:
 @auditor
 @require_safe
 def auditoria(request):
-    filtro = FiltroAuditoria(request.GET or None)
-    registros = filtro.registros() if request.GET else Registro.objects.order_by("-pk")
+    # La página, el orden y el tamaño no son filtros: sin filtros no hace falta el resumen.
+    filtrado = any(k not in (*PROPIOS, "formato") for k in request.GET)
+    filtro = FiltroAuditoria(request.GET if filtrado else None)
+    registros = filtro.registros() if filtrado else Registro.objects.order_by("-pk")
     exportar = request.GET.get("formato") == "csv"
     if request.method == "GET":
         registrar(
@@ -152,19 +154,27 @@ def auditoria(request):
             _("Detalle"),
         ]
         return _csv("auditoria.csv", _con_cabecera(cabecera, filas))
-    antes = request.GET.get("antes", "")
-    pagina = registros.filter(pk__lt=int(antes)) if antes.isdigit() else registros
-    lista = list(pagina[: POR_PAGINA + 1])
-    siguiente = lista[POR_PAGINA - 1].pk if len(lista) > POR_PAGINA else None
+    listado = Tabla(
+        request,
+        registros,
+        [
+            Columna(_("Fecha"), "fecha"),
+            Columna(_("Usuario"), "usuario"),
+            Columna(_("Operación"), "operacion"),
+            Columna(_("Resultado"), "resultado"),
+            Columna(_("Detalle")),
+        ],
+        "-fecha",
+    )
     parametros = request.GET.copy()
-    parametros.pop("antes", None)
+    for propio in PROPIOS:
+        parametros.pop(propio, None)
     contexto = {
         "filtro": filtro,
-        "registros": [(r, _detalle(r)) for r in lista[:POR_PAGINA]],
-        "siguiente": siguiente,
+        "tabla": listado,
+        "registros": [(r, _detalle(r)) for r in listado.pagina],
         "parametros": parametros.urlencode(),
-        "primera": not antes,
-        "resumen": _resumen(registros) if request.GET else None,
+        "resumen": _resumen(registros) if filtrado else None,
     }
     return render(request, "auditoria/lista.html", contexto)
 

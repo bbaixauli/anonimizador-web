@@ -8,11 +8,8 @@
 {% if tokens %}
 <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-tokens">
 <table>
-  <caption id="titulo-tokens">{% blocktranslate count n=tokens|length %}{{ n }} token{% plural %}{{ n }} tokens{% endblocktranslate %}</caption>
-  <thead><tr>
-    <th scope="col">{% translate "Nombre" %}</th><th scope="col">{% translate "Empieza por" %}</th>
-    <th scope="col">{% translate "Estado" %}</th><th scope="col">{% translate "Último uso" %}</th><th scope="col">{% translate "Acciones" %}</th>
-  </tr></thead>
+  <caption id="titulo-tokens">{% blocktranslate count n=tokens.paginator.count %}{{ n }} token{% plural %}{{ n }} tokens{% endblocktranslate %}</caption>
+  {% include "tabla/cabecera.html" %}
   <tbody>{% for t in tokens %}<tr>
     <td>{{ t.nombre }}</td><td><code>{{ t.inicio }}…</code></td>
     <td>{% if t.revocado %}{% blocktranslate with f=t.revocado|date:"j \d\e F \d\e Y" %}Revocado el {{ f }}{% endblocktranslate %}{% elif not t.vigente %}{% blocktranslate with f=t.caduca|date:"j \d\e F \d\e Y" %}Caducó el {{ f }}{% endblocktranslate %}{% else %}{% blocktranslate with f=t.caduca|date:"j \d\e F \d\e Y" %}Válido hasta el {{ f }}{% endblocktranslate %}{% endif %}</td>
@@ -21,5 +18,6 @@
   </tr>{% endfor %}</tbody>
 </table>
 </div>
+    {% include "tabla/paginacion.html" with id="tokens" %}
 {% else %}<p>{% translate "Todavía no tienes ningún token." %}</p>{% endif %}
 {% endblock %}

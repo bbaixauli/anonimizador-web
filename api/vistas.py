@@ -12,6 +12,7 @@ from auditoria.models import Operacion
 from auditoria.registro import registrar
 from catalogo.infotipos import disponibles
 from catalogo.models import ListaExcepciones
+from nucleo.tablas import Columna, Tabla
 from parametros.valores import leer
 from trabajos.asistentes import privado_de
 from trabajos.formularios import ConfiguracionLote, FormaDeOcultar
@@ -31,10 +32,20 @@ def _activa():
 @usuario
 @require_safe
 def tokens(request):
-    return render(
+    listado = Tabla(
         request,
-        "api/tokens.html",
-        {"tokens": Token.objects.de(request.user).order_by("-creado"), "activa": leer("api").activa},
+        Token.objects.de(request.user),
+        [
+            Columna(_("Nombre"), "nombre"),
+            Columna(_("Empieza por")),
+            Columna(_("Estado"), "caduca"),
+            Columna(_("Último uso"), "usado"),
+            Columna(_("Acciones")),
+        ],
+        "-creado",
+    )
+    return render(
+        request, "api/tokens.html", {"tokens": listado.pagina, "tabla": listado, "activa": leer("api").activa}
     )
 
 

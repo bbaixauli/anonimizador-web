@@ -1,0 +1,18 @@
+{% load i18n %}<div class="pie-tabla">
+  <p class="mostrando">{% if tabla.pagina.paginator.count %}{% blocktranslate with desde=tabla.pagina.start_index hasta=tabla.pagina.end_index total=tabla.pagina.paginator.count %}Mostrando {{ desde }}–{{ hasta }} de {{ total }}{% endblocktranslate %}{% endif %}</p>
+  {% if tabla.pagina.paginator.count > tabla.tamanos.0 %}
+  <form method="get" class="tamano-pagina">
+    {% for k, v in tabla.ocultos %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label for="tamano-{{ id|default:"tabla" }}">{% translate "Filas por página" %}</label>
+    <select id="tamano-{{ id|default:"tabla" }}" name="tamano">{% for n in tabla.tamanos %}<option value="{{ n }}"{% if n == tabla.tamano %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <button class="secundario">{% translate "Mostrar" %}</button>
+  </form>
+  {% endif %}
+  {% if tabla.pagina.has_other_pages %}
+  <nav class="paginacion" aria-label="{% translate 'Páginas' %}"><ul>
+    {% if tabla.pagina.has_previous %}<li><a href="{{ tabla.anterior }}" rel="prev">{% translate "Anterior" %}</a></li>{% endif %}
+    {% for e in tabla.enlaces %}{% if e.numero is None %}<li aria-hidden="true">…</li>{% elif e.actual %}<li><a href="{{ e.url }}" aria-current="page">{{ e.numero }}<span class="oculto"> ({% blocktranslate with n=e.numero total=tabla.pagina.paginator.num_pages %}página {{ n }} de {{ total }}{% endblocktranslate %})</span></a></li>{% else %}<li><a href="{{ e.url }}"><span class="oculto">{% translate "Página" %} </span>{{ e.numero }}</a></li>{% endif %}{% endfor %}
+    {% if tabla.pagina.has_next %}<li><a href="{{ tabla.siguiente }}" rel="next">{% translate "Siguiente" %}</a></li>{% endif %}
+  </ul></nav>
+  {% endif %}
+</div>

@@ -6,6 +6,7 @@
 {% include "errores_formulario.html" with form=filtro %}
 <form method="get" class="filtros" novalidate>
   {% for campo in filtro %}{{ campo.as_field_group }}{% endfor %}
+  {% include "tabla/conservar.html" %}
   <div class="acciones"><button class="secundario">{% translate "Filtrar" %}</button></div>
 </form>
 {% if resumen %}
@@ -21,8 +22,8 @@
 {% if registros %}
 <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-registros">
 <table>
-  <caption id="titulo-registros">{% translate "Registros, del más reciente al más antiguo" %}</caption>
-  <thead><tr><th scope="col">{% translate "Fecha" %}</th><th scope="col">{% translate "Usuario" %}</th><th scope="col">{% translate "Operación" %}</th><th scope="col">{% translate "Resultado" %}</th><th scope="col">{% translate "Detalle" %}</th></tr></thead>
+  <caption id="titulo-registros">{% translate "Registros" %}</caption>
+  {% include "tabla/cabecera.html" %}
   <tbody>{% for r, detalle in registros %}<tr>
     <td>{{ r.fecha|date:"d/m/Y H:i:s" }}</td>
     <td>{% if r.usuario %}<a href="?usuario={{ r.usuario|urlencode }}">{{ r.usuario }}</a>{% endif %}{% if r.direccion %}<br><span class="nota">{{ r.direccion }}</span>{% endif %}</td>
@@ -31,10 +32,7 @@
   </tr>{% endfor %}</tbody>
 </table>
 </div>
-<nav class="paginacion" aria-label="{% translate 'Páginas' %}"><ul>
-  {% if not primera %}<li><a href="?{{ parametros }}">{% translate "Más recientes" %}</a></li>{% endif %}
-  {% if siguiente %}<li><a href="?{% if parametros %}{{ parametros }}&amp;{% endif %}antes={{ siguiente }}">{% translate "Más antiguos" %}</a></li>{% endif %}
-</ul></nav>
+{% include "tabla/paginacion.html" with id="auditoria" %}
 {% else %}
 <p>{% translate "No hay ningún registro con estos filtros." %}</p>
 {% endif %}

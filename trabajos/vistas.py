@@ -1,11 +1,10 @@
 import json
 from collections import Counter
-from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
-from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Count
 from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
@@ -20,6 +19,7 @@ from motor.aislado import Limite, ejecutar
 from motor.formatos import FORMATOS
 from motor.limpieza import nombre_de_salida
 from nucleo.asistente import estados
+from nucleo.tablas import Columna, Tabla
 from usuarios.roles import Permiso
 
 from . import avisos, consumo, empaquetado, revision
@@ -102,7 +102,6 @@ FILTROS_ESTADO = {
     "cancelados": (gettext_lazy("Cancelados"), (Trabajo.Estado.CANCELADO,)),
     "caducados": (gettext_lazy("Caducados"), (Trabajo.Estado.CADUCADO,)),
 }
-POR_PAGINA = 20
 
 
 @usuario
@@ -120,15 +119,25 @@ def mis_trabajos(request):
         trabajos = trabajos.filter(estado__in=FILTROS_ESTADO[estado][1])
     if tipo in Trabajo.Tipo.values:
         trabajos = trabajos.filter(tipo=tipo)
-    pagina = Paginator(trabajos, POR_PAGINA).get_page(request.GET.get("pagina"))
-    filtros = {k: v for k, v in (("estado", estado), ("tipo", tipo)) if v}
+    listado = Tabla(
+        request,
+        trabajos.annotate(n_documentos=Count("documentos")),
+        [
+            Columna(_("Trabajo"), "creado"),
+            Columna(_("Estado"), "estado"),
+            Columna(_("Documentos"), "n_documentos", numero=True, clave="documentos"),
+            Columna(_("Se borra"), "caduca"),
+        ],
+        "-creado",
+    )
+    pagina = listado.pagina
     contexto = {
+        "tabla": listado,
         "pagina": pagina,
         "estados": [(k, v[0]) for k, v in FILTROS_ESTADO.items()],
         "tipos": Trabajo.Tipo.choices,
         "estado": estado,
         "tipo": tipo,
-        "filtros": urlencode(filtros),
         "activos": any(t.activo for t in pagina),
         "nuevos": [(t, avisos.resultado(t)) for t in avisos.sin_ver(request.user)[:5]],
     }
