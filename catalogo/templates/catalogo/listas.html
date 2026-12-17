@@ -24,7 +24,10 @@
     </table>
     </div>
     {% else %}
-    <p>{% translate "Todavía no hay ninguna." %}</p>
+    <div class="vacio">
+      <p class="titulo">{% translate "Todavía no hay ninguna." %}</p>
+      {% if not global %}<p>{% translate "Crea una lista con los términos que no se deben ocultar nunca, como el nombre de tu organismo, para no tener que escribirlos cada vez." %}</p>{% endif %}
+    </div>
     {% endif %}
     <p><a class="boton" href="{% if global %}{% url 'lista_globales' %}{% else %}{% url 'lista' %}{% endif %}">{% translate "Crear una lista" %}</a></p>
   </div>

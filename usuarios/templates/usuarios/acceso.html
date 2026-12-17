@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% load i18n %}
 {% block titulo %}{% translate "Acceso" %}{% endblock %}
 {% block contenido %}
+<div class="acceso">
 <h1>{% translate "Acceso" %}</h1>
 <p>{% translate "Usa el usuario y la contraseña de tu organización." %}</p>
 {% if apariencia.aviso_acceso %}<div class="aviso aviso-info"><p>{{ apariencia.aviso_acceso|linebreaksbr }}</p></div>{% endif %}
@@ -12,4 +13,5 @@
   <input type="hidden" name="next" value="{{ next }}">
   <div class="acciones"><button>{% translate "Entrar" %}</button></div>
 </form>
+</div>
 {% endblock %}

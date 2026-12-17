@@ -38,8 +38,29 @@ def es_uuid(valor: str) -> bool:
 
 
 PASOS_COMUNES = (
-    Paso("modo", _("Cómo ocultar los datos"), FormaDeOcultar),
-    Paso("datos", _("Qué datos ocultar"), QueOcultar),
+    Paso(
+        "modo",
+        _("Cómo ocultar los datos"),
+        FormaDeOcultar,
+        _(
+            "Elige qué aparecerá en lugar de cada dato personal. Si anonimizas, no se podrá saber si dos datos "
+            "ocultos son el mismo. Si pseudonimizas, cada dato se cambia siempre por el mismo seudónimo y se puede "
+            "seguir quién es quién."
+        ),
+    ),
+    Paso(
+        "datos",
+        _("Qué datos ocultar"),
+        QueOcultar,
+        _(
+            "Marca los tipos de dato que se deben buscar y ocultar. Si hay palabras que no quieres ocultar "
+            "aunque lo parezcan, añádelas como excepciones."
+        ),
+    ),
+)
+DATOS_DOCUMENTO = _(
+    "Marca los tipos de dato que se deben buscar y ocultar, y elige cómo se genera el documento resultante. "
+    "Si hay palabras que no quieres ocultar aunque lo parezcan, añádelas como excepciones."
 )
 
 
@@ -170,9 +191,16 @@ class AsistenteTexto(AsistenteTrabajo):
     tipo = Trabajo.Tipo.TEXTO
     vista = "texto"
     pasos = (
-        Paso("contenido", _("Texto"), Texto),
+        Paso(
+            "contenido",
+            _("Texto"),
+            Texto,
+            _(
+                "Pega o escribe el texto que contiene los datos personales. Después eliges cómo y cuáles se ocultan."
+            ),
+        ),
         PASOS_COMUNES[0],
-        Paso("datos", _("Qué datos ocultar"), QueOcultarTexto),
+        Paso("datos", _("Qué datos ocultar"), QueOcultarTexto, PASOS_COMUNES[1].descripcion),
     )
 
     def opciones(self, paso, anteriores) -> dict:
@@ -193,9 +221,17 @@ class AsistenteDocumento(AsistenteTrabajo):
     tipo = Trabajo.Tipo.DOCUMENTO
     vista = "documento"
     pasos = (
-        Paso("fichero", _("Documento"), Ficheros),
+        Paso(
+            "fichero",
+            _("Documento"),
+            Ficheros,
+            _(
+                "Sube el documento que quieres tratar: arrástralo a la zona de abajo o púlsala para elegirlo. "
+                "Obtendrás una copia en el mismo formato con los datos personales ocultos."
+            ),
+        ),
         *PASOS_COMUNES[:1],
-        Paso("datos", _("Qué datos ocultar"), ConfiguracionDocumento),
+        Paso("datos", _("Qué datos ocultar"), ConfiguracionDocumento, DATOS_DOCUMENTO),
     )
     resultado = _("Proceso y descarga")
 
@@ -261,9 +297,17 @@ class AsistenteLote(AsistenteDocumento):
     tipo = Trabajo.Tipo.LOTE
     vista = "lote"
     pasos = (
-        Paso("fichero", _("Documentos"), Ficheros),
+        Paso(
+            "fichero",
+            _("Documentos"),
+            Ficheros,
+            _(
+                "Sube todos los documentos que quieres tratar con la misma configuración: arrástralos a la zona "
+                "de abajo o púlsala para elegirlos. Al terminar podrás descargarlos juntos en un ZIP."
+            ),
+        ),
         *PASOS_COMUNES[:1],
-        Paso("datos", _("Qué datos ocultar"), ConfiguracionLote),
+        Paso("datos", _("Qué datos ocultar"), ConfiguracionLote, DATOS_DOCUMENTO),
     )
     anadir = True
 

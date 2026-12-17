@@ -1,5 +1,7 @@
 """Permisos de cada rol, desde los grupos del LDAP de prueba hasta las vistas."""
 
+import re
+
 import ldap
 import pytest
 from ayuda_ldap import BASE, SIN_PERMISO, entrar
@@ -44,10 +46,12 @@ def permitidos(client) -> set[Permiso]:
 def test_permisos_por_rol(client, usuario, esperados):
     entrar(client, usuario)
     assert permitidos(client) == esperados
-    r = client.get("/")
-    enlaces = {Permiso.CREAR_TRABAJOS: 3}  # un texto, un documento o un lote
-    assert r.content.decode().split("Qué puedes hacer")[1].count("<li>") == sum(
-        enlaces.get(p, 1) for p in esperados
+    html = client.get("/").content.decode()
+    # Una tarjeta para un texto, un documento o un lote; las demás tareas, en una lista aparte.
+    assert html.count('class="tarjeta-accion"') == (3 if Permiso.CREAR_TRABAJOS in esperados else 0)
+    otras = re.split(r"<h2>(?:Otras tareas|Qué puedes hacer)</h2>", html)
+    assert (otras[1].split("</ul>")[0].count("<li>") if len(otras) > 1 else 0) == len(
+        esperados - {Permiso.CREAR_TRABAJOS}
     )
 
 

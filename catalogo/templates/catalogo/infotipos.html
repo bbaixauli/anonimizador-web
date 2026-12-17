@@ -25,12 +25,15 @@
     </table>
     </div>
     {% else %}
-    <p>{% translate "Todavía no hay ninguno." %}</p>
+    <div class="vacio">
+      <p class="titulo">{% translate "Todavía no hay ninguno." %}</p>
+      {% if not global %}<p>{% translate "Crea uno si en tus documentos aparecen datos que la aplicación no reconoce, como un número de expediente propio. Puedes partir de una plantilla." %}</p>{% endif %}
+    </div>
     {% endif %}
     {% url 'infotipo_globales' as nuevo_global %}{% url 'infotipo' as nuevo %}
     <p><a class="boton" href="{% if global %}{{ nuevo_global }}{% else %}{{ nuevo }}{% endif %}">{% translate "Crear un tipo de dato" %}</a></p>
     <h2>{% translate "A partir de una plantilla" %}</h2>
-    <ul>
+    <ul class="fichas">
       {% for clave, p in plantillas.items %}<li><a href="{% if global %}{{ nuevo_global }}{% else %}{{ nuevo }}{% endif %}?plantilla={{ clave }}">{{ p.nombre }}</a></li>{% endfor %}
     </ul>
   </div>

@@ -234,7 +234,7 @@ def test_con_navegador(web, cola, ancho, tmp_path):
     fichero = tmp_path / "expediente.pdf"
     fichero.write_bytes(pdf())
     entrar_en(p, "gestor")
-    menu(p, "Anonimizar", "Anonimizar o pseudonimizar un documento PDF")
+    menu(p, "Anonimizar", re.compile("^Un documento"))
     expect(titulo).to_have_text("Documento")
     comprobar()
     p.get_by_label(re.compile(r"^Documento:?$")).set_input_files(fichero)
