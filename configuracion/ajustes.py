@@ -25,6 +25,8 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = [*lista("HOSTS_PERMITIDOS"), "localhost", "127.0.0.1"]
 # Dirección con la que se llega a la aplicación, para los enlaces de los correos: https://anonimizador.ejemplo.es
 URL_PUBLICA = os.environ.get("URL_PUBLICA", "").rstrip("/")
+if URL_PUBLICA and not URL_PUBLICA.startswith(("https://", "http://")):
+    raise ImproperlyConfigured("URL_PUBLICA debe ser una dirección completa: https://…")
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -96,7 +98,7 @@ DATABASES = {
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
         "OPTIONS": {"connect_timeout": 5},
         # Cada proceso (o hilo de gunicorn) reutiliza su conexión entre peticiones, en vez de abrir una cada vez.
-        "CONN_MAX_AGE": int(os.environ.get("CONEXION_BD_SEGUNDOS", "60")),
+        "CONN_MAX_AGE": int(os.environ.get("CONEXION_BD_SEGUNDOS", "") or 60),
         "CONN_HEALTH_CHECKS": True,
     }
 }
@@ -117,7 +119,7 @@ TOKEN_SUPERVISION = os.environ.get("TOKEN_SUPERVISION", "").strip()
 
 # Documentos de lote de cada usuario que pueden estar en la cola a la vez: el resto espera su turno, y así
 # un lote grande no retrasa los trabajos de los demás. Conviene que sea menor que los procesos del worker.
-LOTE_EN_PARALELO = max(1, int(os.environ.get("LOTE_EN_PARALELO", "2")))
+LOTE_EN_PARALELO = max(1, int(os.environ.get("LOTE_EN_PARALELO", "") or 2))
 
 # Cuenta de emergencia, por si falla el directorio. Va primero para no depender de él.
 if os.environ.get("ACCESO_LOCAL", "") == "1":

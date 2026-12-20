@@ -9,6 +9,7 @@ x-app: &app
     CLAVE_SECRETA: ${CLAVE_SECRETA:-}
     CLAVES_CIFRADO: ${CLAVES_CIFRADO:-}
     HOSTS_PERMITIDOS: ${HOSTS_PERMITIDOS:-}
+    URL_PUBLICA: ${URL_PUBLICA:-} # los avisos por correo, que envía el worker, enlazan al trabajo
     POSTGRES_HOST: postgres
     POSTGRES_DB: anonimizador
     POSTGRES_USER: anonimizador_app # no puede modificar la auditoría
@@ -24,6 +25,8 @@ x-app: &app
     CLAMAV: ${CLAMAV:-}
     TOKEN_SUPERVISION: ${TOKEN_SUPERVISION:-}
     NIVEL_LOGS: ${NIVEL_LOGS:-}
+    LOTE_EN_PARALELO: ${LOTE_EN_PARALELO:-}
+    CONEXION_BD_SEGUNDOS: ${CONEXION_BD_SEGUNDOS:-}
     # Proxy corporativo para salir a LiteLLM. Los servicios propios no pasan nunca por él.
     HTTP_PROXY: ${HTTP_PROXY:-}
     HTTPS_PROXY: ${HTTPS_PROXY:-}
@@ -69,6 +72,7 @@ services:
       <<: *entorno
       PROXIES: ${PROXIES:-}
       ACCESO_LOCAL: ${ACCESO_LOCAL:-}
+      GUNICORN_CMD_ARGS: ${GUNICORN_CMD_ARGS:-} # procesos e hilos: ver gunicorn.conf.py
       LDAP_SERVIDOR: ${LDAP_SERVIDOR:-}
       LDAP_STARTTLS: ${LDAP_STARTTLS:-}
       LDAP_CERTIFICADO_CA: ${LDAP_CERTIFICADO_CA:+/etc/ldap-ca.crt}
