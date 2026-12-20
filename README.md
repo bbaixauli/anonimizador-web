@@ -37,7 +37,7 @@ Opcionalmente, LibreOffice: las pruebas de `tests/test_libreoffice.py` abren con
 ```sh
 uv sync
 uv run playwright install chromium  # para los tests de la interfaz
-docker compose up --detach --wait postgres ldap
+docker compose up --detach --wait postgres redis ldap
 uv run pytest
 uv run ruff check . && uv run ruff format .
 ```

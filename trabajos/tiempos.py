@@ -1,4 +1,4 @@
-"""Tiempo de cada fase del proceso de un documento, para el log. No contiene nada del documento."""
+"""Tiempo de cada fase del proceso de un documento, para el log y las métricas. No contiene nada del documento."""
 
 import time
 from contextlib import contextmanager
@@ -29,3 +29,11 @@ def resumen(fases: dict[str, float], total: float) -> str:
     partes = [f"{n} {s:.1f} s" for n, s in sorted(fases.items(), key=lambda f: -f[1])]
     partes.append(f"resto {max(0.0, total - sum(fases.values())):.1f} s")
     return f"{total:.1f} s en total: " + ", ".join(partes)
+
+
+def publicar(fases: dict[str, float], total: float) -> None:
+    """Suma las duraciones a las métricas comunes (ver `nucleo.contadores`): fase a fase y el total."""
+    from nucleo import contadores
+
+    valores = {f"{n}:segundos": s for n, s in fases.items()} | {f"{n}:n": 1 for n in fases}
+    contadores.sumar("fases", valores | {"total:segundos": total, "total:n": 1})

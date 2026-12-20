@@ -27,7 +27,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-osd libldap-dev libsasl2-dev
       - name: LibreOffice, para abrir los resultados de Office
         run: sudo apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui
-      - run: docker compose up --build --detach --wait --wait-timeout 120 postgres ldap
+      - run: docker compose up --build --detach --wait --wait-timeout 120 postgres redis ldap
       - run: uv sync --locked --python 3.13
       - run: uv run ruff check .
       - run: uv run ruff format --check .

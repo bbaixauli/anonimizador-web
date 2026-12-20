@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
+from nucleo import contadores
 from nucleo import estado as supervision
 
 from . import avisos, consumo, restantes, tiempos
@@ -93,6 +94,8 @@ def procesar(pk: str) -> None:
     if not tomado:
         return
     documento = Documento.objects.select_related("trabajo__propietario").get(pk=pk)
+    if documento.encolado:
+        contadores.medir("cola", "espera", max(0.0, (timezone.now() - documento.encolado).total_seconds()))
     Trabajo.objects.filter(pk=documento.trabajo_id, estado=Trabajo.Estado.EN_COLA).update(
         estado=Trabajo.Estado.EN_PROCESO, iniciado=timezone.now()
     )
@@ -139,7 +142,9 @@ def procesar(pk: str) -> None:
         _fallar(vigente, "interno", reintentable=False)
     finally:
         latido.fin.set()
-        log.info("tiempos del documento %s: %s", pk, tiempos.resumen(fases, time.monotonic() - empieza))
+        total = time.monotonic() - empieza
+        log.info("tiempos del documento %s: %s", pk, tiempos.resumen(fases, total))
+        tiempos.publicar(fases, total)
         restantes.terminar()
         if documento.trabajo.tipo == Trabajo.Tipo.LOTE:
             turno(documento.trabajo.propietario_id)

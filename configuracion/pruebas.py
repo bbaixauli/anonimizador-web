@@ -5,6 +5,8 @@ import os
 os.environ["DEPURACION"] = "0"
 os.environ["CLAVE_SECRETA"] = "solo-para-los-tests"
 os.environ.setdefault("POSTGRES_PASSWORD", "desarrollo")
+# Redis de compose.override.yaml, en una base de datos aparte: los tests la vacían.
+os.environ.setdefault("REDIS_URL", f"redis://127.0.0.1:{os.environ.get('PUERTO_REDIS', '6379')}/15")
 os.environ["ACCESO_LOCAL"] = "0"
 os.environ["CLAVES_CIFRADO"] = "solo-para-los-tests-sin-ningun-valor-real"
 # LDAP de prueba de compose.override.yaml
