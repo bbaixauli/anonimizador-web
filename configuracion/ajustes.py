@@ -256,6 +256,8 @@ CELERY_TASK_TIME_LIMIT = 2 * 3600
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1  # las tareas son largas: cada proceso toma solo la que va a hacer
 CELERY_WORKER_MAX_TASKS_PER_CHILD = 50
 CELERY_IMPORTS = ["trabajos.tareas"]
+# La comprobación de los ficheros subidos va en su propia cola, para que no espere detrás de los documentos.
+CELERY_TASK_ROUTES = {"trabajos.tareas.validar": {"queue": "entrada"}}
 CELERY_BEAT_SCHEDULE = {
     "recuperar": {"task": "trabajos.tareas.recuperar", "schedule": 60},
     "caducar_correspondencias": {"task": "trabajos.tareas.caducar_correspondencias", "schedule": 3600},

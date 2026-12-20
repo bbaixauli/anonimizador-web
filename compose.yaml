@@ -97,10 +97,24 @@ services:
 
   worker:
     <<: *app
-    command: celery -A configuracion worker --loglevel=${NIVEL_LOGS:-INFO} --concurrency=${TAREAS_SIMULTANEAS:-2}
+    # También comprueba los ficheros subidos cuando el validador está ocupado.
+    command: celery -A configuracion worker --queues=celery,entrada --loglevel=${NIVEL_LOGS:-INFO} --concurrency=${TAREAS_SIMULTANEAS:-2}
     depends_on: *preparado
     healthcheck:
       test: ["CMD-SHELL", "celery -A configuracion inspect ping -d celery@$$(hostname) --timeout 8"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 20s
+
+  # Comprueba los ficheros subidos (antivirus y análisis aislado). Así un lote se acepta en cuanto llega,
+  # aunque el worker esté ocupado con otros documentos.
+  validador:
+    <<: *app
+    command: celery -A configuracion worker --queues=entrada --hostname=validador@%h --loglevel=${NIVEL_LOGS:-INFO} --concurrency=${VALIDACIONES_SIMULTANEAS:-2}
+    depends_on: *preparado
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A configuracion inspect ping -d validador@$$(hostname) --timeout 8"]
       interval: 30s
       timeout: 15s
       retries: 3

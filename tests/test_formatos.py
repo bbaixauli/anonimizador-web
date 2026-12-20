@@ -234,8 +234,13 @@ def test_rechazos(client, cola):
         ("binario.txt", b"\x00\x01\x02", "tipo"),
         ("largo.txt", b"a" * 1001, "caracteres"),
         ("vacio.csv", b"   \n", "vacio"),
-        ("roto.png", b"\x89PNG\r\n\x1a\nroto", "danado"),
         ("hoja.xlsx", b"PK\x03\x04", "tipo"),
     ):
         r = api(valor).post("/api/v1/lotes/", {"ficheros": [SimpleUploadedFile(nombre, datos)]})
         assert r.json()["error"]["documentos"][0]["motivo"] == motivo, nombre
+    # Lo que solo se descubre al analizar el fichero rechaza el lote después de crearlo.
+    r = api(valor).post(
+        "/api/v1/lotes/", {"ficheros": [SimpleUploadedFile("roto.png", b"\x89PNG\r\n\x1a\nroto")]}
+    )
+    lote = api(valor).get(r["Location"]).json()
+    assert lote["estado"] == "rechazado" and lote["documentos"][0]["error"]["codigo"] == "danado"

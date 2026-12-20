@@ -1,0 +1,10 @@
+{% load i18n %}
+{% if rechazados %}
+<div class="aviso aviso-error" role="alert">
+  <p class="aviso-titulo">{% blocktranslate count n=rechazados|length %}Un documento no se admite{% plural %}{{ n }} documentos no se admiten{% endblocktranslate %}</p>
+  <ul>{% for d in rechazados %}<li>«{{ d.nombre }}» {{ d.mensaje_error }}</li>{% endfor %}</ul>
+  <p><a href="{{ primer_paso }}">{% translate "Vuelve al primer paso para quitarlos o sustituirlos." %}</a></p>
+</div>
+{% elif comprobando %}
+<div class="aviso aviso-info"><p>{% blocktranslate count n=comprobando %}Se está comprobando {{ n }} documento con el antivirus. Puedes continuar: el trabajo empezará cuando termine.{% plural %}Se están comprobando {{ n }} documentos con el antivirus. Puedes continuar: el trabajo empezará cuando terminen.{% endblocktranslate %}</p></div>
+{% endif %}

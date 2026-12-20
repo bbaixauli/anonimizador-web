@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from nucleo.cifrado import cifrar, descifrar
 from parametros.valores import leer
 
-from .errores import AVISOS, MENSAJES
+from .errores import AVISOS, MENSAJES, MOTIVOS_TRABAJO, mensaje_rechazo
 
 
 class Trabajos(models.QuerySet):
@@ -27,20 +27,23 @@ class Trabajo(models.Model):
 
     class Estado(models.TextChoices):
         BORRADOR = "borrador", _("Sin enviar")
+        VALIDANDO = "validando", _("Comprobando los ficheros")  # enviado: entra en la cola al comprobarlos
         EN_COLA = "en_cola", _("En espera")
         EN_PROCESO = "en_proceso", _("En proceso")
         REVISION = "revision", _("Pendiente de revisión")
         TERMINADO = "terminado", _("Terminado")
         PARCIAL = "parcial", _("Terminado con errores")
         FALLIDO = "fallido", _("Fallido")
+        RECHAZADO = "rechazado", _("Rechazado")  # no se ha procesado: ver `motivo`
         CANCELADO = "cancelado", _("Cancelado")
         CADUCADO = (
             "caducado",
             _("Caducado"),
         )  # sin contenido; queda mientras dure su tabla de correspondencias
 
-    ACTIVOS = (Estado.EN_COLA, Estado.EN_PROCESO)
-    ACABADOS = (Estado.TERMINADO, Estado.PARCIAL, Estado.FALLIDO)
+    ACTIVOS = (Estado.EN_COLA, Estado.EN_PROCESO)  # sus documentos están en la cola o en proceso
+    EN_CURSO = (Estado.VALIDANDO, *ACTIVOS)  # enviados y sin terminar
+    ACABADOS = (Estado.TERMINADO, Estado.PARCIAL, Estado.FALLIDO, Estado.RECHAZADO)
     AVISAN = (Estado.REVISION, *ACABADOS)  # cuentan como novedad para su propietario
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -58,6 +61,9 @@ class Trabajo(models.Model):
     idempotencia = models.CharField(max_length=100, blank=True)
     # Cifrado: lo introducido en el asistente y, al enviarlo, los infotipos y las excepciones.
     privado = models.BinaryField(null=True)
+    motivo = models.CharField(
+        max_length=40, blank=True
+    )  # por qué se ha rechazado: ver `errores.MOTIVOS_TRABAJO`
 
     objects = Trabajos.as_manager()
 
@@ -78,7 +84,11 @@ class Trabajo(models.Model):
 
     @property
     def activo(self) -> bool:
-        return self.estado in self.ACTIVOS
+        return self.estado in self.EN_CURSO
+
+    @property
+    def mensaje_motivo(self) -> str:
+        return MOTIVOS_TRABAJO.get(self.motivo, "")
 
     @property
     def nuevo(self) -> bool:
@@ -105,31 +115,106 @@ class Trabajo(models.Model):
     def enviar(self, configuracion: dict) -> list:
         """Fija la configuración y pone los documentos en la cola. Cambiarla después no afecta al trabajo.
 
-        Reserva el consumo y devuelve los límites superados, si se avisa de ellos. Si se bloquea, lanza
-        `consumo.LimiteSuperado` y el trabajo sigue sin enviar.
+        Si ya se han comprobado todos los ficheros, reserva el consumo y devuelve los límites superados, si se
+        avisa de ellos; si se bloquea, lanza `consumo.LimiteSuperado` y el trabajo sigue sin enviar. Si queda
+        alguno por comprobar, el trabajo espera en `VALIDANDO` y lo hace `completar_envio` al terminar.
         """
-        from . import consumo
-        from .tareas import encolar, turno
-
         fija = configuracion | {s: vars(leer(s)) for s in ("modelo", "lectura", "proceso", "retencion")}
         with transaction.atomic():
+            # Bloquea el trabajo: la comprobación de un fichero que termina ahora espera a que se confirme.
             cambiados = Trabajo.objects.filter(pk=self.pk, estado=self.Estado.BORRADOR).update(
-                estado=self.Estado.EN_COLA, configuracion=fija, caduca=None
+                estado=self.Estado.VALIDANDO, configuracion=fija, caduca=None
             )
             if not cambiados:
                 raise ValueError("el trabajo ya se ha enviado")
-            self.configuracion = fija
-            documentos = list(self.documentos.values_list("pk", flat=True))
-            if not documentos:
+            self.configuracion, self.estado = fija, self.Estado.VALIDANDO
+            estados = set(self.documentos.values_list("estado", flat=True))
+            if not estados:
                 raise ValueError("el trabajo no tiene documentos")
-            superados = consumo.reservar(self)
-            if self.tipo == self.Tipo.LOTE:
-                turno(self.propietario_id)  # los documentos del lote entran en la cola poco a poco
+            if Documento.Estado.RECHAZADO in estados:
+                raise ValueError("el trabajo tiene ficheros rechazados")
+            if Documento.Estado.VALIDANDO in estados:
+                from . import consumo
+
+                consumo.reservar(self, anotar=False)  # el número de documentos ya se conoce
+                superados = []
             else:
-                for pk in documentos:
-                    encolar(pk)
+                superados = self._poner_en_cola()
         self.refresh_from_db()
         return superados
+
+    def _poner_en_cola(self) -> list:
+        """Reserva el consumo y pone los documentos en la cola. Dentro de una transacción, con el trabajo
+        bloqueado. Lanza `consumo.LimiteSuperado` si se bloquea por un límite."""
+        from . import consumo
+        from .tareas import encolar, turno
+
+        superados = consumo.reservar(self)
+        Trabajo.objects.filter(pk=self.pk).update(estado=self.Estado.EN_COLA)
+        self.estado = self.Estado.EN_COLA
+        if self.tipo == self.Tipo.LOTE:
+            turno(self.propietario_id)  # los documentos del lote entran en la cola poco a poco
+        else:
+            for pk in self.documentos.values_list("pk", flat=True):
+                encolar(pk)
+        return superados
+
+    def completar_envio(self) -> None:
+        """Cuando se han comprobado todos los ficheros de un trabajo enviado, lo pone en la cola o, si se
+        rechaza alguno o se supera un límite, lo rechaza entero. Dentro de una transacción, con el trabajo
+        bloqueado."""
+        from auditoria.models import Operacion
+        from auditoria.registro import registrar
+
+        from . import consumo
+
+        if self.documentos.filter(estado=Documento.Estado.RECHAZADO).exists():
+            self.rechazar("ficheros_rechazados")
+            return
+        try:
+            with transaction.atomic():
+                superados = self._poner_en_cola()
+        except consumo.LimiteSuperado as e:
+            self.rechazar("limite_superado", limites=[s.clave for s in e.superados])
+            return
+        if superados:
+            registrar(
+                Operacion.SUPERAR_LIMITE,
+                usuario=self.propietario.username,
+                trabajo=self.pk,
+                limites=[s.clave for s in superados],
+            )
+
+    def rechazar(self, motivo: str, **detalle) -> None:
+        """No se procesa ningún documento: se borra su contenido, salvo el nombre de los ficheros para que su
+        propietario sepa cuál falla. Dentro de una transacción, con el trabajo bloqueado."""
+        from auditoria.models import Operacion, Resultado
+        from auditoria.registro import registrar
+
+        from .avisos import por_correo
+
+        ahora = timezone.now()
+        horas = self.configuracion.get("retencion", {}).get("resultados") or leer("retencion").resultados
+        Trabajo.objects.filter(pk=self.pk).update(
+            estado=self.Estado.RECHAZADO,
+            motivo=motivo,
+            terminado=ahora,
+            caduca=ahora + timedelta(hours=horas),
+            visto=False,
+        )
+        self.documentos.filter(estado__in=Documento.PENDIENTES).update(estado=Documento.Estado.CANCELADO)
+        Contenido.objects.filter(documento__trabajo=self).exclude(tipo=Contenido.Tipo.NOMBRE).delete()
+        self.refresh_from_db()
+        registrar(
+            Operacion.TERMINAR_TRABAJO,
+            Resultado.RECHAZADO,
+            usuario=self.propietario.username,
+            trabajo=self.pk,
+            tipo=self.tipo,
+            motivo=motivo,
+            **detalle,
+        )
+        transaction.on_commit(lambda: por_correo(self))
 
     def cancelar(self) -> bool:
         """Detiene el trabajo y borra su contenido. La tarea en curso se entera en su siguiente avance."""
@@ -137,7 +222,7 @@ class Trabajo(models.Model):
 
         with transaction.atomic():
             if not Trabajo.objects.filter(
-                pk=self.pk, estado__in=[self.Estado.BORRADOR, self.Estado.REVISION, *self.ACTIVOS]
+                pk=self.pk, estado__in=[self.Estado.BORRADOR, self.Estado.REVISION, *self.EN_CURSO]
             ).update(
                 estado=self.Estado.CANCELADO,
                 privado=None,
@@ -178,7 +263,7 @@ class Trabajo(models.Model):
         with transaction.atomic():
             t = Trabajo.objects.select_for_update().get(pk=self.pk)
             estados = set(t.documentos.values_list("estado", flat=True))
-            if not t.activo or estados & set(Documento.PENDIENTES):
+            if t.estado not in self.ACTIVOS or estados & set(Documento.PENDIENTES):
                 return False
             if Documento.Estado.REVISION in estados:
                 horas = t.configuracion["retencion"].get("revision", 24)
@@ -208,14 +293,16 @@ class Trabajo(models.Model):
 
 class Documento(models.Model):
     class Estado(models.TextChoices):
+        VALIDANDO = "validando", _("Comprobando")  # antivirus y análisis del fichero: ver `tareas.validar`
         EN_COLA = "en_cola", _("En espera")
         EN_PROCESO = "en_proceso", _("En proceso")
         REVISION = "revision", _("Pendiente de revisión")
         TERMINADO = "terminado", _("Terminado")
         FALLIDO = "fallido", _("Fallido")
+        RECHAZADO = "rechazado", _("Rechazado")  # el fichero no se admite: ver `error` y `detalle_error`
         CANCELADO = "cancelado", _("Cancelado")
 
-    PENDIENTES = (Estado.EN_COLA, Estado.EN_PROCESO)
+    PENDIENTES = (Estado.VALIDANDO, Estado.EN_COLA, Estado.EN_PROCESO)
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     trabajo = models.ForeignKey(Trabajo, models.CASCADE, related_name="documentos")
@@ -223,6 +310,9 @@ class Documento(models.Model):
     estado = models.CharField(max_length=10, choices=Estado, default=Estado.EN_COLA)
     progreso = models.PositiveSmallIntegerField(default=0)
     error = models.CharField(max_length=40, blank=True)
+    detalle_error = models.JSONField(
+        default=dict
+    )  # cifras del motivo de un rechazo, como el máximo de páginas
     avisos = models.JSONField(default=list)  # códigos, sin datos del documento
     resumen = models.JSONField(default=dict)  # número de datos por infotipo
     # Control de la ejecución: solo la tarea que tiene el identificador vigente puede guardar el resultado.
@@ -251,6 +341,8 @@ class Documento(models.Model):
 
     @property
     def mensaje_error(self) -> str:
+        if self.estado == self.Estado.RECHAZADO:
+            return mensaje_rechazo(self.error, self.detalle_error)
         return MENSAJES.get(self.error, "")
 
     def guardar(self, tipo: "Contenido.Tipo", datos: bytes | str | list | dict) -> None:

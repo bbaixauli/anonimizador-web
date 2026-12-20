@@ -95,10 +95,13 @@ def descargar_documento(request, pk, orden):
 
 
 FILTROS_ESTADO = {
-    "activos": (gettext_lazy("En espera o en proceso"), Trabajo.ACTIVOS),
+    "activos": (gettext_lazy("En espera o en proceso"), Trabajo.EN_CURSO),
     "revision": (gettext_lazy("Pendientes de revisión"), (Trabajo.Estado.REVISION,)),
     "terminados": (gettext_lazy("Terminados"), (Trabajo.Estado.TERMINADO,)),
-    "errores": (gettext_lazy("Con errores"), (Trabajo.Estado.PARCIAL, Trabajo.Estado.FALLIDO)),
+    "errores": (
+        gettext_lazy("Con errores"),
+        (Trabajo.Estado.PARCIAL, Trabajo.Estado.FALLIDO, Trabajo.Estado.RECHAZADO),
+    ),
     "borradores": (gettext_lazy("Sin enviar"), (Trabajo.Estado.BORRADOR,)),
     "cancelados": (gettext_lazy("Cancelados"), (Trabajo.Estado.CANCELADO,)),
     "caducados": (gettext_lazy("Caducados"), (Trabajo.Estado.CADUCADO,)),
@@ -208,6 +211,9 @@ def detalle(request, pk):
     nombres = {c: i["nombre"] for c, i in t.abrir_privado().get("infotipos", {}).items()}
     for d in documentos:
         d.restantes = _restantes(d, nombres)
+        # Al rechazar un fichero se conserva su nombre, para que su propietario sepa cuál es.
+        if d.estado == Documento.Estado.RECHAZADO and (nombre := d.abrir(Contenido.Tipo.NOMBRE)):
+            d.nombre = nombre.decode()
     contexto = {
         "trabajo": t,
         "documentos": documentos,

@@ -111,6 +111,7 @@ def _lote(t: Trabajo) -> dict:
         "terminado": _fecha(t.terminado),
         "caduca": _fecha(t.caduca),
         "documentos": documentos,
+        "motivo": {"codigo": t.motivo, "mensaje": str(t.mensaje_motivo)} if t.motivo else None,
     }
 
 
@@ -134,7 +135,7 @@ def lotes(request, token: Token):
     aceptados, rechazos = [], []
     for posicion, f in enumerate(ficheros, 1):
         try:
-            aceptados.append(subida.validar(f, request))
+            aceptados.append(subida.recibir(f, request))
         except subida.Rechazo as r:
             rechazos.append({"posicion": posicion, "motivo": r.codigo, "mensaje": str(r.mensaje)})
     if rechazos:
@@ -156,8 +157,10 @@ def lotes(request, token: Token):
     _auditar(Operacion.CREAR_TRABAJO, request, token, trabajo=t.pk, tipo=t.tipo, documentos=len(aceptados))
     if superados:
         _auditar(Operacion.SUPERAR_LIMITE, request, token, limites=[s.clave for s in superados])
+    t.refresh_from_db()  # la comprobación de los ficheros puede haber terminado ya
     respuesta = _lote(t) | {"avisos": [s.clave for s in superados]}
-    return JsonResponse(respuesta, status=201, headers={"Location": f"/api/v1/lotes/{t.pk}/"})
+    estado = 202 if t.estado == Trabajo.Estado.VALIDANDO else 201
+    return JsonResponse(respuesta, status=estado, headers={"Location": f"/api/v1/lotes/{t.pk}/"})
 
 
 @con_token

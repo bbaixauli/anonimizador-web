@@ -38,6 +38,9 @@ services:
   worker:
     <<: *desarrollo
 
+  validador:
+    <<: *desarrollo
+
   planificador:
     <<: *desarrollo
 

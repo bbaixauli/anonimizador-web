@@ -26,6 +26,9 @@ def resultado(trabajo: Trabajo) -> str:
         Trabajo.Estado.TERMINADO: _("ha terminado correctamente"),
         Trabajo.Estado.PARCIAL: _("ha terminado, pero algún documento no se ha podido procesar"),
         Trabajo.Estado.FALLIDO: _("no se ha podido procesar"),
+        Trabajo.Estado.RECHAZADO: _(
+            "no se ha procesado porque algún fichero no se admite o se supera un límite"
+        ),
         Trabajo.Estado.REVISION: _("está esperando a que revises lo detectado"),
     }.get(trabajo.estado, "")
 

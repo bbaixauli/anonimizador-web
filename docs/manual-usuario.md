@@ -36,7 +36,7 @@ Formas de ocultar los datos:
 ## Un documento PDF
 
 1. En el menú, elige «Anonimizar» y después la tarjeta «Un documento».
-2. Sube el PDF. Se comprueba su contenido: no se aceptan ficheros dañados, cifrados ni de otro tipo, aunque tengan la extensión `.pdf`.
+2. Sube el PDF. Se comprueba su contenido: no se aceptan ficheros dañados, cifrados ni de otro tipo, aunque tengan la extensión `.pdf`. El tamaño y el formato se comprueban al momento; el antivirus y el análisis del fichero, mientras sigues con los pasos siguientes. Si el fichero no se admite, lo verás con el motivo y no podrás enviar el trabajo hasta sustituirlo.
 3. Elige la forma de ocultar, los tipos de dato y las excepciones, igual que con un texto.
 4. Opciones del resultado:
    - **Modo seguro.** Convierte cada página en una imagen. Reduce al mínimo los restos ocultos, pero el documento pierde calidad y deja de ser accesible con un lector de pantalla. Puede añadir una capa de texto para buscar y seleccionar. Úsalo si la limpieza normal falla. La administración puede haberlo hecho obligatorio.
@@ -100,7 +100,7 @@ Las opciones de modo seguro y de capa de texto no se aplican a estos formatos: u
 ## Varios documentos: lotes
 
 1. En el menú, elige «Anonimizar» y después la tarjeta «Varios documentos».
-2. Sube los documentos, hasta 100, en cualquiera de los formatos admitidos. Puedes subirlos en varias veces con «Subir y elegir más».
+2. Sube los documentos, hasta 100, en cualquiera de los formatos admitidos. Puedes subirlos en varias veces con «Subir y elegir más». Cada uno aparece como «Comprobando» mientras se analiza; puedes seguir sin esperar. Si alguno no se admite, aparece con el motivo: quítalo con «Quitar los que no se admiten» antes de enviar el lote. Si envías el lote antes de que terminen las comprobaciones, queda «Comprobando los ficheros» y empieza solo al acabar; si entonces se rechaza alguno, el lote queda «Rechazado» sin procesar ninguno.
 3. Elige la configuración, igual que para un documento. Al pseudonimizar, puedes usar el mismo seudónimo para el mismo dato en todos los documentos, o seudónimos distintos en cada uno.
 4. Los documentos se procesan de uno en uno o de dos en dos, para no retrasar a las demás personas. Puedes cerrar la página: el trabajo continúa.
 5. Al terminar, descarga un ZIP con:

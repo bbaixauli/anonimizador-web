@@ -21,7 +21,7 @@ from auditoria.registro import registrar
 from nucleo import contadores
 from nucleo import estado as supervision
 
-from . import avisos, consumo, restantes, tiempos
+from . import avisos, consumo, restantes, subida, tiempos
 from .errores import Cancelado, ErrorProceso
 from .models import Consumo, Contenido, Correspondencias, Documento, Trabajo
 from .procesadores import PROCESADORES
@@ -38,6 +38,64 @@ def encolar(pk, espera: int = 0) -> None:
     """Se puede llamar varias veces con el mismo documento: solo lo procesará una tarea."""
     Documento.objects.filter(pk=pk).update(encolado=timezone.now())
     transaction.on_commit(lambda: procesar.apply_async([str(pk)], countdown=espera))
+
+
+def validar_despues(pk) -> None:
+    """Pide comprobar el fichero de un documento recién subido, en la cola `entrada` (ver `validar`)."""
+    Documento.objects.filter(pk=pk).update(encolado=timezone.now())
+    transaction.on_commit(lambda: validar.apply_async([str(pk)]))
+
+
+@shared_task
+def validar(pk: str) -> None:
+    """Antivirus y análisis aislado del fichero de un documento. Si se admite, queda listo para procesarse; si
+    no, rechazado con su motivo y sin el contenido. Al comprobar el último de un trabajo ya enviado, lo pone en
+    la cola o lo rechaza (`Trabajo.completar_envio`)."""
+    ejecucion, ahora = uuid.uuid4(), timezone.now()
+    # Solo una tarea puede pasar de aquí, aunque el mensaje llegue repetido; otra, si la anterior se perdió.
+    tomado = (
+        Documento.objects.filter(pk=pk, estado=Estado.VALIDANDO)
+        .filter(Q(latido__isnull=True) | Q(latido__lt=ahora - SIN_TOMAR))
+        .update(ejecucion=ejecucion, latido=ahora)
+    )
+    if not tomado:
+        return
+    documento = Documento.objects.select_related("trabajo__propietario").get(pk=pk)
+    empieza, rechazo, paginas = time.monotonic(), None, 0
+    try:
+        datos = documento.abrir(Contenido.Tipo.ORIGINAL)
+        if datos is None:
+            return
+        paginas = subida.comprobar(datos, documento.formato)
+    except subida.Rechazo as r:
+        rechazo = r
+    except Exception:
+        log.exception("error inesperado al comprobar el documento %s", pk)
+        rechazo = subida.Rechazo("interno")
+    finally:
+        contadores.medir("validacion", "validar", time.monotonic() - empieza)
+    with transaction.atomic():
+        # Primero el trabajo, como en `Trabajo.enviar`: así no se cruzan.
+        trabajo = Trabajo.objects.select_for_update().filter(pk=documento.trabajo_id).first()
+        vigente = Documento.objects.filter(pk=pk, ejecucion=ejecucion, estado=Estado.VALIDANDO)
+        if trabajo is None:
+            return
+        if rechazo:
+            if not vigente.update(
+                estado=Estado.RECHAZADO, error=rechazo.codigo, detalle_error=rechazo.cifras, ejecucion=None
+            ):
+                return
+            documento.borrar(Contenido.Tipo.ORIGINAL)
+            contadores.contar("validacion", f"rechazo:{rechazo.codigo}")
+            subida.auditar(rechazo, usuario=trabajo.propietario.username, trabajo=trabajo.pk)
+        elif not vigente.update(
+            estado=Estado.EN_COLA, paginas=paginas, ejecucion=None, encolado=None, latido=None
+        ):
+            return
+        if trabajo.estado == Trabajo.Estado.VALIDANDO and not trabajo.documentos.filter(
+            estado=Estado.VALIDANDO
+        ):
+            trabajo.completar_envio()
 
 
 def turno(usuario_id) -> None:
@@ -219,6 +277,22 @@ def recuperar() -> None:
     )
     for usuario in set(esperando.values_list("trabajo__propietario_id", flat=True)):
         turno(usuario)
+    # Ficheros por comprobar cuyo mensaje se perdió o cuya comprobación se cortó.
+    sin_comprobar = Documento.objects.filter(estado=Estado.VALIDANDO, encolado__lt=ahora - SIN_TOMAR).filter(
+        Q(latido__isnull=True) | Q(latido__lt=ahora - SIN_TOMAR)
+    )
+    for pk in sin_comprobar.values_list("pk", flat=True):
+        validar_despues(pk)
+    # Trabajos enviados con todos sus ficheros comprobados que no llegaron a seguir, por ejemplo tras un corte.
+    for t in Trabajo.objects.filter(estado=Trabajo.Estado.VALIDANDO).exclude(
+        documentos__estado=Estado.VALIDANDO
+    ):
+        with transaction.atomic():
+            bloqueado = (
+                Trabajo.objects.select_for_update().filter(pk=t.pk, estado=Trabajo.Estado.VALIDANDO).first()
+            )
+            if bloqueado and not bloqueado.documentos.filter(estado=Estado.VALIDANDO).exists():
+                bloqueado.completar_envio()
 
 
 @shared_task

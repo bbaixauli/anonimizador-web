@@ -40,7 +40,15 @@ DOCUMENTO = {
             "type": "integer",
             "description": "Posición en el lote, desde 1. Da nombre al fichero del ZIP.",
         },
-        "estado": {"type": "string", "enum": ["en_cola", "en_proceso", "terminado", "fallido", "cancelado"]},
+        "estado": {
+            "type": "string",
+            "enum": ["validando", "en_cola", "en_proceso", "terminado", "fallido", "rechazado", "cancelado"],
+            "description": (
+                "`validando`: se está comprobando el fichero (antivirus y análisis). `rechazado`: el fichero no se "
+                "admite; `error` indica el motivo, como en la respuesta 400 de la creación. `cancelado`: no se ha "
+                "procesado porque se ha cancelado el lote o se ha rechazado otro documento."
+            ),
+        },
         "progreso": {"type": "integer", "minimum": 0, "maximum": 100},
         "error": {
             "type": ["object", "null"],
@@ -82,7 +90,29 @@ LOTE = {
         "id": {"type": "string", "format": "uuid"},
         "estado": {
             "type": "string",
-            "enum": ["en_cola", "en_proceso", "terminado", "parcial", "fallido", "cancelado", "caducado"],
+            "enum": [
+                "validando",
+                "en_cola",
+                "en_proceso",
+                "terminado",
+                "parcial",
+                "fallido",
+                "rechazado",
+                "cancelado",
+                "caducado",
+            ],
+            "description": (
+                "`validando`: se están comprobando los ficheros; después pasa a `en_cola` o, si alguno no se "
+                "admite o se supera un límite de uso, a `rechazado` sin procesar ninguno (ver `motivo`)."
+            ),
+        },
+        "motivo": {
+            "type": ["object", "null"],
+            "description": "Por qué se ha rechazado el lote.",
+            "properties": {
+                "codigo": {"type": "string", "enum": ["ficheros_rechazados", "limite_superado"]},
+                "mensaje": {"type": "string"},
+            },
         },
         "progreso": {"type": "integer", "minimum": 0, "maximum": 100},
         "creado": {"type": "string", "format": "date-time"},
@@ -150,9 +180,15 @@ def especificacion(servidor: str) -> dict:
                 "post": {
                     "summary": "Crear un lote",
                     "description": (
-                        "Valida todos los ficheros antes de crear el lote: si alguno no se admite, no se crea y la "
-                        "respuesta indica cuáles por su posición. Con la misma «Idempotency-Key», repetir la "
-                        "petición devuelve el lote ya creado en vez de crear otro."
+                        "Comprueba en la petición el tamaño y el formato de todos los ficheros: si alguno no se "
+                        "admite, no se crea el lote y la respuesta indica cuáles por su posición. El antivirus y el "
+                        "análisis de cada fichero se hacen después, sin esperar: el lote se crea en estado "
+                        "`validando` (respuesta 202) y pasa a `en_cola` cuando se han comprobado todos. Si entonces "
+                        "alguno no se admite, o se supera un límite de uso, el lote queda `rechazado` sin procesar "
+                        "ninguno, con el motivo en `motivo` y en el `error` de cada documento. Si no hace falta "
+                        "comprobar nada más (ficheros de texto sin antivirus), se crea directamente en cola (201). "
+                        "Con la misma «Idempotency-Key», repetir la petición devuelve el lote ya creado en vez de "
+                        "crear otro."
                     ),
                     "parameters": [
                         {
@@ -180,13 +216,21 @@ def especificacion(servidor: str) -> dict:
                         },
                     },
                     "responses": {
+                        "202": _respuesta(
+                            "Lote creado: se están comprobando los ficheros.",
+                            {"$ref": "#/components/schemas/Lote"},
+                        ),
                         "201": _respuesta("Lote creado y en cola.", {"$ref": "#/components/schemas/Lote"}),
                         "200": _respuesta(
                             "Ya existía un lote con esa clave de idempotencia.",
                             {"$ref": "#/components/schemas/Lote"},
                         ),
                         "400": _respuesta("Ningún fichero, demasiados o alguno rechazado.", ERROR),
-                        "429": _respuesta("Se supera un límite de uso.", ERROR),
+                        "429": _respuesta(
+                            "Se supera un límite de uso (si ya se conocen las páginas; si no, el lote queda "
+                            "`rechazado` al comprobarlas).",
+                            ERROR,
+                        ),
                         **ERRORES,
                     },
                 }

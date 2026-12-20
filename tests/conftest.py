@@ -18,6 +18,14 @@ def certificado(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def comprobar_al_momento(monkeypatch):
+    """La comprobación de los ficheros subidos se ejecuta al confirmar la transacción, sin Celery."""
+    from trabajos.tareas import validar
+
+    monkeypatch.setattr(validar, "apply_async", lambda args, **kw: validar(*args))
+
+
+@pytest.fixture(autouse=True)
 def apariencia_por_defecto():
     """La apariencia y la lista de modelos se guardan en la caché, que sobrevive a la base de datos de cada test."""
     cache.delete_many(["apariencia", "modelos_litellm"])

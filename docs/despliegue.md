@@ -285,6 +285,17 @@ Todas son cifras: no incluyen contenido, nombres de fichero ni nombres de person
 | `anonimizador_paginas_total` | counter | Páginas procesadas |
 | `anonimizador_proceso_segundos_total` | counter | Tiempo total de proceso |
 | `anonimizador_tokens_modelo_total{tipo}` | counter | Tokens del modelo, de entrada y de salida |
+| `anonimizador_cola_mensajes{cola}` | gauge | Mensajes esperando en cada cola de Celery: `celery` (proceso de los documentos) y `entrada` (comprobación de los ficheros subidos) |
+| `anonimizador_cola_espera_segundos` | summary | Espera de cada documento en la cola hasta que empieza su proceso |
+| `anonimizador_fase_segundos{fase}` | summary | Duración de cada fase del proceso (lectura, OCR, modelo, verificación…; `total`: el documento entero) |
+| `anonimizador_modelo_peticiones_total{uso,resultado}` | counter | Peticiones a LiteLLM, de la detección o de la visión, por resultado: `correcta`, `limitada` (429), `error_servidor`, `rechazada` o `sin_conexion` |
+| `anonimizador_modelo_peticion_segundos{uso,resultado}` | summary | Duración de esas peticiones |
+| `anonimizador_modelo_peticiones_en_curso` | gauge | Peticiones a LiteLLM en curso, si se limitan las simultáneas |
+| `anonimizador_modelo_turno_segundos` | summary | Espera hasta que queda libre una petición a LiteLLM, si se limitan las simultáneas |
+| `anonimizador_validacion_segundos` | summary | Duración de la comprobación de cada fichero subido (antivirus y análisis aislado) |
+| `anonimizador_ficheros_rechazados_total{motivo}` | counter | Ficheros rechazados al comprobarlos, por motivo |
+
+Un resumen (`summary`) publica la suma (`_sum`) y el número (`_count`): la media de un periodo es `rate(…_sum[5m]) / rate(…_count[5m])`. Los contadores que suman varios procesos (los resúmenes, las peticiones al modelo y los rechazos) se guardan en Redis: si se vacía, vuelven a empezar, como al reiniciar cualquier contador de Prometheus.
 
 Ejemplo de configuración de Prometheus:
 
@@ -303,13 +314,39 @@ Las reglas de [alertas.yml](alertas.yml) avisan de:
 - un servicio caído;
 - una cola que no avanza;
 - más de un 10 % de documentos fallidos en una hora;
-- documentos que no superan la verificación, si está configurada para no entregarlos. Con la opción por defecto se entregan con el aviso `datos_restantes` y no cuentan como fallidos.
+- documentos que no superan la verificación, si está configurada para no entregarlos. Con la opción por defecto se entregan con el aviso `datos_restantes` y no cuentan como fallidos;
+- LiteLLM rechaza peticiones por exceso (429): conviene limitar las simultáneas (ver «Capacidad»);
+- la comprobación de los ficheros subidos se acumula.
 
 Además, vigila en el log las líneas con `ALERTA`, que indican un borrado que ha fallado (ver el README), y los avisos de LDAP sin cifrar.
 
 Los logs se escriben en la salida estándar de cada contenedor (`docker compose -f compose.yaml logs`). Para conservarlos, configura en Docker un controlador de logs que los envíe a la plataforma de la organización. No contienen textos ni datos de los documentos.
 
 ## Capacidad
+
+### Objetivos
+
+Con la carga prevista (varios cientos de personas registradas, pocas a la vez y lotes de hasta 100 documentos):
+
+- **Aceptar un lote** de 100 documentos en menos de 5 s, sin contar lo que tarde en llegar por la red. Solo se comprueban el tamaño y el formato; el antivirus y el análisis se hacen después (`anonimizador_validacion_segundos`).
+- **Empezar** un documento en menos de un minuto si hay tareas libres (`anonimizador_cola_espera_segundos`).
+- **Procesar** un documento de 2 páginas de texto en menos de un minuto con un modelo sin razonamiento (`anonimizador_fase_segundos{fase="total"}`).
+- **Memoria** del proceso web estable al aceptar lotes: los ficheros se guardan de uno en uno.
+
+### Qué ajustar
+
+| Dónde | Qué | Cuándo cambiarlo |
+| --- | --- | --- |
+| `TAREAS_SIMULTANEAS` | Documentos que procesa a la vez el worker (2) | Si hay CPU y memoria libres. Si casi todo el tiempo se va en esperar al modelo (`anonimizador_fase_segundos{fase="modelo"}`), puede ser mayor que el número de núcleos |
+| `VALIDACIONES_SIMULTANEAS` | Ficheros que comprueba a la vez el validador (2) | Si `anonimizador_cola_mensajes{cola="entrada"}` crece. El worker también comprueba ficheros cuando le quedan tareas libres |
+| «Configuración → Modelo de lenguaje → Peticiones simultáneas en toda la instalación» | Límite de peticiones a LiteLLM, sumando todos los documentos (0: sin límite) | Ponlo según lo que admita LiteLLM antes de aumentar `TAREAS_SIMULTANEAS`, y siempre que aparezcan respuestas `limitada`. Los documentos esperan su turno (`anonimizador_modelo_turno_segundos`) en vez de fallar. Como el resto de la configuración del modelo, vale para los trabajos que se envíen después de cambiarlo |
+| `LOTE_EN_PARALELO` | Documentos de lote de cada persona en la cola a la vez (2) | Súbelo si suele haber tareas libres |
+| `GUNICORN_CMD_ARGS` | Procesos e hilos de la aplicación web (3 × 8) | Con muchas personas a la vez: `--workers=5 --threads=16`. Cada hilo puede tener una conexión a PostgreSQL abierta |
+| `CONEXION_BD_SEGUNDOS` | Tiempo que cada proceso conserva su conexión a PostgreSQL (60) | 0 si se usa un agrupador de conexiones externo (PgBouncer en modo transacción) |
+
+Los ficheros subidos se guardan, mientras dura la petición, en el volumen `subidas`, en disco: deja espacio para los lotes que puedan llegar a la vez (100 × 50 MB cada uno, como mucho).
+
+### Prueba de carga
 
 La prueba de carga (ver [evaluacion/carga/README.md](../evaluacion/carga/README.md)) envía a la vez lotes completos por la API y espera a que terminen. Mide:
 
@@ -319,7 +356,7 @@ La prueba de carga (ver [evaluacion/carga/README.md](../evaluacion/carga/README.
 
 El modelo está simulado, con una latencia fija por petición: los tiempos reales dependen sobre todo del modelo.
 
-Resultados del 15 de diciembre de 2026, con la instalación de servidor completa (proxy TLS incluido) en un equipo de 16 núcleos y 32 GB:
+Resultados del 15 de diciembre de 2026, antes de aceptar los lotes sin esperar a la comprobación, con la instalación de servidor completa (proxy TLS incluido) en un equipo de 16 núcleos y 32 GB:
 
 - documentos de 2 páginas de texto, con nombres, DNI, teléfonos y correos;
 - modelo simulado con 1,5 s por petición;

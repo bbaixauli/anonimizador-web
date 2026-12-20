@@ -14,6 +14,7 @@ from catalogo import perfiles
 from catalogo.infotipos import disponibles, todos
 from catalogo.models import ListaExcepciones
 from nucleo.asistente import Asistente, Paso
+from nucleo.sondeo import sondeo
 from parametros.valores import leer
 
 from . import consumo, subida
@@ -236,9 +237,16 @@ class AsistenteDocumento(AsistenteTrabajo):
     resultado = _("Proceso y descarga")
 
     def subidos(self) -> list[str]:
+        return [d.nombre for d in self.documentos()]
+
+    def documentos(self) -> list[Documento]:
+        """Los documentos subidos, con su nombre. Mientras se comprueban, su estado es `VALIDANDO`."""
         if not self.trabajo:
             return []
-        return [d.abrir(Contenido.Tipo.NOMBRE).decode() for d in self.trabajo.documentos.all()]
+        documentos = list(self.trabajo.documentos.all())
+        for d in documentos:
+            d.nombre = d.abrir(Contenido.Tipo.NOMBRE).decode()
+        return documentos
 
     anadir = False  # los ficheros nuevos se añaden a los ya subidos, en vez de sustituirlos
 
@@ -264,6 +272,9 @@ class AsistenteDocumento(AsistenteTrabajo):
         if "vaciar" in request.POST and self.trabajo:
             self.trabajo.documentos.all().delete()
             return redirect(self.url(self.paso.clave))
+        if "quitar_rechazados" in request.POST and self.trabajo:
+            self.trabajo.documentos.filter(estado=Documento.Estado.RECHAZADO).delete()
+            return redirect(self.url(self.paso.clave))
         f = self.ficheros(request.POST, request.FILES)
         if not f.is_valid():
             return self._mostrar(f)
@@ -278,9 +289,30 @@ class AsistenteDocumento(AsistenteTrabajo):
         return redirect(self.url(self.pasos[1].clave))
 
     def contexto(self) -> dict:
-        if self.anadir and self.paso.formulario is Ficheros:
-            return {"subidos": self.subidos(), "anadir": True}
-        return super().contexto()
+        documentos = self.documentos()
+        estados = {d.estado for d in documentos}
+        contexto = {
+            "rechazados": [d for d in documentos if d.estado == Documento.Estado.RECHAZADO],
+            "comprobando": sum(d.estado == Documento.Estado.VALIDANDO for d in documentos),
+        }
+        if self.paso.formulario is Ficheros:
+            contexto |= {
+                "subidos": documentos,
+                "anadir": self.anadir,
+                "sondeo": sondeo(self.request, [(d.pk, d.estado) for d in documentos]),
+                "sondear": Documento.Estado.VALIDANDO in estados,
+            }
+            return contexto
+        return super().contexto() | contexto | {"primer_paso": self.url(self.pasos[0].clave)}
+
+    def completar(self, limpios):
+        if self.trabajo.documentos.filter(estado=Documento.Estado.RECHAZADO).exists():
+            messages.error(
+                self.request,
+                _("Algún fichero no se admite. Quítalo o sustitúyelo antes de enviar el trabajo."),
+            )
+            return redirect(self.url(self.pasos[0].clave))
+        return super().completar(limpios)
 
     def preparar(self, trabajo, limpios):
         return trabajo.documentos.count()
