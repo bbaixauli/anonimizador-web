@@ -4,12 +4,14 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import models, transaction
+from django.db.models.functions import Now
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from nucleo.cifrado import cifrar, descifrar
 from parametros.valores import leer
 
+from . import almacen
 from .errores import AVISOS, MENSAJES, MOTIVOS_TRABAJO, mensaje_rechazo
 
 
@@ -350,13 +352,25 @@ class Documento(models.Model):
             datos = json.dumps(datos, ensure_ascii=False)
         if isinstance(datos, str):
             datos = datos.encode()
-        Contenido.objects.update_or_create(
-            documento=self, tipo=tipo, defaults={"datos": cifrar(datos, f"{self.pk}:{tipo}")}
-        )
+        cifrado = cifrar(datos, f"{self.pk}:{tipo}")
+        # Cada escritura va a un objeto nuevo: el anterior lo apunta en la papelera el trigger, al cambiar la
+        # clave, y solo si la transacción se confirma. Así nunca se pisa un objeto que otra fila aún usa.
+        if (s3 := almacen.s3()) is None:
+            campos = {"datos": cifrado, "clave": None, "tamano": len(cifrado)}
+        else:
+            campos = {"datos": None, "clave": s3.subir(cifrado), "tamano": len(cifrado)}
+        Contenido.objects.update_or_create(documento=self, tipo=tipo, defaults=campos)
 
     def abrir(self, tipo: "Contenido.Tipo") -> bytes | None:
-        datos = self.contenidos.filter(tipo=tipo).values_list("datos", flat=True).first()
-        return None if datos is None else descifrar(datos, f"{self.pk}:{tipo}")
+        """El contenido descifrado, o `None` si no existe. Lanza `almacen.ErrorAlmacen` si el almacén no responde
+        y `almacen.ContenidoPerdido` si el objeto ya no está en él."""
+        fila = self.contenidos.filter(tipo=tipo).values_list("datos", "clave").first()
+        if fila is None:
+            return None
+        datos, clave = fila
+        if clave:
+            datos = almacen.requerido().leer(clave)
+        return descifrar(bytes(datos), f"{self.pk}:{tipo}")
 
     def borrar(self, *tipos: "Contenido.Tipo") -> None:
         self.contenidos.filter(tipo__in=tipos).delete()
@@ -378,13 +392,34 @@ class Contenido(models.Model):
 
     documento = models.ForeignKey(Documento, models.CASCADE, related_name="contenidos")
     tipo = models.CharField(max_length=20, choices=Tipo)
-    datos = models.BinaryField()
+    # En PostgreSQL (`datos`) o en el almacén de objetos (`clave`), según `ALMACEN_S3_URL` al guardarlo.
+    datos = models.BinaryField(null=True)
+    clave = models.CharField(max_length=64, null=True, unique=True)
+    tamano = models.PositiveBigIntegerField(default=0)  # bytes cifrados
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["documento", "tipo"], name="contenido_unico")]  # noqa: RUF012
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(fields=["documento", "tipo"], name="contenido_unico"),
+            models.CheckConstraint(
+                condition=models.Q(datos__isnull=False, clave__isnull=True)
+                | models.Q(datos__isnull=True, clave__isnull=False),
+                name="contenido_en_un_sitio",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.documento_id}:{self.tipo}"
+
+
+class ObjetoPorBorrar(models.Model):
+    """Objetos del almacén cuyo contenido se ha borrado o sustituido. Los apunta un trigger de PostgreSQL
+    (migración 0013) y los borra `almacen.vaciar_papelera`."""
+
+    clave = models.CharField(max_length=64, primary_key=True)
+    fecha = models.DateTimeField(db_default=Now())
+
+    def __str__(self):
+        return self.clave
 
 
 class TablasCorrespondencias(models.QuerySet):

@@ -142,7 +142,11 @@ def _respuesta(descripcion, esquema=None, tipo="application/json"):
 ERRORES = {
     "401": _respuesta("Falta el token, no existe, ha caducado o se ha revocado.", ERROR),
     "403": _respuesta("Dirección no permitida o cuenta sin acceso a la aplicación.", ERROR),
-    "503": _respuesta("La API no está activada.", ERROR),
+    "503": _respuesta(
+        "La API no está activada (`api_desactivada`) o el almacenamiento de documentos no responde"
+        " (`almacen_no_disponible`, con la cabecera `Retry-After`).",
+        ERROR,
+    ),
 }
 
 
@@ -266,7 +270,11 @@ def especificacion(servidor: str) -> dict:
                     "parameters": [lote_id],
                     "responses": {
                         "200": _respuesta("ZIP.", {"type": "string", "format": "binary"}, "application/zip"),
-                        "404": _respuesta("No existe o no se creó con este token.", ERROR),
+                        "404": _respuesta(
+                            "No existe o no se creó con este token, o su contenido ya no está disponible"
+                            " (`contenido_perdido`).",
+                            ERROR,
+                        ),
                         "409": _respuesta(
                             "El lote sigue en proceso o ningún documento se ha verificado.", ERROR
                         ),

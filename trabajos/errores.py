@@ -7,6 +7,8 @@ MENSAJES = {
     "interrumpido": _("El proceso se ha interrumpido varias veces. Vuelve a intentarlo más tarde."),
     "modelo_sin_configurar": _("La aplicación no tiene configurado el modelo de detección. Avisa a soporte."),
     "modelo_no_disponible": _("El modelo de detección no responde. Vuelve a intentarlo más tarde."),
+    "almacen_no_disponible": _("El almacenamiento de documentos no responde. Vuelve a intentarlo más tarde."),
+    "contenido_perdido": _("El contenido del documento ya no está disponible. Vuelve a enviarlo."),
     "modelo_respuesta": _("El modelo de detección no ha dado una respuesta válida. Vuelve a intentarlo."),
     "modelo_rechaza": _("El modelo de detección rechaza la petición. Avisa a soporte."),
     "patron_costoso": _(

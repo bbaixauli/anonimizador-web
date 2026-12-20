@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pymupdf
 import pytest
+from ayuda_almacen import guardado
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
@@ -231,7 +232,7 @@ def test_guardar_cifra_nombre_y_contenido(django_user_model):
     assert docs[0].abrir(Contenido.Tipo.NOMBRE) == b"Informe de Ana Ruiz.pdf"
     assert docs[0].abrir(Contenido.Tipo.ORIGINAL) == datos
     for c in Contenido.objects.all():
-        assert b"Ana Ruiz" not in bytes(c.datos) and b"%PDF" not in bytes(c.datos)
+        assert b"Ana Ruiz" not in guardado(c) and b"%PDF" not in guardado(c)
 
 
 def test_aislado_devuelve_un_fichero():

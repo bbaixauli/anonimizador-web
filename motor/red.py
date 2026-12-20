@@ -10,7 +10,9 @@
 import re
 import socket
 import ssl
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 
 import certifi
 import httpx
@@ -29,6 +31,17 @@ def contexto_tls(autoridad: str = "") -> ssl.SSLContext:
         # nombre del servidor. Las conexiones con solo autoridades públicas mantienen el modo estricto.
         contexto.verify_flags &= ~ssl.VERIFY_X509_STRICT
     return contexto
+
+
+@lru_cache
+def fichero_autoridades(autoridad: str = "") -> str:
+    """Fichero con las autoridades públicas y, si se indica, la de la organización, para las bibliotecas que
+    solo aceptan una ruta (boto3)."""
+    if not autoridad:
+        return certifi.where()
+    with tempfile.NamedTemporaryFile("w", prefix="autoridades-", suffix=".pem", delete=False) as f:
+        f.write(Path(certifi.where()).read_text() + "\n" + Path(autoridad).read_text())
+    return f.name
 
 
 def cliente(autoridad: str = "", **opciones) -> httpx.Client:

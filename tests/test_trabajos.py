@@ -3,6 +3,7 @@ import time
 from datetime import timedelta
 
 import pytest
+from ayuda_almacen import guardado
 from ayuda_ldap import entrar
 from celery import current_app
 from django.contrib.auth import get_user_model
@@ -339,13 +340,14 @@ def test_cancelar_desde_la_web(client, cola):
 def test_el_contenido_se_guarda_cifrado(ana):
     d = crear(ana).documentos.get()
     d.guardar(T.DETECCIONES, [{"texto": "Ñandú"}])
-    for datos in Contenido.objects.values_list("datos", flat=True):
-        assert b"Ana" not in bytes(datos) and b"and" not in bytes(datos)
+    for c in Contenido.objects.all():
+        assert b"Ana" not in guardado(c) and b"and" not in guardado(c)
     assert d.abrir(T.ORIGINAL) == b"texto de Ana 0"
     assert d.abrir(T.RESULTADO) is None
 
 
-def test_no_se_puede_intercambiar_el_contenido_de_dos_documentos(ana):
+def test_no_se_puede_intercambiar_el_contenido_de_dos_documentos(ana, settings):
+    settings.ALMACEN_S3_URL = ""  # con el almacén, en test_almacen.py
     uno, otro = crear(ana, 2).documentos.all()
     Contenido.objects.filter(documento=uno).update(datos=Contenido.objects.get(documento=otro).datos)
     with pytest.raises(ErrorCifrado):

@@ -25,6 +25,38 @@ def comprobar_al_momento(monkeypatch):
     monkeypatch.setattr(validar, "apply_async", lambda args, **kw: validar(*args))
 
 
+@pytest.fixture(scope="session")
+def bucket_de_prueba():
+    """Un bucket nuevo en el RustFS de compose.override.yaml para esta ejecución, que se borra al acabar."""
+    import uuid
+
+    from trabajos import almacen
+
+    url = f"http://127.0.0.1:{os.environ.get('PUERTO_RUSTFS', '9000')}"
+    s3 = almacen.S3(url, f"pruebas-{uuid.uuid4().hex[:12]}", "desarrollo", "solo-desarrollo", "us-east-1")
+    try:
+        s3.preparar()
+    except almacen.ErrorAlmacen as e:
+        if os.environ.get("REQUIERE_ALMACEN"):
+            raise
+        pytest.skip(f"no responde el RustFS de prueba: {e}")
+    yield s3
+    claves = [o["Key"] for o in s3.cliente.list_objects_v2(Bucket=s3.bucket).get("Contents", [])]
+    s3.borrar(claves)
+    s3.cliente.delete_bucket(Bucket=s3.bucket)
+
+
+@pytest.fixture
+def con_almacen(settings, bucket_de_prueba):
+    """El contenido se guarda en el bucket de prueba, que empieza vacío."""
+    s3 = bucket_de_prueba
+    settings.ALMACEN_S3_URL = s3.cliente.meta.endpoint_url
+    settings.ALMACEN_S3_BUCKET = s3.bucket
+    settings.ALMACEN_S3_CLAVE, settings.ALMACEN_S3_SECRETO = "desarrollo", "solo-desarrollo"
+    s3.borrar([o["Key"] for o in s3.cliente.list_objects_v2(Bucket=s3.bucket).get("Contents", [])])
+    return s3
+
+
 @pytest.fixture(autouse=True)
 def apariencia_por_defecto():
     """La apariencia y la lista de modelos se guardan en la caché, que sobrevive a la base de datos de cada test."""

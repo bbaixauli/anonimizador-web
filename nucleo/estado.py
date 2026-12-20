@@ -9,7 +9,7 @@ import redis
 from django.conf import settings
 from django.core.cache import cache
 from django.db import DatabaseError, connection
-from django.db.models import Count, Min, Sum
+from django.db.models import Count, Min, Q, Sum
 from django.utils import timezone
 
 log = logging.getLogger(__name__)
@@ -51,6 +51,16 @@ def _modelo() -> bool:
     return bool(settings.LITELLM_BASE_URL and leer("modelo").deteccion)
 
 
+def _almacen() -> bool:
+    from trabajos import almacen
+
+    try:
+        return almacen.requerido().responde()
+    except almacen.ErrorAlmacen as e:
+        log.error("comprobación almacen: %s", e)
+        return False
+
+
 def _antivirus() -> bool:
     from trabajos import antivirus
 
@@ -63,6 +73,8 @@ def componentes() -> dict[str, bool]:
     pruebas["modelo"] = _modelo
     if settings.CLAMAV:
         pruebas["antivirus"] = _antivirus
+    if settings.ALMACEN_S3_URL:
+        pruebas["almacen"] = _almacen
     estado = {}
     for nombre, prueba in pruebas.items():
         try:
@@ -82,7 +94,7 @@ def _linea(nombre: str, valor, **etiquetas) -> str:
 
 def metricas() -> str:
     """Formato de texto de Prometheus. Los contadores son totales desde el principio, como pide Prometheus."""
-    from trabajos.models import Consumo, Documento, Trabajo
+    from trabajos.models import Consumo, Contenido, Documento, ObjetoPorBorrar, Trabajo
 
     lineas = []
 
@@ -163,6 +175,22 @@ def metricas() -> str:
         "counter",
         "Documentos fallidos, por código de error.",
         [({"error": f["error"]}, f["n"]) for f in fallidos],
+    )
+    guardado = Contenido.objects.aggregate(
+        bd=Sum("tamano", filter=Q(clave__isnull=True), default=0),
+        almacen=Sum("tamano", filter=Q(clave__isnull=False), default=0),
+    )
+    metrica(
+        "anonimizador_contenido_bytes",
+        "gauge",
+        "Tamaño cifrado del contenido de los documentos, en la base de datos o en el almacén de objetos.",
+        [({"sitio": sitio}, n) for sitio, n in guardado.items()],
+    )
+    metrica(
+        "anonimizador_almacen_por_borrar",
+        "gauge",
+        "Objetos del almacén cuyo contenido se ha borrado y que aún no se han borrado de él.",
+        [({}, ObjetoPorBorrar.objects.count())],
     )
     lineas.extend(_comunes())
     return "\n".join(lineas) + "\n"
