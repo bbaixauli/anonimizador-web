@@ -28,7 +28,5 @@ COPY . .
 RUN CLAVE_SECRETA=construccion python manage.py collectstatic --noinput
 USER app
 EXPOSE 8000
-# Con hilos, las subidas grandes no dejan esperando a las demás peticiones, como la consulta del progreso.
-# El plazo cubre la recepción de un lote grande por una red lenta. Se puede cambiar con GUNICORN_CMD_ARGS en el
-# entorno, por ejemplo "--workers=5 --threads=16".
-CMD ["gunicorn", "configuracion.wsgi", "--bind=0.0.0.0:8000", "--workers=3", "--worker-class=gthread", "--threads=8", "--timeout=300", "--worker-tmp-dir=/dev/shm", "--access-logfile=-"]
+# Procesos, hilos y plazos en gunicorn.conf.py; se cambian con GUNICORN_CMD_ARGS.
+CMD ["gunicorn", "configuracion.wsgi"]
