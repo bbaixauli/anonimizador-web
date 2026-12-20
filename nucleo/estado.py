@@ -192,7 +192,7 @@ def _resumen(nombre: str, ayuda: str, pares: dict[str, tuple[float, int]], **eti
 
 def _comunes() -> list[str]:
     """Las métricas que suman todos los procesos en Redis (ver `nucleo.contadores`) y las colas de Celery."""
-    from . import contadores
+    from . import contadores, semaforo
 
     lineas = []
     try:
@@ -208,6 +208,10 @@ def _comunes() -> list[str]:
         ]
     except redis.RedisError as e:
         log.warning("no se puede leer la longitud de las colas: %s", type(e).__name__)
+    lineas += _cabecera(
+        "anonimizador_modelo_peticiones_en_curso", "gauge", "Peticiones a LiteLLM en curso, si se limitan."
+    )
+    lineas.append(_linea("anonimizador_modelo_peticiones_en_curso", semaforo.ocupados("litellm")))
     modelo = _pares(contadores.leer("modelo"))
     turno = modelo.pop("turno", None)
     lineas += _cabecera(

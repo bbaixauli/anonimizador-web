@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from contextlib import contextmanager
 
 import httpx
 from django.conf import settings
@@ -9,10 +10,51 @@ from django.conf import settings
 from motor import red
 from motor.deteccion import Deteccion
 from motor.llm import DetectorLLM, ErrorLLM, Modelo, Uso, parametros
+from nucleo import contadores, semaforo
 
 from .errores import ErrorProceso
 
 log = logging.getLogger(__name__)
+SEMAFORO = "litellm"  # la detección y la visión van al mismo servidor
+ESPERA_TURNO = 600  # segundos como mucho esperando a que quede libre una petición
+
+
+def _turno(espera: float, simultaneas: int):
+    """Limita las peticiones simultáneas a LiteLLM en toda la instalación, sumando todos los workers."""
+
+    @contextmanager
+    def turno():
+        # El puesto vence si el proceso muere: después de lo más que puede tardar la petición (hasta 3
+        # formatos de respuesta, si el servidor rechaza los primeros), con margen.
+        try:
+            with semaforo.puesto(
+                SEMAFORO, simultaneas, plazo=espera * 3 + 30, espera=ESPERA_TURNO
+            ) as esperado:
+                if simultaneas:
+                    contadores.medir("modelo", "turno", esperado)
+                yield
+        except semaforo.SinPuesto:
+            raise ErrorLLM("sin turno para el modelo: hay demasiadas peticiones en curso", pasajero=True,
+                           conexion=True) from None  # fmt: skip
+
+    return turno
+
+
+def modelo(cliente: httpx.Client, uso: str, nombre: str, p: dict, adicionales: dict | None) -> Modelo:
+    """Modelo con el límite de peticiones de la instalación y las métricas. `uso`: deteccion o vision."""
+
+    def anotar(resultado: str, segundos: float) -> None:
+        contadores.sumar("modelo", {f"{uso}:{resultado}:n": 1, f"{uso}:{resultado}:segundos": segundos})
+
+    return Modelo(
+        cliente,
+        nombre,
+        intentos=p["intentos"],
+        parametros=parametros(adicionales),
+        # Como el resto de la configuración del modelo, la de cada trabajo se fija al enviarlo.
+        turno=_turno(p["espera"], p.get("simultaneas", 0)),
+        anotar=anotar,
+    )
 
 
 def cliente(espera: float) -> httpx.Client:
@@ -43,7 +85,7 @@ def detectar(
         raise ErrorProceso("modelo_sin_configurar")
     with cliente(p["espera"]) as c:
         detector = DetectorLLM(
-            Modelo(c, p["deteccion"], intentos=p["intentos"], parametros=parametros(p.get("adicionales"))),
+            modelo(c, "deteccion", p["deteccion"], p, p.get("adicionales")),
             tamano=p["fragmento"],
             solape=min(200, p["fragmento"] // 4),
             infotipos=infotipos,

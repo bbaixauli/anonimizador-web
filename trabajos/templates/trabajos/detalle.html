@@ -4,7 +4,7 @@
 {% block contenido %}
 {% if pasos %}{% include "asistente/pasos.html" %}{% endif %}
 <h1>{{ trabajo.get_tipo_display }} {% blocktranslate with fecha=trabajo.creado|date:"j \d\e F, H:i" %}del {{ fecha }}{% endblocktranslate %}</h1>
-<div id="proceso" data-anuncio="{{ trabajo.get_estado_display }}"{% if trabajo.activo %} hx-get="{% url 'trabajo' trabajo.pk %}" hx-trigger="every 2s" hx-select="#proceso" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1"}'{% endif %}>
+<div id="proceso" data-anuncio="{{ trabajo.get_estado_display }}"{% if trabajo.activo %} hx-get="{% url 'trabajo' trabajo.pk %}" hx-trigger="every {{ sondeo.espera }}s" hx-select="#proceso" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1", "X-Sondeo-Huella": "{{ sondeo.huella }}", "X-Sondeo-Espera": "{{ sondeo.espera }}"}'{% endif %}>
 <p class="estado-trabajo"><span class="estado" data-estado="{{ trabajo.estado }}">{{ trabajo.get_estado_display }}</span></p>
 {% if trabajo.activo %}
 <div class="panel en-proceso">

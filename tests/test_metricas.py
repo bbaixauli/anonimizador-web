@@ -71,5 +71,6 @@ def test_las_metricas_incluyen_las_comunes():
         "anonimizador_validacion_segundos_sum 1.25",
         'anonimizador_ficheros_rechazados_total{motivo="virus"} 1',
         'anonimizador_cola_mensajes{cola="entrada"} 0',
+        "anonimizador_modelo_peticiones_en_curso 0",
     ):
         assert linea in texto.splitlines(), linea

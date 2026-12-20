@@ -24,7 +24,7 @@
   {% include "tabla/conservar.html" %}
   <div class="acciones"><button class="secundario">{% translate "Filtrar" %}</button></div>
 </form>
-<div id="lista" data-anuncio="{% if activos %}{% translate 'Hay trabajos en proceso' %}{% else %}{% translate 'No queda ningún trabajo en proceso' %}{% endif %}"{% if activos %} hx-get="{{ request.get_full_path }}" hx-trigger="every 3s" hx-select="#lista" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1"}'{% endif %}>
+<div id="lista" data-anuncio="{% if activos %}{% translate 'Hay trabajos en proceso' %}{% else %}{% translate 'No queda ningún trabajo en proceso' %}{% endif %}"{% if activos %} hx-get="{{ request.get_full_path }}" hx-trigger="every {{ sondeo.espera }}s" hx-select="#lista" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1", "X-Sondeo-Huella": "{{ sondeo.huella }}", "X-Sondeo-Espera": "{{ sondeo.espera }}"}'{% endif %}>
 {% if pagina.object_list %}
 <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-lista">
 <table>

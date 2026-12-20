@@ -19,6 +19,7 @@ from motor.aislado import Limite, ejecutar
 from motor.formatos import FORMATOS
 from motor.limpieza import nombre_de_salida
 from nucleo.asistente import estados
+from nucleo.sondeo import sondeo
 from nucleo.tablas import Columna, Tabla
 from usuarios.roles import Permiso
 
@@ -139,6 +140,7 @@ def mis_trabajos(request):
         "estado": estado,
         "tipo": tipo,
         "activos": any(t.activo for t in pagina),
+        "sondeo": sondeo(request, [(t.pk, t.estado, t.progreso) for t in pagina]),
         "nuevos": [(t, avisos.resultado(t)) for t in avisos.sin_ver(request.user)[:5]],
     }
     return render(request, "trabajos/lista.html", contexto)
@@ -212,6 +214,7 @@ def detalle(request, pk):
         "tabla_hasta": tabla_hasta,
         "datos": _recuento(documentos, nombres),
         "con_restantes": any(d.restantes for d in documentos),
+        "sondeo": sondeo(request, (t.estado, [(d.estado, d.progreso) for d in documentos])),
     }
     asistente = ASISTENTES.get(t.tipo)
     if t.estado == Trabajo.Estado.BORRADOR:

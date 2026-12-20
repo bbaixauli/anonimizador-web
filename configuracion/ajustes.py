@@ -94,6 +94,9 @@ DATABASES = {
         "USER": os.environ.get("POSTGRES_USER", "anonimizador"),
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
         "OPTIONS": {"connect_timeout": 5},
+        # Cada proceso (o hilo de gunicorn) reutiliza su conexión entre peticiones, en vez de abrir una cada vez.
+        "CONN_MAX_AGE": int(os.environ.get("CONEXION_BD_SEGUNDOS", "60")),
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
