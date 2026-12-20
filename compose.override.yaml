@@ -6,6 +6,9 @@ x-desarrollo: &desarrollo
     CLAVE_SECRETA: ${CLAVE_SECRETA:-solo-desarrollo}
     CLAVES_CIFRADO: ${CLAVES_CIFRADO:-solo-desarrollo-sin-ningun-valor-real}
     POSTGRES_PASSWORD: ${POSTGRES_CLAVE_APP:-desarrollo}
+    ALMACEN_S3_URL: ${ALMACEN_S3_URL-http://rustfs:9000}
+    ALMACEN_S3_CLAVE: ${ALMACEN_S3_CLAVE:-desarrollo}
+    ALMACEN_S3_SECRETO: ${ALMACEN_S3_SECRETO:-solo-desarrollo}
   volumes: [".:/app:ro", "subidas:/subidas"]
 
 services:
@@ -53,6 +56,15 @@ services:
 
   redis:
     ports: ["127.0.0.1:${PUERTO_REDIS:-6379}:6379"]
+    networks: [datos, exterior]
+
+  # En desarrollo siempre está, para probar el almacén de objetos. ALMACEN_S3_URL= en `.env` lo deja sin usar.
+  rustfs:
+    profiles: !reset []
+    environment:
+      RUSTFS_ACCESS_KEY: ${ALMACEN_S3_CLAVE:-desarrollo}
+      RUSTFS_SECRET_KEY: ${ALMACEN_S3_SECRETO:-solo-desarrollo}
+    ports: ["127.0.0.1:${PUERTO_RUSTFS:-9000}:9000"]
     networks: [datos, exterior]
 
   ldap:

@@ -23,6 +23,12 @@ os.environ |= {
     "LDAP_GRUPOS_CORRESPONDENCIAS": "cn=anonimizador-correspondencias,ou=grupos,dc=ejemplo,dc=test",
 }
 
+# El contenido va a PostgreSQL salvo que se indique ALMACEN_S3_URL: con la del RustFS de compose.override.yaml
+# (http://127.0.0.1:9000, ALMACEN_S3_CLAVE=desarrollo, ALMACEN_S3_SECRETO=solo-desarrollo) se pueden pasar todos
+# los tests con el almacén de objetos. Los de tests/test_almacen.py lo usan siempre.
+os.environ.setdefault("ALMACEN_S3_URL", "")
+os.environ.setdefault("ALMACEN_S3_BUCKET", "pruebas")
+
 from .ajustes import *
 
 STORAGES = {

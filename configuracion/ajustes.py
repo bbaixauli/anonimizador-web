@@ -62,6 +62,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "auditoria.denegados.RegistrarDenegados",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "trabajos.almacen.Fallos",
 ]
 
 ROOT_URLCONF = "configuracion.urls"
@@ -225,6 +226,19 @@ CERTIFICADO_CA = os.environ.get("CERTIFICADO_CA", "").strip()
 if CERTIFICADO_CA and not Path(CERTIFICADO_CA).is_file():
     raise ImproperlyConfigured(f"CERTIFICADO_CA no es un fichero: {CERTIFICADO_CA}")
 
+# Almacenamiento de objetos compatible con S3 (RustFS, MinIO, Ceph...) para el contenido cifrado de los
+# documentos. Vacío: se guarda en PostgreSQL. El bucket no debe tener versionado ni bloqueo de objetos, para que
+# lo borrado se borre de verdad (`manage.py preparar_almacen` lo comprueba).
+ALMACEN_S3_URL = os.environ.get("ALMACEN_S3_URL", "").strip().rstrip("/")
+ALMACEN_S3_BUCKET = os.environ.get("ALMACEN_S3_BUCKET", "").strip() or "anonimizador"
+ALMACEN_S3_CLAVE = os.environ.get("ALMACEN_S3_CLAVE", "").strip()
+ALMACEN_S3_SECRETO = os.environ.get("ALMACEN_S3_SECRETO", "").strip()
+ALMACEN_S3_REGION = os.environ.get("ALMACEN_S3_REGION", "").strip() or "us-east-1"
+if ALMACEN_S3_URL and not (ALMACEN_S3_CLAVE and ALMACEN_S3_SECRETO):
+    raise ImproperlyConfigured("ALMACEN_S3_URL necesita ALMACEN_S3_CLAVE y ALMACEN_S3_SECRETO")
+if ALMACEN_S3_URL and not ALMACEN_S3_URL.startswith(("http://", "https://")):
+    raise ImproperlyConfigured("ALMACEN_S3_URL debe empezar por http:// o https://")
+
 EMAIL_HOST = os.environ.get("SMTP_SERVIDOR", "")
 EMAIL_HOST_USER = os.environ.get("SMTP_USUARIO", "")
 EMAIL_HOST_PASSWORD = os.environ.get("SMTP_CLAVE", "")
@@ -263,6 +277,7 @@ CELERY_BEAT_SCHEDULE = {
     "caducar_correspondencias": {"task": "trabajos.tareas.caducar_correspondencias", "schedule": 3600},
     "caducar_trabajos": {"task": "trabajos.tareas.caducar_trabajos", "schedule": 600},
     "limpiar_temporales": {"task": "trabajos.tareas.limpiar_temporales", "schedule": 3600},
+    "vaciar_papelera": {"task": "trabajos.tareas.vaciar_papelera", "schedule": 60},
 }
 
 # --- Seguridad: fuera de desarrollo se exige HTTPS, que termina en el proxy de la organización

@@ -21,12 +21,13 @@ from auditoria.registro import registrar
 from nucleo import contadores
 from nucleo import estado as supervision
 
-from . import avisos, consumo, restantes, subida, tiempos
+from . import almacen, avisos, consumo, restantes, subida, tiempos
 from .errores import Cancelado, ErrorProceso
-from .models import Consumo, Contenido, Correspondencias, Documento, Trabajo
+from .models import Consumo, Contenido, Correspondencias, Documento, ObjetoPorBorrar, Trabajo
 from .procesadores import PROCESADORES
 
 log = logging.getLogger(__name__)
+RETRASO_PAPELERA = timedelta(hours=1)
 INTENTOS = 3
 LATIDO = 20  # segundos entre señales de vida
 SIN_VIDA = timedelta(minutes=2)
@@ -65,10 +66,17 @@ def validar(pk: str) -> None:
     try:
         datos = documento.abrir(Contenido.Tipo.ORIGINAL)
         if datos is None:
-            return
+            raise almacen.ContenidoPerdido
         paginas = subida.comprobar(datos, documento.formato)
     except subida.Rechazo as r:
         rechazo = r
+    except almacen.ErrorAlmacen as e:
+        # Se queda tomado: `recuperar` lo vuelve a pedir cuando pase SIN_TOMAR.
+        log.warning("no se puede leer el documento %s del almacén: %s", pk, e)
+        return
+    except almacen.ContenidoPerdido:
+        log.warning("falta el original del documento %s", pk)
+        rechazo = subida.Rechazo("interno")
     except Exception:
         log.exception("error inesperado al comprobar el documento %s", pk)
         rechazo = subida.Rechazo("interno")
@@ -195,6 +203,12 @@ def procesar(pk: str) -> None:
     except ErrorProceso as e:
         log.warning("falla el documento %s: %s", pk, e.codigo)
         _fallar(vigente, e.codigo, reintentable=e.reintentable)
+    except almacen.ErrorAlmacen as e:
+        log.warning("falla el documento %s: el almacén no responde: %s", pk, e)
+        _fallar(vigente, "almacen_no_disponible", reintentable=True)
+    except almacen.ContenidoPerdido:
+        log.warning("falla el documento %s: falta su contenido en el almacén", pk)
+        _fallar(vigente, "contenido_perdido", reintentable=False)
     except Exception:
         log.exception("error inesperado en el documento %s", pk)
         _fallar(vigente, "interno", reintentable=False)
@@ -324,6 +338,21 @@ def caducar_trabajos() -> None:
         registrar(Operacion.CADUCAR_TRABAJOS, Resultado.ERROR, registros=fallos, motivo="borrado_fallido")
 
 
+@shared_task
+def vaciar_papelera() -> None:
+    """Borra del almacén los objetos de los contenidos borrados o sustituidos. Si no se puede, se reintenta en
+    la siguiente ejecución, y se avisa si alguno lleva pendiente más de una hora."""
+    if not ObjetoPorBorrar.objects.exists():
+        return
+    _, pendientes = almacen.vaciar_papelera()
+    if pendientes:
+        retraso = (
+            timezone.now() - ObjetoPorBorrar.objects.order_by("fecha").values_list("fecha", flat=True)[0]
+        )
+        if retraso > RETRASO_PAPELERA:
+            log.error("ALERTA: %d objetos del almacén llevan más de una hora sin poder borrarse", pendientes)
+
+
 def _ficheros_abandonados(carpeta: Path, antiguedad: timedelta) -> list[Path]:
     """Ficheros temporales de subidas que Django no llegó a borrar, por ejemplo si se cortó el proceso."""
     limite = time.time() - antiguedad.total_seconds()
@@ -333,7 +362,8 @@ def _ficheros_abandonados(carpeta: Path, antiguedad: timedelta) -> list[Path]:
 @shared_task
 def limpiar_temporales() -> None:
     """Borra lo que debería haberse borrado ya: contenidos temporales de documentos acabados, reservas de
-    consumo de documentos que ya no existen y ficheros de subidas abandonados."""
+    consumo de documentos que ya no existen, ficheros de subidas abandonados y objetos del almacén sin contenido
+    que los use."""
     temporales = (
         Contenido.objects.filter(tipo__in=Contenido.TEMPORALES)
         .exclude(documento__estado__in=Documento.PENDIENTES)
@@ -346,6 +376,12 @@ def limpiar_temporales() -> None:
         .update(estado=Consumo.Estado.ANULADO)
     )
     ficheros, fallos = 0, 0
+    try:
+        huerfanos = almacen.borrar_huerfanos()
+    except almacen.ErrorAlmacen as e:
+        huerfanos = 0
+        fallos += 1
+        log.error("ALERTA: no se pueden revisar los objetos huérfanos del almacén: %s", e)
     carpeta = Path(settings.FILE_UPLOAD_TEMP_DIR or tempfile.gettempdir())
     for f in _ficheros_abandonados(carpeta, timedelta(hours=1)):
         try:
@@ -354,7 +390,7 @@ def limpiar_temporales() -> None:
         except OSError as e:
             fallos += 1
             log.error("ALERTA: no se puede borrar un fichero temporal: %s", type(e).__name__)
-    if contenidos or reservas or ficheros:
-        registrar(Operacion.LIMPIAR_TEMPORALES, registros=contenidos + reservas + ficheros)
+    if contenidos or reservas or ficheros or huerfanos:
+        registrar(Operacion.LIMPIAR_TEMPORALES, registros=contenidos + reservas + ficheros + huerfanos)
     if fallos:
         registrar(Operacion.LIMPIAR_TEMPORALES, Resultado.ERROR, registros=fallos, motivo="borrado_fallido")

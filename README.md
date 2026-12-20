@@ -133,13 +133,14 @@ Los plazos se cambian en «Configuración → Retención»:
 | Auditoría | 730 días (por defecto), con `caducar_auditoria` |
 | Consumo | Se conserva: solo contiene cifras |
 
-Cada persona puede borrar sus trabajos antes de que caduquen. Las tareas periódicas `caducar_trabajos` (cada 10 minutos), `caducar_correspondencias` y `limpiar_temporales` (cada hora) hacen el resto. La última borra los contenidos temporales que hayan quedado tras un corte, las reservas de consumo huérfanas y los ficheros de subida abandonados en `CARPETA_TEMPORAL`. Todo borrado queda en la auditoría. Si alguno falla, se registra un error en la auditoría y una línea `ALERTA` en el log, que conviene vigilar.
+Cada persona puede borrar sus trabajos antes de que caduquen. Las tareas periódicas `caducar_trabajos` (cada 10 minutos), `caducar_correspondencias` y `limpiar_temporales` (cada hora) hacen el resto. La última borra los contenidos temporales que hayan quedado tras un corte, las reservas de consumo huérfanas, los ficheros de subida abandonados en `CARPETA_TEMPORAL` y los objetos sin uso del almacenamiento de objetos, si se usa. Con almacenamiento de objetos, `vaciar_papelera` borra cada minuto los objetos del contenido borrado. Todo borrado queda en la auditoría. Si alguno falla, se registra un error en la auditoría y una línea `ALERTA` en el log, que conviene vigilar.
 
 **Copias de seguridad.** Los contenidos se guardan cifrados con `CLAVES_CIFRADO`, pero una copia de la base de datos conserva los resultados y las tablas de correspondencias que había al hacerla. Por eso:
 
 - Guarda las claves de cifrado aparte de las copias. Sin ellas, la copia no permite leer ningún contenido.
 - Conserva las copias el menor tiempo posible. Si se puede, no más que las tablas de correspondencias (30 días).
 - Si las copias solo deben servir para recuperar la configuración, la auditoría y los catálogos, excluye las tablas `trabajos_contenido` y `trabajos_correspondencias`.
+- Con almacenamiento de objetos (`ALMACEN_S3_URL`, ver [docs/despliegue.md](docs/despliegue.md#almacenamiento-de-objetos)), el contenido de los documentos no está en la base de datos ni en sus copias. No copies el bucket.
 - Tras restaurar una copia, ejecuta `python manage.py shell -c "from trabajos.tareas import caducar_trabajos, caducar_correspondencias; caducar_trabajos(); caducar_correspondencias()"` para borrar lo que ya había caducado.
 
 ### API

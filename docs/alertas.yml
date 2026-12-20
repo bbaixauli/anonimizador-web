@@ -60,6 +60,14 @@ groups:
         annotations:
           summary: "Se acumulan ficheros por comprobar: aumenta VALIDACIONES_SIMULTANEAS"
 
+      - alert: AnonimizadorAlmacenSinBorrar
+        # Contenido borrado cuyos objetos siguen en el almacenamiento: no responde o rechaza el borrado.
+        expr: anonimizador_almacen_por_borrar > 0
+        for: 30m
+        labels: { severity: critical }
+        annotations:
+          summary: "El almacenamiento de objetos no borra los documentos borrados"
+
       - alert: AnonimizadorModeloNoResponde
         expr: increase(anonimizador_documentos_fallidos_total{error=~"modelo_no_disponible|modelo_respuesta|modelo_rechaza"}[30m]) > 0
         labels: { severity: warning }

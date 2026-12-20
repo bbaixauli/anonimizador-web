@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 dependencies = [
+    "boto3>=1.40",
     "celery[redis]>=5.7.0",
     "cryptography>=51.0.1",
     "django>=5.2,<5.3",

@@ -37,6 +37,8 @@ MENSAJES = {
     "limite_superado": "Se supera un límite de uso. No se ha creado el lote.",
     "lote_en_proceso": "El lote todavía se está procesando.",
     "sin_resultados": "Ningún documento del lote ha superado la verificación.",
+    "almacen_no_disponible": "El almacenamiento de documentos no responde. Vuelve a intentarlo más tarde.",
+    "contenido_perdido": "El contenido ya no está disponible.",
     "idempotencia_no_valida": "La cabecera «Idempotency-Key» admite hasta 100 caracteres visibles.",
 }
 
