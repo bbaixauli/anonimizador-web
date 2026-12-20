@@ -102,4 +102,5 @@ docker compose -f compose.yaml run --rm migrar python manage.py caducar_auditori
 | Cada documento tarda minutos | El modelo de detección razona | «Comprobar la conexión» en «Configuración → Modelo de lenguaje» propone los parámetros adicionales que lo quitan, o elige otro modelo |
 | No se acepta ningún fichero | El antivirus está configurado y no responde | Revisa el servicio `clamav`. Tarda varios minutos en arrancar |
 | Una persona no ve una opción | Le falta el rol | Añádela al grupo del directorio. El cambio se aplica la próxima vez que entre |
-| Aparece «ALERTA» en el log | No se ha podido borrar algo caducado | Se reintenta solo. Si se repite, revisa la base de datos |
+| Aparece «ALERTA» en el log | No se ha podido borrar algo caducado | Se reintenta solo. Si se repite, revisa la base de datos y, si se usa, el almacenamiento de objetos |
+| «Servicio no disponible» al subir o descargar | El almacenamiento de objetos no responde | `/salud/servicios/` indicará `almacen: false`: revisa el servicio `rustfs` o el almacenamiento de la organización. Los documentos en proceso se reintentan solos |

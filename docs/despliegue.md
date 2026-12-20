@@ -189,11 +189,43 @@ Si la organización ya tiene un proxy o un balanceador, omite `--profile proxy` 
 
 Para renovar el certificado, sustituye los ficheros y ejecuta `docker compose -f compose.yaml --profile proxy restart proxy`.
 
+### Almacenamiento de objetos
+
+Por defecto, el contenido cifrado de los documentos (originales, resultados y lo que hay entre medias) se guarda en PostgreSQL. Con lotes grandes, eso hace crecer mucho la base de datos, sus copias y el tiempo de restaurarlas. Para evitarlo se puede guardar en un almacenamiento de objetos compatible con S3. En la base de datos queda solo una referencia a cada objeto; las tablas de correspondencias, la auditoría y la configuración siguen en PostgreSQL.
+
+Hay dos formas:
+
+- **RustFS en el mismo servidor**, incluido en el `compose.yaml` con el perfil `almacen`. Basta para una instalación de un solo servidor. En `.env`:
+
+  ```sh
+  ALMACEN_S3_URL=http://rustfs:9000
+  ALMACEN_S3_CLAVE=anonimizador
+  ALMACEN_S3_SECRETO=<openssl rand -hex 32>
+  ```
+
+  Y arranca con los dos perfiles: `docker compose -f compose.yaml --profile proxy --profile almacen up --build --detach --wait`. RustFS está en la red interna, sin puertos publicados, y guarda los datos en el volumen `rustfs`.
+
+- **Un almacenamiento de la organización** (RustFS, MinIO, Ceph, NetApp StorageGRID…). Indica su dirección en `ALMACEN_S3_URL`, con `https://`: la conexión sale de la red interna. Si su certificado lo firma la autoridad de la organización, indícala en `CERTIFICADO_CA`. Se usan direcciones de tipo ruta (`https://servidor/bucket/objeto`).
+
+Requisitos del bucket (`ALMACEN_S3_BUCKET`, por defecto `anonimizador`):
+
+- **Sin versionado y sin bloqueo de objetos.** Con ellos, lo que la aplicación borra seguiría guardado. La aplicación no arranca si los detecta.
+- **Solo para esta aplicación.** Lo que no esté en la base de datos se borra (ver más abajo).
+- La cuenta necesita leer, escribir, listar y borrar objetos en el bucket. Al migrar, `preparar_almacen` crea el bucket si no existe y le pone una regla que borra todo objeto de más de 32 días (más que la retención máxima de un resultado), por si algo se escapara del borrado normal. Si la cuenta no puede crear el bucket ni cambiar su ciclo de vida, haz tú esas dos cosas y dale permiso para consultar su configuración.
+
+Los objetos van cifrados por la aplicación, con las mismas `CLAVES_CIFRADO`, y con un nombre aleatorio que no dice de qué documento son: quien acceda al bucket no puede leerlos. No hace falta cifrado del lado del servidor, aunque se puede activar.
+
+**Cómo se borra.** Al borrar un contenido (porque termina, caduca o la persona lo borra), la base de datos apunta su objeto en una papelera, en la misma transacción. La tarea `vaciar_papelera` los borra del almacén cada minuto. Si el almacén no responde, se reintenta, y si un objeto lleva más de una hora pendiente aparece una línea `ALERTA` en el log. Cada hora, `limpiar_temporales` borra también los objetos que no estén en la base de datos, como los que se subieron en una operación que no llegó a terminar.
+
+**Si el almacén no responde**, no se pueden subir ni descargar documentos: la web muestra «Servicio no disponible» (503) y la API responde 503 con el código `almacen_no_disponible`. Los documentos que se estén procesando vuelven a la cola y se reintentan. Al volver, todo sigue donde estaba.
+
+**Activarlo en una instalación en uso.** El contenido que ya existe se queda en PostgreSQL hasta que caduque; el nuevo va al almacén. No hace falta migrar nada. No quites `ALMACEN_S3_URL` mientras haya contenido en el almacén: no se podría leer hasta que la vuelvas a poner. La métrica `anonimizador_contenido_bytes` indica cuánto hay en cada sitio.
+
 ### Seguridad de los contenedores
 
 - Todos los contenedores de la aplicación y el proxy funcionan sin privilegios: sin capacidades (`cap_drop: ALL`), sin poder ganar privilegios (`no-new-privileges`) y con el sistema de ficheros de solo lectura.
 - La aplicación funciona con un usuario sin privilegios (uid 10001).
-- PostgreSQL y Redis están en una red interna, sin salida al exterior, y no publican ningún puerto.
+- PostgreSQL, Redis y RustFS están en una red interna, sin salida al exterior, y no publican ningún puerto. RustFS también funciona sin capacidades y con el sistema de ficheros de solo lectura, con la consola web desactivada.
 - La aplicación se conecta a la base de datos con una cuenta que no puede modificar ni borrar la auditoría.
 
 ## Actualización
@@ -215,6 +247,8 @@ Reconstruye la imagen (`--build --pull`) al menos una vez al mes, aunque no camb
 ## Copias de seguridad
 
 Solo hace falta copiar la base de datos. Redis contiene la cola, que la aplicación reconstruye sola. Los secretos de `.env` no forman parte de la copia.
+
+Si se usa almacenamiento de objetos, **no se copia el bucket**: solo contiene documentos que caducan en horas o días, y una copia los conservaría más de lo previsto. Tampoco actives en él el versionado ni la replicación con retención. Una copia restaurada puede apuntar a objetos que ya se han borrado: esos documentos se tratan como caducados («El contenido del documento ya no está disponible»), sin afectar al resto.
 
 ```sh
 ./docker/copias/copiar.sh /ruta/de/las/copias     # crea anonimizador-AAAAMMDD-HHMMSS.dump
@@ -266,7 +300,8 @@ Las dos últimas solo responden con la cabecera `Authorization: Bearer <TOKEN_SU
 - las tareas: el planificador y algún worker han funcionado en los últimos 3 minutos;
 - que quede al menos 1 GB libre en la carpeta temporal;
 - que el modelo esté configurado;
-- el antivirus, si se usa.
+- el antivirus, si se usa;
+- el almacenamiento de objetos, si se usa.
 
 No muestra el motivo de un fallo, que va al log.
 
@@ -294,6 +329,8 @@ Todas son cifras: no incluyen contenido, nombres de fichero ni nombres de person
 | `anonimizador_modelo_turno_segundos` | summary | Espera hasta que queda libre una petición a LiteLLM, si se limitan las simultáneas |
 | `anonimizador_validacion_segundos` | summary | Duración de la comprobación de cada fichero subido (antivirus y análisis aislado) |
 | `anonimizador_ficheros_rechazados_total{motivo}` | counter | Ficheros rechazados al comprobarlos, por motivo |
+| `anonimizador_contenido_bytes{sitio}` | gauge | Tamaño cifrado del contenido de los documentos, en la base de datos (`bd`) o en el almacenamiento de objetos (`almacen`) |
+| `anonimizador_almacen_por_borrar` | gauge | Objetos del almacenamiento cuyo contenido se ha borrado y que todavía no se han borrado de él. Debe volver a 0 en un minuto |
 
 Un resumen (`summary`) publica la suma (`_sum`) y el número (`_count`): la media de un periodo es `rate(…_sum[5m]) / rate(…_count[5m])`. Los contadores que suman varios procesos (los resúmenes, las peticiones al modelo y los rechazos) se guardan en Redis: si se vacía, vuelven a empezar, como al reiniciar cualquier contador de Prometheus.
 
@@ -316,7 +353,8 @@ Las reglas de [alertas.yml](alertas.yml) avisan de:
 - más de un 10 % de documentos fallidos en una hora;
 - documentos que no superan la verificación, si está configurada para no entregarlos. Con la opción por defecto se entregan con el aviso `datos_restantes` y no cuentan como fallidos;
 - LiteLLM rechaza peticiones por exceso (429): conviene limitar las simultáneas (ver «Capacidad»);
-- la comprobación de los ficheros subidos se acumula.
+- la comprobación de los ficheros subidos se acumula;
+- el almacenamiento de objetos no consigue borrar lo que debe.
 
 Además, vigila en el log las líneas con `ALERTA`, que indican un borrado que ha fallado (ver el README), y los avisos de LDAP sin cifrar.
 

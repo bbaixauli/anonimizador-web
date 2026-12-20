@@ -38,22 +38,24 @@ flowchart LR
     W -->|solo identificadores| R[(Redis)]
     R --> T[Worker]
     T -->|contenido cifrado| B
+    W -.->|contenido cifrado, opcional| O[(Almacenamiento de objetos)]
+    T -.-> O
     T -->|texto y, opcionalmente, imágenes| M[LiteLLM]
     M --> S[Modelo privado]
     T -->|avisos sin datos| C[Correo]
 ```
 
-Las líneas hacia LiteLLM son las únicas por las que salen de la aplicación textos sin anonimizar.
+Las líneas hacia LiteLLM son las únicas por las que salen de la aplicación textos sin anonimizar. Si se configura un almacenamiento de objetos compatible con S3 (`ALMACEN_S3_URL`), el contenido de los documentos se guarda allí en lugar de en PostgreSQL, cifrado por la aplicación antes de enviarlo.
 
 ### Datos que se conservan
 
 | Dato | Dónde | Protección | Plazo por defecto | Issue |
 | --- | --- | --- | --- | --- |
-| Original | PostgreSQL | Cifrado | Hasta terminar el proceso | #12, #22, #36 |
-| Nombre del fichero | PostgreSQL | Cifrado | Como el resultado | #22, #36 |
+| Original | PostgreSQL o almacenamiento de objetos | Cifrado | Hasta terminar el proceso | #12, #22, #36 |
+| Nombre del fichero | PostgreSQL o almacenamiento de objetos | Cifrado | Como el resultado | #22, #36 |
 | Fichero mientras se sube | `/tmp` del contenedor, en memoria (tmpfs) | Sin cifrar, solo durante la petición | Segundos | #22 |
-| Detecciones | PostgreSQL | Cifrado | Hasta terminar el proceso | #12, #36 |
-| Resultado | PostgreSQL | Cifrado | 24 horas | #12, #36 |
+| Detecciones | PostgreSQL o almacenamiento de objetos | Cifrado | Hasta terminar el proceso | #12, #36 |
+| Resultado | PostgreSQL o almacenamiento de objetos | Cifrado | 24 horas | #12, #36 |
 | Tabla de correspondencias | PostgreSQL | Cifrado y permiso específico | 30 días | #17, #36 |
 | Cuenta: nombre, usuario, correo y roles | PostgreSQL | Acceso restringido | Mientras exista la cuenta | #6, #36 |
 | Auditoría: usuario, IP y operación | PostgreSQL | Solo inserción | 2 años | #8 |
@@ -111,7 +113,7 @@ Solo se incluyen las medidas del anexo II en las que interviene la aplicación. 
 | mp.sw.2 Aceptación y puesta en servicio | [Revisión de seguridad y accesibilidad](revision-seguridad.md), con análisis automáticos en cada cambio | #37 | Hecho. **Pendiente:** prueba de intrusión independiente y revisión manual de la accesibilidad |
 | mp.info.1 Datos personales | Este documento, la retención y el borrado automáticos, y la minimización | #11, #36 | Hecho |
 | mp.info.5 Limpieza de documentos | Se eliminan metadatos y elementos ocultos, y una verificación independiente lo comprueba antes de entregar | #3, #27, #29 | Hecho |
-| mp.info.6 Copias de seguridad | Scripts de copia y restauración. La restauración se prueba en cada cambio | #36, #37 | Hecho. La organización programa las copias y las custodia aparte de las claves |
+| mp.info.6 Copias de seguridad | Scripts de copia y restauración. La restauración se prueba en cada cambio. El almacenamiento de objetos, si se usa, no se copia: solo guarda contenido de vida corta | #36, #37, #124 | Hecho. La organización programa las copias y las custodia aparte de las claves |
 | mp.s.2 Protección de servicios web | Política de contenido, protección CSRF y validación de entradas | #5, #10 | Hecho |
 | mp.s.4 Protección frente a denegación de servicio | Límites de tamaño, uso, memoria y tiempo de proceso; reparto justo de la cola; límite de las peticiones en el proxy | #22, #34, #37 | Hecho |
 
@@ -126,6 +128,7 @@ Solo se incluyen las medidas del anexo II en las que interviene la aplicación. 
 | La persona es reconocible por el contexto | Reidentificación | Ninguna técnica: exige valoración humana | **Medio.** Hay que formar a los usuarios |
 | Se cruzan resultado y correspondencias | Se revierte la pseudonimización | Cifrado, permiso específico, caducidad y auditoría de cada descarga | Bajo |
 | Acceso a la base de datos o a una copia | Exposición de documentos | Cifrado con una clave externa y retención breve | Bajo, si la clave no se guarda con las copias |
+| Lo borrado sigue en el almacenamiento de objetos | Se conservan documentos más de lo previsto | Borrado desde una papelera en la base de datos, limpieza de huérfanos, caducidad de 32 días en el bucket, rechazo del versionado y del bloqueo de objetos, y alerta si no se borra | Bajo. La organización no debe replicarlo ni copiarlo con retención |
 | El modelo o LiteLLM conservan textos | Copia fuera de control | Lista de comprobación de este documento | Depende de la organización |
 | Un documento contiene instrucciones para el modelo | El modelo omite datos | Las reglas no dependen del modelo. Una respuesta no válida detiene el proceso | Medio para nombres y direcciones |
 | Un empleado usa la aplicación para fines ajenos | Tratamiento ilícito | Auditoría y límites de uso | Bajo |
