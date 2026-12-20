@@ -38,7 +38,7 @@ Ver «Capacidad» para dimensionar.
    chmod 600 .env
    ```
 
-   Pon en `HOSTS_PERMITIDOS` el nombre con el que se accede, en `URL_PUBLICA` la dirección completa (`https://…`) y las variables `LDAP_*` de tu directorio (ver el README).
+   Pon en `HOSTS_PERMITIDOS` el nombre con el que se accede, en `URL_PUBLICA` la dirección completa (`https://…`) y las variables `LDAP_*` de tu directorio (ver el README). Todas las variables se explican en «Variables de entorno», al final de esta guía.
 
 3. Coloca el certificado y su clave en `certificados/servidor.crt` y `certificados/servidor.key`. El certificado debe incluir la cadena intermedia. Si usas otra carpeta, indícala en `CERTIFICADOS`.
 
@@ -65,7 +65,7 @@ La aplicación solo se conecta por HTTP a LiteLLM. Si para llegar a él hay que 
 | Variable | Para qué |
 | --- | --- |
 | `HTTPS_PROXY`, `HTTP_PROXY` | Proxy de salida: `http://proxy.empresa.es:3128`. Si pide usuario, `http://usuario:clave@proxy…` |
-| `NO_PROXY` | Destinos que van directos, separados por comas: nombres (`litellm.interno`) o dominios (`.empresa.es`). Los servicios de la aplicación (`web`, `postgres`, `redis`, `clamav`, `localhost`) ya están incluidos |
+| `NO_PROXY` | Destinos que van directos, separados por comas: nombres (`litellm.interno`) o dominios (`.empresa.es`). Los servicios de la aplicación (`web`, `postgres`, `redis`, `clamav`, `rustfs`, `localhost`) ya están incluidos |
 | `CERTIFICADO_CA` | Ruta del certificado de la autoridad de la organización, en PEM. Se añade a las autoridades públicas; no las sustituye. Con ella se admiten certificados a los que les falta alguna extensión que Python exige en modo estricto, como el identificador de la clave de la autoridad, habituales en las autoridades internas; la cadena, la firma, las fechas y el nombre del servidor se siguen comprobando |
 
 Ojo: si Docker ya inyecta un proxy en los contenedores (`proxies` en `~/.docker/config.json`), las variables de `.env` lo sustituyen. Si LiteLLM es interno, inclúyelo en `NO_PROXY`.
@@ -379,7 +379,7 @@ Con la carga prevista (varios cientos de personas registradas, pocas a la vez y 
 | `VALIDACIONES_SIMULTANEAS` | Ficheros que comprueba a la vez el validador (2) | Si `anonimizador_cola_mensajes{cola="entrada"}` crece. El worker también comprueba ficheros cuando le quedan tareas libres |
 | «Configuración → Modelo de lenguaje → Peticiones simultáneas en toda la instalación» | Límite de peticiones a LiteLLM, sumando todos los documentos (0: sin límite) | Ponlo según lo que admita LiteLLM antes de aumentar `TAREAS_SIMULTANEAS`, y siempre que aparezcan respuestas `limitada`. Los documentos esperan su turno (`anonimizador_modelo_turno_segundos`) en vez de fallar. Como el resto de la configuración del modelo, vale para los trabajos que se envíen después de cambiarlo |
 | `LOTE_EN_PARALELO` | Documentos de lote de cada persona en la cola a la vez (2) | Súbelo si suele haber tareas libres |
-| `GUNICORN_CMD_ARGS` | Procesos e hilos de la aplicación web (3 × 8) | Con muchas personas a la vez: `--workers=5 --threads=16`. Cada hilo puede tener una conexión a PostgreSQL abierta |
+| `GUNICORN_CMD_ARGS` | Procesos e hilos de la aplicación web (3 × 8, en `gunicorn.conf.py`) | Con muchas personas a la vez: `--workers=5 --threads=16`. Cada hilo puede tener una conexión a PostgreSQL abierta |
 | `CONEXION_BD_SEGUNDOS` | Tiempo que cada proceso conserva su conexión a PostgreSQL (60) | 0 si se usa un agrupador de conexiones externo (PgBouncer en modo transacción) |
 
 Los ficheros subidos se guardan, mientras dura la petición, en el volumen `subidas`, en disco: deja espacio para los lotes que puedan llegar a la vez (100 × 50 MB cada uno, como mucho).
@@ -415,3 +415,81 @@ Para dimensionar:
 - **Reparto justo.** Los lotes se reparten entre las personas: cada una tiene como mucho `LOTE_EN_PARALELO` documentos en la cola (2 por defecto). Un lote grande no bloquea a las demás.
 - **Lo que más tarda** es la lectura OCR de las páginas escaneadas y la del resultado al verificarlo, que dependen de la CPU. Le siguen las peticiones al modelo, que dependen del servidor LiteLLM.
 - **Antivirus.** Si se usa, añade unos 3 GB de memoria y algo de tiempo en cada subida.
+
+## Variables de entorno
+
+Referencia de todas las variables de `.env`, en el mismo orden que [.env.example](../.env.example). Se leen al arrancar cada contenedor: un cambio se aplica con `docker compose -f compose.yaml --profile proxy up --detach`, que vuelve a crear solo los contenedores afectados. Una variable vacía equivale a no ponerla. Lo que se cambia sin reiniciar está en «Configuración», dentro de la aplicación (ver [manual-administracion.md](manual-administracion.md)).
+
+### Obligatorias
+
+| Variable | Por defecto | Para qué |
+| --- | --- | --- |
+| `CLAVE_SECRETA` | | Firma las sesiones y los formularios. `openssl rand -base64 48` |
+| `CLAVES_CIFRADO` | | Cifran los contenidos. La primera cifra; las demás, separadas por comas, solo descifran lo anterior a una renovación. `openssl rand -hex 32` |
+| `POSTGRES_PASSWORD` | | Cuenta propietaria de la base de datos: solo la usan `migrar` y `caducar_auditoria`. `openssl rand -hex 24` |
+| `POSTGRES_CLAVE_APP` | | Cuenta de la aplicación, que no puede modificar la auditoría. Distinta de la anterior |
+| `HOSTS_PERMITIDOS` | | Nombres con los que se accede, separados por comas |
+| `URL_PUBLICA` | | Dirección completa (`https://…`). Sin ella, los avisos por correo no enlazan al trabajo |
+| `LDAP_SERVIDOR`, `LDAP_STARTTLS`, `LDAP_CERTIFICADO_CA` | | Directorio y su cifrado: ver el README |
+| `LDAP_USUARIO`, `LDAP_CLAVE` | | Cuenta de solo lectura para buscar usuarios y grupos |
+| `LDAP_BASE_USUARIOS`, `LDAP_BASE_GRUPOS` | | Dónde se buscan |
+| `LDAP_GRUPOS_USUARIO`, `LDAP_GRUPOS_ADMINISTRADOR`, `LDAP_GRUPOS_AUDITOR`, `LDAP_GRUPOS_CORRESPONDENCIAS` | | Grupos que dan cada rol, separados por punto y coma |
+| `LDAP_ATRIBUTO_USUARIO`, `LDAP_FILTRO_USUARIOS`, `LDAP_FILTRO_GRUPOS`, `LDAP_GRUPOS_ANIDADOS`, `LDAP_ATRIBUTO_NOMBRE`, `LDAP_ATRIBUTO_APELLIDOS`, `LDAP_ATRIBUTO_CORREO` | OpenLDAP | Esquema del directorio. En Active Directory, `LDAP_ATRIBUTO_USUARIO=sAMAccountName` |
+| `LITELLM_BASE_URL`, `LITELLM_API_KEY` | | Servidor LiteLLM, con la ruta de la API (`…/v1`), y su clave |
+
+### Proxy TLS
+
+Ver «Proxy TLS».
+
+| Variable | Por defecto | Para qué |
+| --- | --- | --- |
+| `CERTIFICADOS` | `./certificados` | Carpeta con `servidor.crt` y `servidor.key` |
+| `PUERTO_HTTPS`, `PUERTO_HTTP` | 443, 80 | Puertos del servidor |
+| `PETICION_MAXIMA` | `5g` | Tamaño máximo de una petición: como mínimo, documentos por lote × tamaño máximo de cada fichero («Configuración → Documentos»). Si se suben esos límites sin subir este, los lotes grandes se rechazan con el error 413 |
+| `PROXIES` | 1 | Proxies delante de la aplicación, incluido el del perfil `proxy`. Cada uno debe añadir `X-Forwarded-For` |
+| `PUERTO` | 8000 | Puerto de la aplicación en `127.0.0.1`, para la supervisión o un proxy propio |
+
+### Servicios opcionales
+
+| Variable | Por defecto | Para qué |
+| --- | --- | --- |
+| `SMTP_SERVIDOR`, `SMTP_PUERTO`, `SMTP_CIFRADO`, `SMTP_USUARIO`, `SMTP_CLAVE` | | Correo de los avisos (`starttls`, `ssl` o vacío). Se activan en «Configuración → Avisos por correo» |
+| `CLAMAV` | | `servidor:puerto` de clamd (`clamav:3310` con el perfil `antivirus`). Si no responde, no se aceptan ficheros |
+| `ALMACEN_S3_URL`, `ALMACEN_S3_BUCKET`, `ALMACEN_S3_CLAVE`, `ALMACEN_S3_SECRETO`, `ALMACEN_S3_REGION` | `anonimizador`, `us-east-1` | Almacenamiento de objetos: ver «Almacenamiento de objetos» |
+| `TOKEN_SUPERVISION` | | Token de `/salud/servicios/` y `/metricas/`. Sin él, no responden. `openssl rand -hex 32` |
+
+### Red corporativa
+
+Ver «Red corporativa».
+
+| Variable | Por defecto | Para qué |
+| --- | --- | --- |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | | Proxy de salida hacia LiteLLM y destinos que no pasan por él |
+| `CERTIFICADO_CA` | | Autoridad de la organización (PEM) para LiteLLM, el proxy de salida o el almacenamiento de objetos |
+
+### Capacidad
+
+Ver «Capacidad».
+
+| Variable | Por defecto | Para qué |
+| --- | --- | --- |
+| `TAREAS_SIMULTANEAS` | 2 | Documentos que procesa a la vez el worker |
+| `VALIDACIONES_SIMULTANEAS` | 2 | Ficheros que comprueba a la vez el validador |
+| `LOTE_EN_PARALELO` | 2 | Documentos de lote de cada persona en la cola a la vez |
+| `GUNICORN_CMD_ARGS` | 3 procesos × 8 hilos | Procesos e hilos de la aplicación web, por ejemplo `--workers=5 --threads=16` (ver `gunicorn.conf.py`) |
+| `CONEXION_BD_SEGUNDOS` | 60 | Tiempo que cada proceso conserva su conexión a PostgreSQL. 0 con un agrupador de conexiones externo |
+
+### Diagnóstico y emergencia
+
+| Variable | Por defecto | Para qué |
+| --- | --- | --- |
+| `NIVEL_LOGS` | `INFO` | `DEBUG`, `INFO`, `WARNING` o `ERROR`. `DEBUG` incluye nombres de usuario y DN: solo para diagnosticar |
+| `ACCESO_LOCAL` | | `1` permite la cuenta de emergencia (ver el README). Vacíala al terminar |
+
+### Solo desarrollo
+
+| Variable | Por defecto | Para qué |
+| --- | --- | --- |
+| `PUERTO_POSTGRES`, `PUERTO_REDIS`, `PUERTO_LDAP`, `PUERTO_LDAPS`, `PUERTO_RUSTFS` | 5432, 6379, 1389, 1636, 9000 | Puertos del equipo para los servicios de `compose.override.yaml` |
+
+La integración continua comprueba que cada variable que lee la aplicación llega a sus contenedores y que este apartado y `.env.example` las recogen todas.
