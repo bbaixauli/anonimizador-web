@@ -27,7 +27,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-osd libldap-dev libsasl2-dev
       - name: LibreOffice, para abrir los resultados de Office
         run: sudo apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui
-      - run: docker compose up --build --detach --wait --wait-timeout 120 postgres redis ldap
+      - run: docker compose up --build --detach --wait --wait-timeout 120 postgres redis ldap rustfs
       - run: uv sync --locked --python 3.13
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -37,6 +37,16 @@ jobs:
       - run: uv run pytest -rs
         env:
           REQUIERE_LIBREOFFICE: "1" # aquí las pruebas con LibreOffice no se omiten
+          REQUIERE_ALMACEN: "1" # ni las del almacén de objetos
+      - name: El proceso de los documentos con el almacén de objetos
+        run: |
+          uv run python manage.py preparar_almacen
+          uv run pytest -q tests/test_api.py tests/test_trabajos.py tests/test_lote.py tests/test_revision.py tests/test_retencion.py tests/test_zip.py
+        env:
+          DJANGO_SETTINGS_MODULE: configuracion.pruebas
+          ALMACEN_S3_URL: http://127.0.0.1:9000
+          ALMACEN_S3_CLAVE: desarrollo
+          ALMACEN_S3_SECRETO: solo-desarrollo
 
   dependencias:
     name: Vulnerabilidades conocidas

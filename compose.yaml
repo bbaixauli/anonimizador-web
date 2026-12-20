@@ -27,11 +27,17 @@ x-app: &app
     # Proxy corporativo para salir a LiteLLM. Los servicios propios no pasan nunca por él.
     HTTP_PROXY: ${HTTP_PROXY:-}
     HTTPS_PROXY: ${HTTPS_PROXY:-}
-    NO_PROXY: &sin_proxy localhost,127.0.0.1,web,postgres,redis,clamav${NO_PROXY:+,}${NO_PROXY:-}
+    NO_PROXY: &sin_proxy localhost,127.0.0.1,web,postgres,redis,clamav,rustfs${NO_PROXY:+,}${NO_PROXY:-}
     http_proxy: ${HTTP_PROXY:-}
     https_proxy: ${HTTPS_PROXY:-}
     no_proxy: *sin_proxy
     CERTIFICADO_CA: ${CERTIFICADO_CA:+/etc/ca-organizacion.crt}
+    # Almacenamiento de objetos para el contenido de los documentos. Vacío: en PostgreSQL.
+    ALMACEN_S3_URL: ${ALMACEN_S3_URL:-}
+    ALMACEN_S3_BUCKET: ${ALMACEN_S3_BUCKET:-}
+    ALMACEN_S3_CLAVE: ${ALMACEN_S3_CLAVE:-}
+    ALMACEN_S3_SECRETO: ${ALMACEN_S3_SECRETO:-}
+    ALMACEN_S3_REGION: ${ALMACEN_S3_REGION:-}
     # Ficheros subidos mientras dura la petición, en disco: en /tmp ocuparían memoria. La tarea que borra los
     # abandonados se ejecuta en el worker, que también monta la carpeta.
     CARPETA_TEMPORAL: /subidas
@@ -46,7 +52,7 @@ x-app: &app
 services:
   migrar:
     <<: *app
-    command: sh -c "python manage.py migrate --noinput && python manage.py permisos_bd"
+    command: sh -c "python manage.py migrate --noinput && python manage.py permisos_bd && python manage.py preparar_almacen"
     environment:
       <<: *entorno
       POSTGRES_USER: anonimizador
@@ -55,6 +61,7 @@ services:
     restart: "no"
     depends_on:
       postgres: { condition: service_healthy }
+      rustfs: { condition: service_healthy, required: false } # solo con el perfil almacen
 
   web:
     <<: *app
@@ -153,6 +160,29 @@ services:
       timeout: 5s
       retries: 10
 
+  # Almacenamiento de objetos opcional, en el mismo servidor: `docker compose --profile almacen up -d`, con
+  # ALMACEN_S3_URL=http://rustfs:9000, ALMACEN_S3_CLAVE y ALMACEN_S3_SECRETO en `.env`. Para varios servidores o
+  # más capacidad, mejor un almacén compatible con S3 de la organización (ver docs/despliegue.md).
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    profiles: [almacen]
+    environment:
+      RUSTFS_ACCESS_KEY: ${ALMACEN_S3_CLAVE:-}
+      RUSTFS_SECRET_KEY: ${ALMACEN_S3_SECRETO:-}
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes: ["rustfs:/data"]
+    networks: [datos]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp, /logs]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://localhost:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   # Antivirus opcional: `docker compose --profile antivirus up -d` y CLAMAV=clamav:3310 en `.env`.
   # Necesita unos 3 GB de memoria y tarda unos minutos en descargar las firmas la primera vez.
   clamav:
@@ -198,6 +228,7 @@ volumes:
   postgres:
   redis:
   clamav:
+  rustfs:
   subidas:
 
 networks:
