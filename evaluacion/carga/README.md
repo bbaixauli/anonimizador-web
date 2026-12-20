@@ -29,5 +29,9 @@ Opciones:
 - `--ca`: certificado de la autoridad, si el servidor usa uno propio.
 - `--lotes`: lotes seguidos de cada persona.
 - `--personas`: cuántos tokens se usan.
+- `--tipo`: `texto` (por defecto), `escaneado` (cada página es una imagen, que se lee con OCR) o `mixto` (la mitad de cada).
+- `--tamano`: MB mínimos de cada documento, para probar ficheros grandes. Se añade una imagen de ruido diminuta, que no se comprime ni se lee.
+- `--metricas` y `--supervision`: dirección de `/metricas/` y `TOKEN_SUPERVISION`. El resumen añade la media de cada fase, la espera en la cola y la comprobación de los ficheros, y las peticiones al modelo, durante la prueba.
+- `--contenedores`: mide la memoria máxima de cada contenedor con `docker stats` (o Podman). Por defecto, los que contienen `anonimizador` en el nombre.
 
 Para variar el número de tareas en paralelo, cambia `TAREAS_SIMULTANEAS` y vuelve a arrancar el worker. La orden termina con error si algún lote no se completa entero.

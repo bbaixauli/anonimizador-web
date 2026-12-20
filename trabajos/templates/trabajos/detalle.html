@@ -4,15 +4,18 @@
 {% block contenido %}
 {% if pasos %}{% include "asistente/pasos.html" %}{% endif %}
 <h1>{{ trabajo.get_tipo_display }} {% blocktranslate with fecha=trabajo.creado|date:"j \d\e F, H:i" %}del {{ fecha }}{% endblocktranslate %}</h1>
-<div id="proceso" data-anuncio="{{ trabajo.get_estado_display }}"{% if trabajo.activo %} hx-get="{% url 'trabajo' trabajo.pk %}" hx-trigger="every 2s" hx-select="#proceso" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1"}'{% endif %}>
+<div id="proceso" data-anuncio="{{ trabajo.get_estado_display }}"{% if trabajo.activo %} hx-get="{% url 'trabajo' trabajo.pk %}" hx-trigger="every {{ sondeo.espera }}s" hx-select="#proceso" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1", "X-Sondeo-Huella": "{{ sondeo.huella }}", "X-Sondeo-Espera": "{{ sondeo.espera }}"}'{% endif %}>
 <p class="estado-trabajo"><span class="estado" data-estado="{{ trabajo.estado }}">{{ trabajo.get_estado_display }}</span></p>
 {% if trabajo.activo %}
 <div class="panel en-proceso">
-<p>{% if trabajo.estado == "en_cola" %}{% translate "El trabajo está en la cola y empezará en cuanto haya un hueco." %}{% else %}{% translate "Se están buscando y ocultando los datos personales. Según el tamaño, puede tardar unos minutos." %}{% endif %}</p>
+<p>{% if trabajo.estado == "validando" %}{% translate "Se están comprobando los ficheros con el antivirus y analizando. Después, el trabajo entrará en la cola." %}{% elif trabajo.estado == "en_cola" %}{% translate "El trabajo está en la cola y empezará en cuanto haya un hueco." %}{% else %}{% translate "Se están buscando y ocultando los datos personales. Según el tamaño, puede tardar unos minutos." %}{% endif %}</p>
 <p><progress max="100" value="{{ trabajo.progreso }}" aria-label="{% translate 'Progreso' %}"></progress> <span class="porcentaje" aria-hidden="true">{{ trabajo.progreso }} %</span></p>
 <p>{% translate "Puedes cerrar esta página: el trabajo continúa y lo encontrarás en «Mis trabajos»." %}</p>
 <form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro-secundario">{% translate "Cancelar el trabajo" %}</button></form>
 </div>
+{% endif %}
+{% if trabajo.estado == "rechazado" %}
+<div class="aviso aviso-error"><p class="aviso-titulo">{% translate "No se ha procesado" %}</p><p>{{ trabajo.mensaje_motivo }}</p></div>
 {% endif %}
 {% if trabajo.estado == "revision" %}
 <p>{% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}Ya se han detectado los datos. Revísalos para generar el resultado antes del {{ fecha }}: si no, el trabajo se borrará.{% endblocktranslate %}</p>
@@ -23,7 +26,7 @@
 {% endif %}
 {% if not lote %}{% for d in documentos %}
 {% if d.error %}
-<div class="aviso aviso-error"><p class="aviso-titulo">{% if documentos|length > 1 %}{% blocktranslate with n=d.orden %}Documento {{ n }}{% endblocktranslate %}{% else %}{% translate "No se ha podido procesar" %}{% endif %}</p><p>{{ d.mensaje_error }}</p></div>
+<div class="aviso aviso-error"><p class="aviso-titulo">{% if documentos|length > 1 %}{% blocktranslate with n=d.orden %}Documento {{ n }}{% endblocktranslate %}{% else %}{% translate "No se ha podido procesar" %}{% endif %}</p><p>{% if d.nombre %}«{{ d.nombre }}» {% endif %}{{ d.mensaje_error }}</p></div>
 {% endif %}
 {% for a in d.mensajes_avisos %}<div class="aviso aviso-warning"><p>{{ a }}</p></div>{% endfor %}
 {% if d.restantes %}{% include "trabajos/restantes.html" %}{% endif %}

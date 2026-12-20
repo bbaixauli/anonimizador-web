@@ -94,6 +94,9 @@ DATABASES = {
         "USER": os.environ.get("POSTGRES_USER", "anonimizador"),
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
         "OPTIONS": {"connect_timeout": 5},
+        # Cada proceso (o hilo de gunicorn) reutiliza su conexión entre peticiones, en vez de abrir una cada vez.
+        "CONN_MAX_AGE": int(os.environ.get("CONEXION_BD_SEGUNDOS", "60")),
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -253,6 +256,8 @@ CELERY_TASK_TIME_LIMIT = 2 * 3600
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1  # las tareas son largas: cada proceso toma solo la que va a hacer
 CELERY_WORKER_MAX_TASKS_PER_CHILD = 50
 CELERY_IMPORTS = ["trabajos.tareas"]
+# La comprobación de los ficheros subidos va en su propia cola, para que no espere detrás de los documentos.
+CELERY_TASK_ROUTES = {"trabajos.tareas.validar": {"queue": "entrada"}}
 CELERY_BEAT_SCHEDULE = {
     "recuperar": {"task": "trabajos.tareas.recuperar", "schedule": 60},
     "caducar_correspondencias": {"task": "trabajos.tareas.caducar_correspondencias", "schedule": 3600},

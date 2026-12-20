@@ -18,7 +18,9 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     tesseract-ocr tesseract-ocr-spa tesseract-ocr-cat tesseract-ocr-glg tesseract-ocr-eus tesseract-ocr-osd \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall --yes --quiet pip
-RUN useradd --system --uid 10001 --no-create-home app
+RUN useradd --system --uid 10001 --no-create-home app \
+    # Carpeta de los ficheros subidos: el volumen que se monte en ella hereda el propietario.
+    && mkdir /subidas && chown app /subidas
 COPY --from=dependencias /opt/venv /opt/venv
 WORKDIR /app
 COPY . .
@@ -26,5 +28,7 @@ COPY . .
 RUN CLAVE_SECRETA=construccion python manage.py collectstatic --noinput
 USER app
 EXPOSE 8000
-# Un lote de 100 documentos se valida entero en la petición: puede tardar más de los 30 s por defecto.
-CMD ["gunicorn", "configuracion.wsgi", "--bind=0.0.0.0:8000", "--workers=3", "--timeout=300", "--worker-tmp-dir=/dev/shm", "--access-logfile=-"]
+# Con hilos, las subidas grandes no dejan esperando a las demás peticiones, como la consulta del progreso.
+# El plazo cubre la recepción de un lote grande por una red lenta. Se puede cambiar con GUNICORN_CMD_ARGS en el
+# entorno, por ejemplo "--workers=5 --threads=16".
+CMD ["gunicorn", "configuracion.wsgi", "--bind=0.0.0.0:8000", "--workers=3", "--worker-class=gthread", "--threads=8", "--timeout=300", "--worker-tmp-dir=/dev/shm", "--access-logfile=-"]

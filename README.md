@@ -12,7 +12,7 @@ docker compose up --build
 
 La aplicación queda en <http://localhost:8000>; puedes entrar con `usuario` y `desarrollo`. La página <http://localhost:8000/salud/> indica si tiene acceso a PostgreSQL y Redis. Si algún puerto está ocupado, copia `.env.example` como `.env` y cámbialo.
 
-Los cambios en el código se aplican al guardar, salvo en las tareas: `docker compose restart worker planificador`.
+Los cambios en el código se aplican al guardar, salvo en las tareas: `docker compose restart worker validador planificador`.
 
 ### LDAP de prueba
 
@@ -37,7 +37,7 @@ Opcionalmente, LibreOffice: las pruebas de `tests/test_libreoffice.py` abren con
 ```sh
 uv sync
 uv run playwright install chromium  # para los tests de la interfaz
-docker compose up --detach --wait postgres ldap
+docker compose up --detach --wait postgres redis ldap
 uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
@@ -103,7 +103,7 @@ Permite entrar si falla el directorio. Está desactivada por defecto y tiene tod
 
 ### Antivirus
 
-Los documentos se aceptan solo si son PDF, por su contenido y no por la extensión, y cada uno se lee en un proceso aparte con límites de memoria y tiempo, que se cambian en la configuración. Para analizarlos además con ClamAV:
+Los documentos se aceptan solo en los formatos admitidos, reconocidos por su contenido y no por la extensión. Al subirlos solo se comprueban el tamaño y el formato, y se guardan cifrados: así un lote se acepta al momento. Después, el servicio `validador` lee cada uno en un proceso aparte con límites de memoria y tiempo, que se cambian en la configuración. Ningún documento se procesa sin haber superado esta comprobación. Si alguno de un trabajo no se admite, no se procesa ninguno del trabajo y su propietario ve el motivo de cada fichero. Para analizarlos además con ClamAV:
 
 1. Pon `CLAMAV=clamav:3310` en `.env`.
 2. Arranca con el perfil del antivirus: `docker compose -f compose.yaml --profile antivirus up --detach --wait`. La primera vez tarda unos minutos en descargar las firmas, y necesita unos 3 GB de memoria.

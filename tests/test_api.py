@@ -251,3 +251,40 @@ def test_documentacion_y_openapi(client):
     especificacion = Client().get("/api/v1/openapi.json").json()
     assert especificacion["openapi"].startswith("3.1")
     assert set(especificacion["paths"]) == {"/lotes/", "/lotes/{id}/", "/lotes/{id}/zip/"}
+
+
+def test_el_lote_se_acepta_al_momento_y_se_comprueba_despues(client, cola, monkeypatch):
+    from trabajos.tareas import validar
+
+    pendientes = []
+    monkeypatch.setattr(validar, "apply_async", lambda args, **kw: pendientes.append(args[0]))
+    _token, valor = crear_token(client)
+    c = api(valor)
+    r = enviar(c)
+    assert r.status_code == 202, r.content
+    lote = r.json()
+    assert lote["estado"] == "validando" and {d["estado"] for d in lote["documentos"]} == {"validando"}
+    assert c.get(f"/api/v1/lotes/{lote['id']}/zip/").json()["error"]["codigo"] == "lote_en_proceso"
+    for pk in pendientes:
+        validar(pk)
+    assert c.get(f"/api/v1/lotes/{lote['id']}/").json()["estado"] == "en_cola"
+    vaciar(cola)
+    assert c.get(f"/api/v1/lotes/{lote['id']}/").json()["estado"] == "terminado"
+
+
+def test_un_fichero_rechazado_al_comprobarlo_rechaza_el_lote(client, cola):
+    guardar("documentos", {"paginas": 1})
+    _token, valor = crear_token(client)
+    doc = pymupdf.open()
+    doc.new_page()
+    doc.new_page().insert_text((72, 100), NOMBRE)
+    c = api(valor)
+    r = c.post(
+        "/api/v1/lotes/", {"ficheros": [*ficheros(1), SimpleUploadedFile("secreto.pdf", doc.tobytes())]}
+    )
+    lote = c.get(r["Location"]).json()
+    assert lote["estado"] == "rechazado" and lote["motivo"]["codigo"] == "ficheros_rechazados"
+    assert [d["estado"] for d in lote["documentos"]] == ["cancelado", "rechazado"]
+    assert lote["documentos"][1]["error"]["codigo"] == "paginas"
+    assert "secreto" not in str(lote) and not cola
+    assert c.get(r["Location"] + "zip/").json()["error"]["codigo"] == "sin_resultados"

@@ -135,3 +135,48 @@ class ErrorProceso(Exception):
 
 class Cancelado(Exception):
     """El trabajo se ha cancelado, o lo está procesando otra tarea."""
+
+
+# Motivos por los que no se admite un fichero subido. Siguen al nombre del fichero: «informe.pdf» ocupa más…
+RECHAZOS = {
+    "tamano": _("ocupa más de %(mb)s MB."),
+    "tipo": _(
+        "no tiene un formato admitido. Se admiten PDF, Word (DOCX), PowerPoint (PPTX), Excel (XLSX), TXT, CSV, "
+        "Markdown, JPG, PNG y TIFF, comprobados por su contenido; los de texto, en UTF-8, UTF-16 o Windows-1252."
+    ),
+    "caracteres": _("tiene %(n)s caracteres y el máximo es %(max)s. Divídelo en varios ficheros."),
+    "cifrado": _("está protegido con contraseña. Guárdalo sin contraseña y vuelve a subirlo."),
+    "danado": _("está dañado o no se puede leer. Prueba a abrirlo y guardarlo de nuevo como PDF."),
+    "vacio": _("no tiene páginas o están en blanco."),
+    "paginas": _("tiene %(n)s páginas y el máximo es %(max)s. Divídelo en varios documentos."),
+    "complejo": _(
+        "es demasiado complejo para tratarlo de forma segura. Prueba a guardarlo de nuevo como PDF."
+    ),
+    "macros": _("contiene macros. Guárdalo sin macros (.docx, .pptx o .xlsx) y vuelve a subirlo."),
+    "virus": _("el antivirus ha detectado una amenaza. No se ha guardado."),
+    "antivirus": _("no se ha podido analizar con el antivirus. Inténtalo de nuevo más tarde."),
+}
+RECHAZOS["interno"] = _("no se ha podido comprobar. Vuelve a subirlo y, si continúa, avisa a soporte.")
+# Cuando el rechazo llega después de la subida no se conocen siempre las cifras del mensaje.
+_SIN_CIFRAS = {
+    "tamano": _("ocupa más de lo permitido."),
+    "caracteres": _("tiene más caracteres de los permitidos. Divídelo en varios ficheros."),
+    "paginas": _("tiene más páginas de las permitidas. Divídelo en varios documentos."),
+}
+
+
+def mensaje_rechazo(codigo: str, datos: dict | None = None) -> str:
+    try:
+        return str(RECHAZOS[codigo]) % datos if datos else str(_SIN_CIFRAS.get(codigo, RECHAZOS[codigo]))
+    except (KeyError, TypeError, ValueError):
+        return str(RECHAZOS.get(codigo, RECHAZOS["interno"]))
+
+
+# Por qué no se ha procesado un trabajo enviado (`Trabajo.motivo`).
+MOTIVOS_TRABAJO = {
+    "ficheros_rechazados": _(
+        "Algún fichero no se admite, así que no se ha procesado ninguno. Consulta el motivo de cada uno y vuelve "
+        "a enviar los demás."
+    ),
+    "limite_superado": _("Se supera un límite de uso, así que no se ha procesado. Consulta «Mi consumo»."),
+}

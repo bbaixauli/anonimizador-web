@@ -45,6 +45,21 @@ groups:
         annotations:
           summary: "Algún documento no ha superado la verificación final"
 
+      - alert: AnonimizadorModeloLimita
+        # LiteLLM responde 429: limita las peticiones simultáneas en «Configuración → Modelo de lenguaje».
+        expr: sum(increase(anonimizador_modelo_peticiones_total{resultado="limitada"}[15m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "LiteLLM rechaza peticiones por exceso: limita las simultáneas"
+
+      - alert: AnonimizadorComprobacionAcumulada
+        # Ficheros subidos esperando a que se compruebe su contenido.
+        expr: anonimizador_cola_mensajes{cola="entrada"} > 50
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Se acumulan ficheros por comprobar: aumenta VALIDACIONES_SIMULTANEAS"
+
       - alert: AnonimizadorModeloNoResponde
         expr: increase(anonimizador_documentos_fallidos_total{error=~"modelo_no_disponible|modelo_respuesta|modelo_rechaza"}[30m]) > 0
         labels: { severity: warning }

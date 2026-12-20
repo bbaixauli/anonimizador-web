@@ -87,11 +87,13 @@ def _superados(usuario_id, documentos: int, paginas: int) -> list[Superado]:
     return superados
 
 
-def reservar(trabajo: Trabajo) -> list[Superado]:
+def reservar(trabajo: Trabajo, *, anotar: bool = True) -> list[Superado]:
     """Reserva el consumo de los documentos del trabajo. Debe llamarse dentro de una transacción.
 
     En modo bloqueo, si se supera algún límite lanza `LimiteSuperado` y no reserva nada. En modo aviso,
-    reserva y devuelve los límites superados.
+    reserva y devuelve los límites superados. Con `anotar` falso solo comprueba los límites que bloquean, sin
+    reservar: sirve antes de conocer las páginas, para no aceptar un trabajo que ya supera el número de
+    documentos.
     """
     documentos = list(trabajo.documentos.values_list("pk", "paginas"))
     superados = []
@@ -117,6 +119,8 @@ def reservar(trabajo: Trabajo) -> list[Superado]:
         ]
         if propios:
             raise LimiteSuperado(propios)
+    if not anotar:
+        return []
     Consumo.objects.bulk_create(
         [
             Consumo(

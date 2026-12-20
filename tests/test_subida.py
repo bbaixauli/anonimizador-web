@@ -1,18 +1,21 @@
 import socket
 import struct
 import threading
+from datetime import timedelta
+from types import SimpleNamespace
 
 import pymupdf
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 
 from auditoria.models import Registro
 from motor.aislado import Limite, ejecutar
 from parametros.valores import guardar as guardar_parametros
-from trabajos import antivirus, subida
+from trabajos import antivirus, subida, tareas
 from trabajos.formularios import Ficheros
-from trabajos.models import Contenido, Trabajo
-from trabajos.subida import Rechazo, es_pdf, validar
+from trabajos.models import Consumo, Contenido, Documento, Trabajo
+from trabajos.subida import Rechazo, es_pdf
 
 pytestmark = pytest.mark.django_db
 EICAR = "Win.Test.EICAR_HDB-1"
@@ -29,6 +32,16 @@ def pdf(paginas=1, texto="Hola", **guardar) -> bytes:
 
 def fichero(datos: bytes, nombre="Informe de Ana Ruiz.pdf"):
     return SimpleUploadedFile(nombre, datos, content_type="application/pdf")
+
+
+def validar(f):
+    """Las dos partes de la comprobación: la inmediata, al subir, y la que se hace después."""
+    r = subida.recibir(f)
+    try:
+        return SimpleNamespace(nombre=r.nombre, paginas=subida.comprobar(r.datos(), r.formato))
+    except Rechazo as e:
+        subida.auditar(e)
+        raise
 
 
 def rechazo(datos, nombre="Informe de Ana Ruiz.pdf") -> Rechazo:
@@ -192,7 +205,10 @@ def test_formulario_con_varios_ficheros():
     buenos = [fichero(pdf(), "a.pdf"), fichero(pdf(2), "b.pdf")]
     form = Ficheros(files={"ficheros": buenos})
     assert form.is_valid()
-    assert [(a.nombre, a.paginas) for a in form.cleaned_data["ficheros"]] == [("a.pdf", 1), ("b.pdf", 2)]
+    assert [(a.nombre, a.formato, a.comprobado) for a in form.cleaned_data["ficheros"]] == [
+        ("a.pdf", "pdf", False),
+        ("b.pdf", "pdf", False),
+    ]
 
     form = Ficheros(files={"ficheros": [fichero(pdf(), "a.pdf"), fichero(b"hola", "falso.pdf")]})
     assert not form.is_valid()
@@ -211,7 +227,7 @@ def test_formulario_respeta_el_maximo_por_lote():
 def test_guardar_cifra_nombre_y_contenido(django_user_model):
     t = Trabajo.objects.create(propietario=django_user_model.objects.create(username="ana"), tipo="documento")
     datos = pdf(texto="Ana Ruiz")
-    docs = subida.guardar(t, [validar(fichero(datos))])
+    docs = subida.guardar(t, [subida.recibir(fichero(datos))])
     assert docs[0].abrir(Contenido.Tipo.NOMBRE) == b"Informe de Ana Ruiz.pdf"
     assert docs[0].abrir(Contenido.Tipo.ORIGINAL) == datos
     for c in Contenido.objects.all():
@@ -221,3 +237,137 @@ def test_guardar_cifra_nombre_y_contenido(django_user_model):
 def test_aislado_devuelve_un_fichero():
     informe, datos = ejecutar("tests.ayuda_aislado:fichero", b"abc\0", memoria_mb=512, segundos=5)
     assert informe == {"tamano": 4} and datos == b"\0cba"
+
+
+# --- Comprobación en segundo plano
+
+
+@pytest.fixture
+def ana(django_user_model):
+    return django_user_model.objects.create(username="ana")
+
+
+def subir(trabajo, *contenidos):
+    return subida.guardar(
+        trabajo, [subida.recibir(fichero(c, f"f{i}.pdf")) for i, c in enumerate(contenidos)]
+    )
+
+
+def test_al_subir_solo_se_comprueban_tamano_y_formato(ana, monkeypatch):
+    analizados = []
+    monkeypatch.setattr(subida, "comprobar", lambda datos, formato: analizados.append(formato) or 1)
+    t = Trabajo.objects.create(propietario=ana, tipo="lote")
+    (d,) = subir(t, pdf())
+    d.refresh_from_db()
+    assert not analizados and d.estado == Documento.Estado.VALIDANDO and d.encolado
+
+
+def test_el_fichero_admitido_queda_listo_con_sus_paginas(ana, django_capture_on_commit_callbacks):
+    t = Trabajo.objects.create(propietario=ana, tipo="lote")
+    with django_capture_on_commit_callbacks(execute=True):
+        (d,) = subir(t, pdf(3))
+    d.refresh_from_db()
+    assert (d.estado, d.paginas, d.ejecucion) == (Documento.Estado.EN_COLA, 3, None)
+    assert d.abrir(Contenido.Tipo.ORIGINAL)
+
+
+def test_el_fichero_rechazado_pierde_el_contenido_y_conserva_el_nombre(
+    ana, django_capture_on_commit_callbacks
+):
+    guardar_parametros("documentos", {"paginas": 2})
+    t = Trabajo.objects.create(propietario=ana, tipo="lote")
+    with django_capture_on_commit_callbacks(execute=True):
+        (d,) = subir(t, pdf(3))
+    d.refresh_from_db()
+    assert (d.estado, d.error, d.detalle_error) == (Documento.Estado.RECHAZADO, "paginas", {"n": 3, "max": 2})
+    assert d.mensaje_error == "tiene 3 páginas y el máximo es 2. Divídelo en varios documentos."
+    assert d.abrir(Contenido.Tipo.ORIGINAL) is None and d.abrir(Contenido.Tipo.NOMBRE) == b"f0.pdf"
+    registro = Registro.objects.get()
+    assert (registro.usuario, registro.trabajo, registro.detalle) == ("ana", t.pk, {"motivo": "paginas"})
+
+
+def test_un_mensaje_repetido_no_comprueba_dos_veces(ana, monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(subida, "comprobar", lambda datos, formato: llamadas.append(1) or 1)
+    t = Trabajo.objects.create(propietario=ana, tipo="lote")
+    (d,) = subir(t, pdf())
+    tareas.validar(str(d.pk))
+    tareas.validar(str(d.pk))
+    assert len(llamadas) == 1
+
+
+def test_un_error_inesperado_rechaza_el_fichero(ana, monkeypatch):
+    def fallar(datos, formato):
+        raise RuntimeError("fallo")
+
+    monkeypatch.setattr(subida, "comprobar", fallar)
+    t = Trabajo.objects.create(propietario=ana, tipo="lote")
+    (d,) = subir(t, pdf())
+    tareas.validar(str(d.pk))
+    d.refresh_from_db()
+    assert (d.estado, d.error) == (Documento.Estado.RECHAZADO, "interno")
+
+
+def _enviado(ana, *contenidos):
+    """Trabajo enviado con los ficheros aún sin comprobar."""
+    t = Trabajo.objects.create(propietario=ana, tipo="lote")
+    docs = subir(t, *contenidos)
+    t.guardar_privado({"infotipos": {}, "excepciones": []})
+    assert t.enviar({"procedimiento": "anonimizar", "modo": "tokenizar"}) == []
+    assert t.estado == Trabajo.Estado.VALIDANDO and not Consumo.objects.exists()
+    return t, docs
+
+
+def test_el_trabajo_enviado_entra_en_la_cola_al_comprobar_el_ultimo(ana, monkeypatch):
+    encolados = []
+    monkeypatch.setattr(tareas.procesar, "apply_async", lambda args, countdown: encolados.append(args[0]))
+    t, (a, b) = _enviado(ana, pdf(1), pdf(2))
+    tareas.validar(str(a.pk))
+    t.refresh_from_db()
+    assert t.estado == Trabajo.Estado.VALIDANDO
+    tareas.validar(str(b.pk))
+    t.refresh_from_db()
+    assert t.estado == Trabajo.Estado.EN_COLA
+    assert sorted(Consumo.objects.values_list("paginas", flat=True)) == [1, 2]
+
+
+def test_si_se_rechaza_un_fichero_no_se_procesa_ninguno(ana):
+    guardar_parametros("documentos", {"paginas": 2})
+    t, (a, b) = _enviado(ana, pdf(1), pdf(3))
+    tareas.validar(str(a.pk))
+    tareas.validar(str(b.pk))
+    t.refresh_from_db()
+    assert (t.estado, t.motivo) == (Trabajo.Estado.RECHAZADO, "ficheros_rechazados") and t.caduca
+    assert dict(t.documentos.values_list("orden", "estado")) == {1: "cancelado", 2: "rechazado"}
+    assert set(Contenido.objects.values_list("tipo", flat=True)) == {"nombre"}
+    assert not Consumo.objects.exists()
+    assert Registro.objects.filter(operacion="terminar_trabajo", resultado="rechazado").exists()
+
+
+def test_si_se_supera_un_limite_al_conocer_las_paginas_se_rechaza(ana):
+    guardar_parametros("limites", {"activos": True, "modo": "bloqueo", "usuario_paginas_dia": 2})
+    t, (a,) = _enviado(ana, pdf(3))
+    tareas.validar(str(a.pk))
+    t.refresh_from_db()
+    assert (t.estado, t.motivo) == (Trabajo.Estado.RECHAZADO, "limite_superado")
+
+
+def test_no_se_envia_un_trabajo_con_ficheros_rechazados(ana):
+    guardar_parametros("documentos", {"paginas": 2})
+    t = Trabajo.objects.create(propietario=ana, tipo="lote")
+    (d,) = subir(t, pdf(3))
+    tareas.validar(str(d.pk))
+    with pytest.raises(ValueError, match="rechazados"):
+        t.enviar({"procedimiento": "anonimizar", "modo": "tokenizar"})
+    t.refresh_from_db()
+    assert t.estado == Trabajo.Estado.BORRADOR
+
+
+def test_recuperar_vuelve_a_pedir_la_comprobacion_perdida(ana, monkeypatch):
+    pedidos = []
+    monkeypatch.setattr(tareas.validar, "apply_async", lambda args, **kw: pedidos.append(args[0]))
+    t = Trabajo.objects.create(propietario=ana, tipo="lote")
+    (d,) = subir(t, pdf())
+    Documento.objects.filter(pk=d.pk).update(encolado=timezone.now() - timedelta(hours=1))
+    tareas.recuperar()
+    assert Documento.objects.get(pk=d.pk).encolado > timezone.now() - timedelta(minutes=1)

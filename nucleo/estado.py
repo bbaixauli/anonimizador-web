@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 LATIDO = "latido:tareas"  # lo actualiza `trabajos.tareas.recuperar`, que el planificador lanza cada minuto
 SIN_LATIDO = 180  # segundos sin latido para dar por paradas las tareas
 ESPACIO_MINIMO = 1024**3  # bytes libres en la carpeta temporal
+COLAS = ("celery", "entrada")  # la del proceso de los documentos y la de la comprobación de los ficheros
 
 
 def latir() -> None:
@@ -163,4 +164,102 @@ def metricas() -> str:
         "Documentos fallidos, por código de error.",
         [({"error": f["error"]}, f["n"]) for f in fallidos],
     )
+    lineas.extend(_comunes())
     return "\n".join(lineas) + "\n"
+
+
+def _cabecera(nombre: str, tipo: str, ayuda: str) -> list[str]:
+    return [f"# HELP {nombre} {ayuda}", f"# TYPE {nombre} {tipo}"]
+
+
+def _pares(grupo: dict[str, float]) -> dict[str, tuple[float, int]]:
+    """De los contadores «nombre:segundos» y «nombre:n», el par (suma, número) de cada nombre."""
+    return {
+        clave.removesuffix(":segundos"): (valor, int(grupo.get(clave.removesuffix(":segundos") + ":n", 0)))
+        for clave, valor in grupo.items()
+        if clave.endswith(":segundos")
+    }
+
+
+def _resumen(nombre: str, ayuda: str, pares: dict[str, tuple[float, int]], **etiquetas) -> list[str]:
+    """Resumen de Prometheus (suma y número). `etiquetas` da, para cada clave de `pares`, sus etiquetas."""
+    lineas = _cabecera(nombre, "summary", ayuda)
+    for clave, (suma, n) in sorted(pares.items()):
+        e = {k: f(clave) for k, f in etiquetas.items()}
+        lineas += [_linea(f"{nombre}_sum", round(suma, 3), **e), _linea(f"{nombre}_count", n, **e)]
+    return lineas
+
+
+def _comunes() -> list[str]:
+    """Las métricas que suman todos los procesos en Redis (ver `nucleo.contadores`) y las colas de Celery."""
+    from . import contadores, semaforo
+
+    lineas = []
+    try:
+        with contadores.conexion().pipeline(transaction=False) as p:
+            for cola in COLAS:
+                p.llen(cola)
+            longitudes = p.execute()
+        lineas += _cabecera(
+            "anonimizador_cola_mensajes", "gauge", "Mensajes esperando en cada cola de Celery."
+        )
+        lineas += [
+            _linea("anonimizador_cola_mensajes", n, cola=c) for c, n in zip(COLAS, longitudes, strict=True)
+        ]
+    except redis.RedisError as e:
+        log.warning("no se puede leer la longitud de las colas: %s", type(e).__name__)
+    lineas += _cabecera(
+        "anonimizador_modelo_peticiones_en_curso", "gauge", "Peticiones a LiteLLM en curso, si se limitan."
+    )
+    lineas.append(_linea("anonimizador_modelo_peticiones_en_curso", semaforo.ocupados("litellm")))
+    modelo = _pares(contadores.leer("modelo"))
+    turno = modelo.pop("turno", None)
+    lineas += _cabecera(
+        "anonimizador_modelo_peticiones_total",
+        "counter",
+        "Peticiones a LiteLLM por uso (deteccion, vision) y resultado (correcta, limitada, error_servidor, "
+        "rechazada, sin_conexion).",
+    )
+    for clave, (_, n) in sorted(modelo.items()):
+        uso, _, resultado = clave.partition(":")
+        lineas.append(_linea("anonimizador_modelo_peticiones_total", n, uso=uso, resultado=resultado))
+    lineas += _resumen(
+        "anonimizador_modelo_peticion_segundos",
+        "Duración de las peticiones a LiteLLM, por uso y resultado.",
+        modelo,
+        uso=lambda c: c.partition(":")[0],
+        resultado=lambda c: c.partition(":")[2],
+    )
+    lineas += _resumen(
+        "anonimizador_modelo_turno_segundos",
+        "Espera hasta que queda libre una petición a LiteLLM, si se limitan las simultáneas.",
+        {"turno": turno} if turno else {},
+    )
+    lineas += _resumen(
+        "anonimizador_cola_espera_segundos",
+        "Espera en la cola hasta que empieza el proceso de cada documento.",
+        _pares(contadores.leer("cola")),
+    )
+    lineas += _resumen(
+        "anonimizador_fase_segundos",
+        "Duración de cada fase del proceso de los documentos («total»: el documento entero).",
+        _pares(contadores.leer("fases")),
+        fase=lambda c: c,
+    )
+    validacion = contadores.leer("validacion")
+    lineas += _resumen(
+        "anonimizador_validacion_segundos",
+        "Duración de la comprobación de cada fichero subido (antivirus y análisis aislado).",
+        {k: v for k, v in _pares(validacion).items() if k == "validar"},
+    )
+    lineas += _cabecera(
+        "anonimizador_ficheros_rechazados_total",
+        "counter",
+        "Ficheros rechazados al comprobarlos, por motivo.",
+    )
+    lineas += [
+        _linea("anonimizador_ficheros_rechazados_total", int(n), motivo=c.removeprefix("rechazo:"))
+        for c, n in sorted(validacion.items())
+        if c.startswith("rechazo:")
+    ]
+    return lineas

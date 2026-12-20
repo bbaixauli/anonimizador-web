@@ -394,8 +394,8 @@ input.color { max-width: 10rem; font-family: var(--fuente-mono); }
 .estado::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
 .estado[data-estado="terminado"] { color: var(--color-exito); background: var(--color-exito-fondo); }
 .estado[data-estado="parcial"] { color: var(--color-aviso); background: var(--color-aviso-fondo); }
-.estado[data-estado="fallido"], .estado[data-estado="cancelado"] { color: var(--color-error); background: var(--color-error-fondo); }
-.estado[data-estado="revision"], .estado[data-estado="en_cola"], .estado[data-estado="en_proceso"] { color: var(--color-info); background: var(--color-info-fondo); }
+.estado[data-estado="fallido"], .estado[data-estado="cancelado"], .estado[data-estado="rechazado"] { color: var(--color-error); background: var(--color-error-fondo); }
+.estado[data-estado="revision"], .estado[data-estado="en_cola"], .estado[data-estado="en_proceso"], .estado[data-estado="validando"] { color: var(--color-info); background: var(--color-info-fondo); }
 .estado-trabajo { margin: -.25rem 0 1.5rem; }
 td .estado + progress { display: block; margin-top: .375rem; max-width: 10rem; }
 

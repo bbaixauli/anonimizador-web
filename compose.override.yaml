@@ -6,7 +6,7 @@ x-desarrollo: &desarrollo
     CLAVE_SECRETA: ${CLAVE_SECRETA:-solo-desarrollo}
     CLAVES_CIFRADO: ${CLAVES_CIFRADO:-solo-desarrollo-sin-ningun-valor-real}
     POSTGRES_PASSWORD: ${POSTGRES_CLAVE_APP:-desarrollo}
-  volumes: [".:/app:ro"]
+  volumes: [".:/app:ro", "subidas:/subidas"]
 
 services:
   migrar:
@@ -30,12 +30,15 @@ services:
       LDAP_GRUPOS_ADMINISTRADOR: cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test
       LDAP_GRUPOS_AUDITOR: cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test
       LDAP_GRUPOS_CORRESPONDENCIAS: cn=anonimizador-correspondencias,ou=grupos,dc=ejemplo,dc=test
-    volumes: [".:/app:ro", "ldap:/certificados:ro"]
+    volumes: [".:/app:ro", "ldap:/certificados:ro", "subidas:/subidas"]
     depends_on:
       ldap: { condition: service_healthy }
     command: python manage.py runserver 0.0.0.0:8000
 
   worker:
+    <<: *desarrollo
+
+  validador:
     <<: *desarrollo
 
   planificador:

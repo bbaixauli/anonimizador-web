@@ -32,7 +32,10 @@ x-app: &app
     https_proxy: ${HTTPS_PROXY:-}
     no_proxy: *sin_proxy
     CERTIFICADO_CA: ${CERTIFICADO_CA:+/etc/ca-organizacion.crt}
-  volumes: ["${CERTIFICADO_CA:-/dev/null}:/etc/ca-organizacion.crt:ro"]
+    # Ficheros subidos mientras dura la petición, en disco: en /tmp ocuparían memoria. La tarea que borra los
+    # abandonados se ejecuta en el worker, que también monta la carpeta.
+    CARPETA_TEMPORAL: /subidas
+  volumes: ["${CERTIFICADO_CA:-/dev/null}:/etc/ca-organizacion.crt:ro", "subidas:/subidas"]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   read_only: true
@@ -80,6 +83,7 @@ services:
     volumes:
       - "${CERTIFICADO_CA:-/dev/null}:/etc/ca-organizacion.crt:ro"
       - "${LDAP_CERTIFICADO_CA:-/dev/null}:/etc/ldap-ca.crt:ro"
+      - "subidas:/subidas"
     ports: ["127.0.0.1:${PUERTO:-8000}:8000"]
     depends_on: &preparado
       migrar: { condition: service_completed_successfully }
@@ -93,10 +97,24 @@ services:
 
   worker:
     <<: *app
-    command: celery -A configuracion worker --loglevel=${NIVEL_LOGS:-INFO} --concurrency=${TAREAS_SIMULTANEAS:-2}
+    # También comprueba los ficheros subidos cuando el validador está ocupado.
+    command: celery -A configuracion worker --queues=celery,entrada --loglevel=${NIVEL_LOGS:-INFO} --concurrency=${TAREAS_SIMULTANEAS:-2}
     depends_on: *preparado
     healthcheck:
       test: ["CMD-SHELL", "celery -A configuracion inspect ping -d celery@$$(hostname) --timeout 8"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 20s
+
+  # Comprueba los ficheros subidos (antivirus y análisis aislado). Así un lote se acepta en cuanto llega,
+  # aunque el worker esté ocupado con otros documentos.
+  validador:
+    <<: *app
+    command: celery -A configuracion worker --queues=entrada --hostname=validador@%h --loglevel=${NIVEL_LOGS:-INFO} --concurrency=${VALIDACIONES_SIMULTANEAS:-2}
+    depends_on: *preparado
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A configuracion inspect ping -d validador@$$(hostname) --timeout 8"]
       interval: 30s
       timeout: 15s
       retries: 3
@@ -180,6 +198,7 @@ volumes:
   postgres:
   redis:
   clamav:
+  subidas:
 
 networks:
   datos:

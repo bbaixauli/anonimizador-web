@@ -9,6 +9,7 @@ import secrets
 import time
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from itertools import islice
 from typing import Any
@@ -129,12 +130,18 @@ class Modelo:
         parametros: dict | None = None,
         intentos: int = 3,
         espera: float = 2.0,
+        turno: Callable[[], AbstractContextManager] = nullcontext,
+        anotar: Callable[[str, float], None] = lambda resultado, segundos: None,
     ):
+        """`turno` envuelve cada petición: sirve para limitar las simultáneas en toda la instalación, y puede
+        lanzar `ErrorLLM`. `anotar` recibe el resultado de cada petición (correcta, limitada, error_servidor,
+        rechazada o sin_conexion) y los segundos que ha tardado, para las métricas."""
         self.cliente, self.nombre = cliente, nombre
         self.auto = formato == "auto"
         self.formato = FORMATOS[0] if self.auto else formato
         self.parametros = PARAMETROS if parametros is None else parametros
         self.intentos, self.espera = intentos, espera
+        self.turno, self.anotar = turno, anotar
 
     def cuerpo(self, mensajes: list[dict], nombre: str, esquema: dict, formato: str) -> dict:
         cuerpo = {"model": self.nombre, "messages": mensajes}
@@ -164,19 +171,27 @@ class Modelo:
             if intento:
                 uso.reintentos += 1
                 time.sleep(self.espera * 2 ** (intento - 1))
-            t0 = time.perf_counter()
-            try:
-                r = self._enviar(mensajes, nombre, esquema)
-            except httpx.TransportError as e:
-                error = ErrorLLM(f"sin conexión con LiteLLM ({red.causa(e)})", pasajero=True, conexion=True)
-                continue
+            with self.turno():
+                t0 = time.perf_counter()
+                try:
+                    r = self._enviar(mensajes, nombre, esquema)
+                except httpx.TransportError as e:
+                    self.anotar("sin_conexion", time.perf_counter() - t0)
+                    error = ErrorLLM(
+                        f"sin conexión con LiteLLM ({red.causa(e)})", pasajero=True, conexion=True
+                    )
+                    continue
+                segundos = time.perf_counter() - t0
             if r.status_code == 429 or r.status_code >= 500:
+                self.anotar("limitada" if r.status_code == 429 else "error_servidor", segundos)
                 error = ErrorLLM(f"HTTP {r.status_code}", pasajero=True, conexion=True, detalle=r.text[:300])
                 continue
             if not r.is_success:
+                self.anotar("rechazada", segundos)
                 raise ErrorLLM(f"HTTP {r.status_code}", detalle=r.text[:300])
+            self.anotar("correcta", segundos)
             uso.llamadas += 1
-            uso.latencias.append(time.perf_counter() - t0)
+            uso.latencias.append(segundos)
             try:
                 datos = r.json()
                 eleccion = datos["choices"][0]

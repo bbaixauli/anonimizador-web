@@ -9,7 +9,7 @@ from motor.formatos import ACEPTA
 from motor.sustitucion import MODOS, Modo, Procedimiento
 from parametros.valores import leer
 
-from .subida import Rechazo, validar
+from .subida import Rechazo, recibir
 
 
 class Texto(forms.Form):
@@ -255,7 +255,7 @@ class Ficheros(forms.Form):
         aceptados, errores = [], []
         for f in ficheros:
             try:
-                aceptados.append(validar(f, self.request))
+                aceptados.append(recibir(f, self.request))
             except Rechazo as r:
                 errores.append(
                     forms.ValidationError(

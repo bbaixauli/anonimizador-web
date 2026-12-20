@@ -94,6 +94,16 @@ class Modelo(Seccion):
         _("Intentos por petición"), 3, 1, 10, _("Se repite si el servidor falla o responde mal.")
     )
     concurrencia = _entero(_("Peticiones simultáneas por documento"), 4, 1, 32)
+    simultaneas = _entero(
+        _("Peticiones simultáneas en toda la instalación"),
+        0,
+        0,
+        1000,
+        _(
+            "Suma las de todos los documentos en proceso, de la detección y de la visión. Ponlo según lo que admita "
+            "LiteLLM para poder aumentar las tareas en paralelo sin que rechace peticiones. 0: sin límite."
+        ),
+    )
     fragmento = _entero(
         _("Caracteres por fragmento"), 3000, 500, 50000, _("El texto largo se analiza por partes.")
     )

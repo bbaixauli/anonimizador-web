@@ -10,7 +10,7 @@ from django.conf import settings
 
 from motor.aislado import Limite, ejecutar
 from motor.extraccion import Extraido
-from motor.llm import ErrorLLM, Modelo, Uso, parametros
+from motor.llm import ErrorLLM, Modelo, Uso
 from motor.ocr import SinOCR, Tesseract, a_pagina
 from motor.vision import Leida, combinar, transcribir
 
@@ -61,11 +61,7 @@ def leer_escaneadas(datos: bytes, extraido: Extraido, configuracion: dict) -> tu
         avisos.add("vision_no_disponible")
     cliente = modelo.cliente(p["espera"]) if con_vision else None
     lector = (
-        Modelo(
-            cliente, p["vision"], intentos=p["intentos"], parametros=parametros(p.get("adicionales_vision"))
-        )
-        if cliente
-        else None
+        modelo.modelo(cliente, "vision", p["vision"], p, p.get("adicionales_vision")) if cliente else None
     )
     try:
         for n in paginas:
