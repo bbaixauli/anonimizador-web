@@ -1,5 +1,8 @@
 import os
+import socket
 import ssl
+import struct
+import threading
 
 import ldap
 import pytest
@@ -55,6 +58,36 @@ def con_almacen(settings, bucket_de_prueba):
     settings.ALMACEN_S3_CLAVE, settings.ALMACEN_S3_SECRETO = "desarrollo", "solo-desarrollo"
     s3.borrar([o["Key"] for o in s3.cliente.list_objects_v2(Bucket=s3.bucket).get("Contents", [])])
     return s3
+
+
+@pytest.fixture
+def clamd(settings):
+    """Servidor que imita a clamd y responde lo que se le indique: unos bytes, o una función de lo recibido."""
+    estado = {"respuesta": b"stream: OK\0", "recibido": b""}
+    servidor = socket.create_server(("127.0.0.1", 0))
+
+    def atender():
+        while True:
+            try:
+                conexion, _ = servidor.accept()
+            except OSError:
+                return
+            with conexion:
+                assert conexion.recv(10) == b"zINSTREAM\0"
+                recibido = b""
+                while True:
+                    (n,) = struct.unpack(">I", conexion.recv(4, socket.MSG_WAITALL))
+                    if not n:
+                        break
+                    recibido += conexion.recv(n, socket.MSG_WAITALL)
+                estado["recibido"] = recibido
+                respuesta = estado["respuesta"]
+                conexion.sendall(respuesta(recibido) if callable(respuesta) else respuesta)
+
+    threading.Thread(target=atender, daemon=True).start()
+    settings.CLAMAV = f"127.0.0.1:{servidor.getsockname()[1]}"
+    yield estado
+    servidor.close()
 
 
 @pytest.fixture(autouse=True)

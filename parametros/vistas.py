@@ -33,12 +33,31 @@ TEXTOS_IMAGENES = [
     ),
     ("favicon", _l("Favicon"), _l("El icono de la pestaña del navegador. Mejor cuadrado.")),
 ]
+COMPROBAR = _l("Comprobar la conexión")
+# Sección: (servicio, qué se comprueba, texto del botón)
 CONEXIONES = {
-    "modelo": "modelo",
-    "lectura": "vision",
-    "seguridad": "directorio",
-    "avisos": "correo",
-}  # sección: servicio
+    "modelo": ("modelo", _l("Comprueba el servidor y que ofrece los modelos guardados."), COMPROBAR),
+    "lectura": (
+        "vision",
+        _l("Envía al modelo con visión una imagen con un texto conocido y comprueba que lo lee."),
+        _l("Probar el modelo con visión"),
+    ),
+    "documentos": (
+        "antivirus",
+        _l("Comprueba que el antivirus responde y detecta el fichero de prueba estándar (EICAR)."),
+        _l("Probar el antivirus"),
+    ),
+    "retencion": (
+        "almacen",
+        _l(
+            "Comprueba el almacenamiento de objetos, si se usa: que el bucket no conserva lo borrado y que se "
+            "puede guardar, leer y borrar un objeto."
+        ),
+        _l("Probar el almacenamiento"),
+    ),
+    "seguridad": ("directorio", _l("Comprueba el directorio LDAP y los grupos que dan acceso."), COMPROBAR),
+    "avisos": ("correo", _l("Comprueba el servidor de correo, sin enviar ningún mensaje."), COMPROBAR),
+}
 
 
 @administrador
@@ -130,4 +149,4 @@ def conexion(request, servicio):
         messages.warning(request, mensaje)
     else:
         messages.success(request, mensaje)
-    return redirect("configuracion", next(s for s, c in CONEXIONES.items() if c == servicio))
+    return redirect("configuracion", next(s for s, c in CONEXIONES.items() if c[0] == servicio))

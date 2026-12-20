@@ -22,15 +22,15 @@ Si el directorio falla, la cuenta de emergencia permite entrar (ver el README). 
 
 ## Configuración
 
-Las páginas de la administración están en «Administración», en el menú principal: «Configuración», «Auditoría» y «Cuadro de mando», según el rol. En «Configuración» hay una sección para cada grupo de parámetros. Los cambios se aplican a los trabajos que se envíen a partir de ese momento: un trabajo enviado conserva la configuración que tenía. Cada cambio queda en la auditoría, con quién lo hizo y qué parámetros cambió.
+Las páginas de la administración están en «Administración», en el menú principal: «Configuración», «Auditoría» y «Cuadro de mando», según el rol. En «Configuración» hay una sección para cada grupo de parámetros. Los cambios se aplican a los trabajos que se envíen a partir de ese momento: un trabajo enviado conserva la configuración que tenía. Cada cambio queda en la auditoría, con quién lo hizo y qué parámetros cambió. Algunas secciones tienen un botón para probar el servicio que usan, sin mostrar direcciones ni claves; cada prueba también queda en la auditoría.
 
 | Sección | Qué se decide |
 | --- | --- |
 | Modelo de lenguaje | El modelo de detección y, si lo hay, el modelo con visión, elegidos de la lista que ofrece LiteLLM. Parámetros adicionales de cada uno, en JSON, por ejemplo para quitar el razonamiento (ver «Elección del modelo» en `despliegue.md`). Tiempo de espera, reintentos, peticiones simultáneas por documento y en toda la instalación (ver «Capacidad» en `despliegue.md`), y tamaño de los fragmentos. «Comprobar la conexión» avisa si el modelo razona y propone cómo quitarlo |
 | Lectura de escaneados | Si se usa el modelo con visión para leer las páginas escaneadas |
-| Documentos | Tamaño, páginas y caracteres máximos, y documentos por lote |
+| Documentos | Tamaño, páginas y caracteres máximos, y documentos por lote. «Probar el antivirus» comprueba que responde y que detecta el fichero de prueba estándar (EICAR). Si se suben los límites, quien administra el servidor debe subir también `PETICION_MAXIMA` (ver `despliegue.md`) |
 | Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, si el modo seguro es opcional u obligatorio, qué se hace si la verificación vuelve a encontrar datos detectados (entregar el resultado con un aviso y la lista de esos datos, la opción por defecto, o no entregarlo), y si la revisión de lo detectado está desactivada, es opcional o es obligatoria |
-| Retención | Cuánto se conservan los resultados, los trabajos sin enviar, los pendientes de revisión, las tablas de correspondencias y la auditoría |
+| Retención | Cuánto se conservan los resultados, los trabajos sin enviar, los pendientes de revisión, las tablas de correspondencias y la auditoría. «Probar el almacenamiento» comprueba el almacenamiento de objetos, si se usa: que no conserva lo borrado y que se puede guardar, leer y borrar |
 | Tipos de dato predefinidos | Los que no se ofrecen a nadie |
 | Seguridad | Intentos de acceso fallidos por persona y por dirección, espera tras superarlos, inactividad y duración máxima de la sesión |
 | Avisos por correo | Si se avisa por correo al terminar un trabajo |
@@ -100,7 +100,7 @@ docker compose -f compose.yaml run --rm migrar python manage.py caducar_auditori
 | Los trabajos se quedan en espera | Las tareas están paradas | `/salud/servicios/` indicará `tareas: false`: revisa los servicios `worker` y `planificador` |
 | Todos los documentos fallan con «modelo» | LiteLLM no responde o el modelo ha cambiado de nombre | Revisa LiteLLM y «Configuración → Modelo de lenguaje» |
 | Cada documento tarda minutos | El modelo de detección razona | «Comprobar la conexión» en «Configuración → Modelo de lenguaje» propone los parámetros adicionales que lo quitan, o elige otro modelo |
-| No se acepta ningún fichero | El antivirus está configurado y no responde | Revisa el servicio `clamav`. Tarda varios minutos en arrancar |
+| No se acepta ningún fichero | El antivirus está configurado y no responde | «Probar el antivirus» en «Configuración → Documentos» lo confirma. Revisa el servicio `clamav`, que tarda varios minutos en arrancar |
 | Una persona no ve una opción | Le falta el rol | Añádela al grupo del directorio. El cambio se aplica la próxima vez que entre |
 | Aparece «ALERTA» en el log | No se ha podido borrar algo caducado | Se reintenta solo. Si se repite, revisa la base de datos y, si se usa, el almacenamiento de objetos |
-| «Servicio no disponible» al subir o descargar | El almacenamiento de objetos no responde | `/salud/servicios/` indicará `almacen: false`: revisa el servicio `rustfs` o el almacenamiento de la organización. Los documentos en proceso se reintentan solos |
+| «Servicio no disponible» al subir o descargar | El almacenamiento de objetos no responde | «Probar el almacenamiento» en «Configuración → Retención» lo confirma, igual que `almacen: false` en `/salud/servicios/`. Revisa el servicio `rustfs` o el almacenamiento de la organización. Los documentos en proceso se reintentan solos |

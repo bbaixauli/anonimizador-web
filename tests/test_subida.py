@@ -1,6 +1,3 @@
-import socket
-import struct
-import threading
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -142,35 +139,6 @@ def test_se_usan_los_limites_configurados(monkeypatch):
 
 
 # --- Antivirus
-
-
-@pytest.fixture
-def clamd(settings):
-    """Servidor que imita a clamd y responde lo que se le indique."""
-    estado = {"respuesta": b"stream: OK\0", "recibido": b""}
-    servidor = socket.create_server(("127.0.0.1", 0))
-
-    def atender():
-        while True:
-            try:
-                conexion, _ = servidor.accept()
-            except OSError:
-                return
-            with conexion:
-                assert conexion.recv(10) == b"zINSTREAM\0"
-                recibido = b""
-                while True:
-                    (n,) = struct.unpack(">I", conexion.recv(4, socket.MSG_WAITALL))
-                    if not n:
-                        break
-                    recibido += conexion.recv(n, socket.MSG_WAITALL)
-                estado["recibido"] = recibido
-                conexion.sendall(estado["respuesta"])
-
-    threading.Thread(target=atender, daemon=True).start()
-    settings.CLAMAV = f"127.0.0.1:{servidor.getsockname()[1]}"
-    yield estado
-    servidor.close()
 
 
 def test_antivirus_limpio(clamd):

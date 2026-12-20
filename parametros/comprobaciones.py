@@ -4,6 +4,7 @@ import json
 import logging
 import smtplib
 import time
+import uuid
 from dataclasses import dataclass
 
 import httpx
@@ -11,6 +12,7 @@ import ldap
 from django.conf import settings
 from django.core.mail import get_connection
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _lazy
 
 from motor import red
 from motor.llm import parametros, razonamiento
@@ -309,7 +311,87 @@ def correo() -> str:
     return _("Hay conexión con el servidor de correo.")
 
 
-COMPROBACIONES = {"directorio": directorio, "modelo": modelo, "vision": vision, "correo": correo}
+def _eicar() -> bytes:
+    """El fichero de prueba estándar de los antivirus. Se compone aquí para que el código fuente no lo contenga
+    y no lo detecte el antivirus de quien tenga el repositorio."""
+    return (r"X5O!P%@AP[4\PZX54(P^)7CC)7}$" + "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*").encode()
+
+
+def antivirus() -> str:
+    from trabajos import antivirus as clamav
+
+    if not clamav.activo():
+        raise Fallo(
+            _("No está configurado: falta CLAMAV. Los ficheros se aceptan sin analizarlos con antivirus.")
+        )
+    try:
+        limpio = clamav.analizar(b"anonimizador: prueba de conexion", espera=10)
+        amenaza = clamav.analizar(_eicar(), espera=10)
+    except clamav.NoDisponible as e:
+        raise Fallo(
+            _("No hay conexión con el antivirus: no se acepta ningún fichero hasta que responda (%(error)s).")
+            % {"error": type(e.__cause__).__name__ if e.__cause__ else str(e)}
+        ) from e
+    if limpio is not None:
+        raise Fallo(_("El antivirus responde, pero da por infectado un texto inofensivo."))
+    if amenaza is None:
+        raise Fallo(
+            _("El antivirus responde, pero no detecta el fichero de prueba EICAR: revisa sus firmas.")
+        )
+    return _("El antivirus responde y detecta el fichero de prueba EICAR.")
+
+
+def almacen() -> str:
+    from trabajos import almacen as s3
+
+    almacen = s3.s3()
+    if almacen is None:
+        return _(
+            "No se usa almacenamiento de objetos: el contenido de los documentos se guarda en la base de datos."
+        )
+    empieza = time.monotonic()
+    try:
+        problemas = almacen.problemas()
+        if problemas:
+            raise Fallo(
+                _("El bucket tiene %(problemas)s: lo que se borra seguiría guardado. Desactívalo.")
+                % {"problemas": _(" y ").join(str(PROBLEMAS_ALMACEN[p]) for p in problemas)}
+            )
+        prueba = uuid.uuid4().bytes * 64
+        clave = almacen.subir(prueba)
+        try:
+            leido = almacen.leer(clave)
+        finally:
+            almacen.borrar([clave])
+    except (s3.ErrorAlmacen, s3.ContenidoPerdido) as e:
+        raise Fallo(
+            _("El almacenamiento de objetos no responde o rechaza la operación (%(error)s).") % {"error": e}
+        ) from e
+    if leido != prueba:
+        raise Fallo(_("El almacenamiento de objetos no devuelve lo mismo que se ha guardado."))
+    texto = _(
+        "El almacenamiento de objetos responde, el bucket no tiene versionado ni bloqueo de objetos, y se ha "
+        "guardado, leído y borrado un objeto de prueba en %(s).1f s."
+    ) % {"s": time.monotonic() - empieza}
+    if settings.ALMACEN_S3_URL.startswith("http://"):
+        return Atencion(
+            texto
+            + " "
+            + _("La conexión NO está cifrada: solo es aceptable dentro de la red de los contenedores.")
+        )
+    return texto
+
+
+PROBLEMAS_ALMACEN = {"versionado": _lazy("versionado"), "bloqueo_de_objetos": _lazy("bloqueo de objetos")}
+
+COMPROBACIONES = {
+    "directorio": directorio,
+    "modelo": modelo,
+    "vision": vision,
+    "correo": correo,
+    "antivirus": antivirus,
+    "almacen": almacen,
+}
 
 
 def comprobar(nombre: str) -> tuple[bool, str]:
