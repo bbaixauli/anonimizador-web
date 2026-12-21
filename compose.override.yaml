@@ -73,6 +73,28 @@ services:
       ALMACEN_S3_CLAVE: ${ALMACEN_S3_CLAVE:-desarrollo}
       ALMACEN_S3_SECRETO: ${ALMACEN_S3_SECRETO:-solo-desarrollo}
 
+  # Con --profile supervision: entra con el directorio de desarrollo, en http://localhost:3000/supervision/.
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: http://localhost:${PUERTO_GRAFANA:-3000}/supervision/
+      GF_SECURITY_COOKIE_SECURE: "false"
+      LDAP_SERVIDOR: ldaps://ldap
+      LDAP_CERTIFICADO_CA: /certificados/ldap.crt
+      LDAP_USUARIO: cn=consulta,dc=ejemplo,dc=test
+      LDAP_CLAVE: desarrollo
+      LDAP_BASE_USUARIOS: ou=personas,dc=ejemplo,dc=test
+      LDAP_BASE_GRUPOS: ou=grupos,dc=ejemplo,dc=test
+      LDAP_GRUPOS_ADMINISTRADOR: cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test
+      LDAP_GRUPOS_AUDITOR: cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test
+    volumes: ["ldap:/certificados:ro"]
+    ports: ["127.0.0.1:${PUERTO_GRAFANA:-3000}:3000"]
+    depends_on:
+      ldap: { condition: service_healthy }
+
+  prometheus:
+    environment:
+      TOKEN_SUPERVISION: ${TOKEN_SUPERVISION:-desarrollo}
+
   ldap:
     build: docker/ldap
     image: anonimizador-web-ldap

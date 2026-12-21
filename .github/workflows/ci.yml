@@ -131,6 +131,21 @@ jobs:
               assert e.response['Error']['Code'] == 'AccessDenied'
           else:
               raise SystemExit('la cuenta de la aplicación puede activar el versionado')"
+      - name: Supervisión con Grafana y Loki
+        run: |
+          $COMPOSE --profile supervision up --detach --wait --wait-timeout 180
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1 https://anonimizador.test/supervision/api/health)" = 200
+          consultar() { $COMPOSE --profile supervision exec -T prometheus wget -qO- "$1"; }
+          # Los logs de web llegan a Loki, con su nivel, y Prometheus lee las métricas.
+          for _ in $(seq 30); do
+            consultar 'http://loki:3100/loki/api/v1/label/servicio/values' | grep -q '"web"' \
+              && consultar 'http://localhost:9090/api/v1/query?query=up' | grep -q '"1"\]' && break
+            sleep 5
+          done
+          consultar 'http://loki:3100/loki/api/v1/label/servicio/values' | grep '"web"'
+          consultar 'http://loki:3100/loki/api/v1/label/nivel/values' | grep '"INFO"'
+          consultar 'http://localhost:9090/api/v1/query?query=up' | grep '"1"\]'
+          consultar 'http://localhost:9090/api/v1/rules' | grep '"health":"ok"'
       - name: Copia y restauración
         run: |
           $COMPOSE run --rm -T migrar python manage.py shell -c "
