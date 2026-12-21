@@ -9,7 +9,7 @@ COPY pyproject.toml uv.lock ./
 # construcción en compose.yaml) se añade a las del sistema para descargar los paquetes. Sin ella, quedan las
 # públicas. Solo está en esta etapa: la imagen final no la incluye y la aplicación la lee al arrancar.
 RUN --mount=type=secret,id=ca_organizacion \
-    if [ -s /run/secrets/ca_organizacion ]; then \
+    if grep -q "BEGIN CERTIFICATE" /run/secrets/ca_organizacion 2>/dev/null; then \
         cp /run/secrets/ca_organizacion /usr/local/share/ca-certificates/organizacion.crt \
         && update-ca-certificates; \
     fi \

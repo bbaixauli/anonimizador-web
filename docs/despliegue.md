@@ -70,6 +70,8 @@ La aplicación solo se conecta por HTTP a LiteLLM. Si para llegar a él hay que 
 
 Las mismas variables sirven para construir la imagen, que descarga los paquetes de Python y de Debian: `HTTPS_PROXY`, `HTTP_PROXY` y `NO_PROXY` se pasan a la construcción si existen, y `CERTIFICADO_CA` se añade a las autoridades del sistema para descargarlos. Si falta, uv falla con `invalid peer certificate: UnknownIssuer`. La autoridad solo se usa al construir: no queda en la imagen.
 
+Si `CERTIFICADO_CA` está fuera de la carpeta del proyecto, la construcción pide permiso para leerla (`additional privileges requested: pass "--allow=fs.read=…"`). Contesta que sí, o déjala dentro de la carpeta del proyecto (por ejemplo, `CERTIFICADO_CA=./certificados/ca-organizacion.crt`). Sin terminal, como en una tarea programada, se puede dar el permiso con `BUILDX_BAKE_ENTITLEMENTS_FS=0` delante de la orden.
+
 Si no se conoce la autoridad del proxy, pídela a quien lo administre. Para extraer la que presenta (la última de la cadena), y comprobar su huella con quien lo administre antes de usarla:
 
 ```sh

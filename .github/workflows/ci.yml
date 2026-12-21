@@ -78,6 +78,8 @@ jobs:
             --data "csrfmiddlewaretoken=$ficha&username=usuario&password=desarrollo" \
             http://localhost:8000/acceso/ | grep "Usuario de Prueba"
           docker compose down --volumes
+      - name: Construcción con la autoridad de la organización fuera del proyecto
+        run: BUILDX_BAKE_ENTITLEMENTS_FS=0 CERTIFICADO_CA=/etc/ssl/certs/ca-certificates.crt docker compose -f compose.yaml build web
       - name: Servidor con proxy TLS, almacenamiento de objetos y los secretos en ficheros
         run: |
           mkdir -m 700 secretos

@@ -260,7 +260,9 @@ services:
       retries: 3
 
 secrets:
-  ca_organizacion: { file: "${CERTIFICADO_CA:-/dev/null}" } # vacío si no hay autoridad propia
+  # Sin autoridad propia, un fichero del proyecto sin certificados: la construcción (buildx bake) pide permiso
+  # para leer los que están fuera de la carpeta del proyecto, también /dev/null.
+  ca_organizacion: { file: "${CERTIFICADO_CA:-./docker/sin-autoridad.crt}" }
 
 volumes:
   postgres:
