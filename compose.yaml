@@ -74,6 +74,7 @@ services:
       POSTGRES_USER: anonimizador
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_CLAVE_APP: ${POSTGRES_CLAVE_APP:-}
+      KEYCLOAK_BD_CLAVE: ${KEYCLOAK_BD_CLAVE:-} # perfil identidad: crea la base de datos de Keycloak
     restart: "no"
     depends_on:
       postgres: { condition: service_healthy }
@@ -90,6 +91,7 @@ services:
       GUNICORN_CMD_ARGS: ${GUNICORN_CMD_ARGS:-} # procesos e hilos: ver gunicorn.conf.py
       PETICION_MAXIMA: ${PETICION_MAXIMA:-} # solo para avisar si los límites de los documentos la superan
       LDAP_SERVIDOR: ${LDAP_SERVIDOR:-}
+      LDAP_ACCESO: ${LDAP_ACCESO:-} # 0: el directorio solo lo usa Keycloak (perfil identidad)
       LDAP_STARTTLS: ${LDAP_STARTTLS:-}
       LDAP_CERTIFICADO_CA: ${LDAP_CERTIFICADO_CA:+/etc/ldap-ca.crt}
       LDAP_USUARIO: ${LDAP_USUARIO:-}
@@ -117,6 +119,7 @@ services:
       OIDC_GRUPOS_ADMINISTRADOR: ${OIDC_GRUPOS_ADMINISTRADOR:-}
       OIDC_GRUPOS_AUDITOR: ${OIDC_GRUPOS_AUDITOR:-}
       OIDC_GRUPOS_CORRESPONDENCIAS: ${OIDC_GRUPOS_CORRESPONDENCIAS:-}
+      OIDC_ACR_SEGUNDO_FACTOR: ${OIDC_ACR_SEGUNDO_FACTOR:-}
     volumes:
       - "${CERTIFICADO_CA:-/dev/null}:/etc/ca-organizacion.crt:ro"
       - "${LDAP_CERTIFICADO_CA:-/dev/null}:/etc/ldap-ca.crt:ro"
@@ -266,7 +269,8 @@ services:
     environment:
       PETICION_MAXIMA: ${PETICION_MAXIMA:-5g} # documentos por lote × tamaño máximo (100 × 50 MB)
       PUERTO_HTTPS: ${PUERTO_HTTPS:-443} # para redirigir desde HTTP al puerto correcto
-      NGINX_ENVSUBST_FILTER: PETICION_MAXIMA|PUERTO_HTTPS|NGINX_LOCAL_RESOLVERS
+      RED_ADMINISTRACION_IDENTIDAD: ${RED_ADMINISTRACION_IDENTIDAD:-all} # perfil identidad: red que administra Keycloak
+      NGINX_ENVSUBST_FILTER: PETICION_MAXIMA|PUERTO_HTTPS|NGINX_LOCAL_RESOLVERS|RED_ADMINISTRACION_IDENTIDAD
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1" # el DNS de los contenedores, para `resolver`
     volumes:
       - ./docker/proxy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
@@ -285,6 +289,66 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+  # --- Perfil identidad: Keycloak conectado al Directorio Activo, para entrar con OpenID Connect y, si se quiere,
+  # con segundo factor, en https://<servidor>/identidad/. Ver «Keycloak incluido» en docs/despliegue.md.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    profiles: [identidad]
+    logging: *logs
+    entrypoint: [/bin/bash, /opt/keycloak/arrancar.sh]
+    command: [start, --import-realm]
+    environment:
+      KC_HOSTNAME: ${URL_IDENTIDAD:-${URL_PUBLICA:-https://localhost}/identidad}
+      KC_HTTP_RELATIVE_PATH: /identidad
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      KC_HTTP_ENABLED: "true" # el TLS lo pone el proxy
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_CACHE: local # un solo servidor
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_LOG_CONSOLE_COLOR: "false"
+      KEYCLOAK_BD_CLAVE: ${KEYCLOAK_BD_CLAVE:-}
+      IDENTIDAD_ADMIN: ${IDENTIDAD_ADMIN:-}
+      IDENTIDAD_ADMIN_CLAVE: ${IDENTIDAD_ADMIN_CLAVE:-}
+      IDENTIDAD_TITULO: ${IDENTIDAD_TITULO:-}
+      IDENTIDAD_DIRECTORIO: ${IDENTIDAD_DIRECTORIO:-}
+      IDENTIDAD_FILTRO_USUARIOS: ${IDENTIDAD_FILTRO_USUARIOS:-}
+      URL_PUBLICA: ${URL_PUBLICA:-}
+      URL_SUPERVISION: ${URL_SUPERVISION:-}
+      OIDC_CLIENTE: ${OIDC_CLIENTE:-}
+      OIDC_SECRETO: ${OIDC_SECRETO:-}
+      GRAFANA_OIDC_SECRETO: ${GRAFANA_OIDC_SECRETO:-}
+      LDAP_SERVIDOR: ${LDAP_SERVIDOR:-}
+      LDAP_STARTTLS: ${LDAP_STARTTLS:-}
+      LDAP_USUARIO: ${LDAP_USUARIO:-}
+      LDAP_CLAVE: ${LDAP_CLAVE:-}
+      LDAP_BASE_USUARIOS: ${LDAP_BASE_USUARIOS:-}
+      LDAP_ATRIBUTO_USUARIO: ${LDAP_ATRIBUTO_USUARIO:-}
+      LDAP_ATRIBUTO_NOMBRE: ${LDAP_ATRIBUTO_NOMBRE:-}
+      LDAP_ATRIBUTO_APELLIDOS: ${LDAP_ATRIBUTO_APELLIDOS:-}
+      LDAP_ATRIBUTO_CORREO: ${LDAP_ATRIBUTO_CORREO:-}
+      LDAP_BASE_GRUPOS: ${LDAP_BASE_GRUPOS:-}
+      LDAP_GRUPOS_ANIDADOS: ${LDAP_GRUPOS_ANIDADOS:-}
+    volumes:
+      - ./docker/keycloak/arrancar.sh:/opt/keycloak/arrancar.sh:ro
+      - ./docker/keycloak/anonimizador.json:/opt/keycloak/data/import/anonimizador.json:ro
+      - "${LDAP_CERTIFICADO_CA:-./docker/sin-autoridad.crt}:/etc/autoridades/ldap.crt:ro"
+      - "${CERTIFICADO_CA:-./docker/sin-autoridad.crt}:/etc/autoridades/organizacion.crt:ro"
+    networks: [datos, exterior] # su base de datos; el directorio y el proxy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on:
+      migrar: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 2m
 
   # --- Perfil supervision: logs (Loki y Alloy), métricas y alertas (Prometheus y Alertmanager) y Grafana para
   # consultarlos, en https://<servidor>/supervision/. Ver «Supervisión con Grafana y Loki» en docs/despliegue.md.

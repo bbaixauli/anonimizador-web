@@ -7,13 +7,22 @@ from psycopg import sql
 from auditoria.models import Registro
 
 CUENTA = "anonimizador_app"
+KEYCLOAK = "keycloak"  # cuenta y base de datos del Keycloak del perfil identidad
 
 
 class Command(BaseCommand):
-    help = "Crea la cuenta de base de datos de la aplicación y le da los permisos justos. Se ejecuta tras migrar."
+    help = (
+        "Crea la cuenta de base de datos de la aplicación y le da los permisos justos, y la base de datos de "
+        "Keycloak si se usa el perfil identidad. Se ejecuta tras migrar."
+    )
+
+    def handle(self, **options):
+        self._aplicacion()
+        if clave := os.environ.get("KEYCLOAK_BD_CLAVE", ""):
+            self._keycloak(clave)
 
     @transaction.atomic
-    def handle(self, **options):
+    def _aplicacion(self):
         clave = os.environ.get("POSTGRES_CLAVE_APP", "")
         if not clave:
             raise CommandError("falta la variable de entorno POSTGRES_CLAVE_APP")
@@ -38,4 +47,26 @@ class Command(BaseCommand):
                 ejecutar("REVOKE ALL ON {tabla} FROM {cuenta}", tabla=sql.Identifier(tabla))
                 ejecutar("GRANT SELECT ON {tabla} TO {cuenta}", tabla=sql.Identifier(tabla))
             ejecutar("GRANT INSERT ON {tabla} TO {cuenta}", tabla=sql.Identifier(Registro._meta.db_table))
+            # Ninguna otra cuenta (la de Keycloak, por ejemplo) puede conectarse a la base de datos.
+            base = sql.Identifier(connection.settings_dict["NAME"])
+            ejecutar("REVOKE CONNECT ON DATABASE {base} FROM PUBLIC", base=base)
+            ejecutar("GRANT CONNECT ON DATABASE {base} TO {cuenta}", base=base)
         self.stdout.write(f"Permisos de «{CUENTA}» actualizados")
+
+    def _keycloak(self, clave: str):
+        """Su propia cuenta y base de datos, en el mismo PostgreSQL. CREATE DATABASE no admite transacciones."""
+        cuenta = sql.Identifier(KEYCLOAK)
+        with connection.cursor() as c:
+            c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [KEYCLOAK])
+            if not c.fetchone():
+                c.execute(sql.SQL("CREATE ROLE {}").format(cuenta))
+            c.execute(
+                sql.SQL("ALTER ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}").format(
+                    cuenta, sql.Literal(clave)
+                )
+            )
+            c.execute("SELECT 1 FROM pg_database WHERE datname = %s", [KEYCLOAK])
+            if not c.fetchone():
+                c.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(cuenta, cuenta))
+            c.execute(sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(cuenta))
+        self.stdout.write(f"Base de datos de Keycloak «{KEYCLOAK}» preparada")

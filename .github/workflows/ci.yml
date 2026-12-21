@@ -27,7 +27,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-osd libldap-dev libsasl2-dev
       - name: LibreOffice, para abrir los resultados de Office
         run: sudo apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui
-      - run: docker compose --profile identidad up --build --detach --wait --wait-timeout 180 postgres redis ldap rustfs keycloak
+      - run: docker compose --profile identidad up --build --detach --wait --wait-timeout 300 postgres redis ldap rustfs keycloak
       # El Keycloak de desarrollo se llama keycloak.localhost, como lo ve el navegador.
       - run: grep -q keycloak.localhost /etc/hosts || echo "127.0.0.1 keycloak.localhost" | sudo tee -a /etc/hosts
       - run: uv sync --locked --python 3.13
@@ -94,6 +94,7 @@ jobs:
           openssl rand -hex 32 > secretos/almacen_s3_secreto
           openssl rand -hex 32 > secretos/rustfs_raiz_secreto
           touch secretos/ldap_clave secretos/oidc_secreto secretos/litellm_api_key secretos/smtp_clave
+          touch secretos/keycloak_bd_clave secretos/identidad_admin_clave secretos/grafana_oidc_secreto
           chmod 644 secretos/*
           {
             echo "HOSTS_PERMITIDOS=anonimizador.test"

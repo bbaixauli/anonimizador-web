@@ -399,3 +399,127 @@ def test_los_tokens_de_la_api_exigen_entrar_de_vez_en_cuando(client, proveedor):
     Usuario.objects.filter(pk=ana.pk).update(last_login=timezone.now())
     cache.clear()
     assert api.get(f"/api/v1/lotes/{pk}/").json()["error"]["codigo"] == "cuenta_sin_acceso"
+
+
+@pytest.fixture
+def segundo_factor(settings, proveedor):
+    from parametros.valores import guardar
+
+    settings.OIDC_ACR_SEGUNDO_FACTOR = "segundo-factor"
+    settings.OIDC_GRUPOS_POR_ROL = settings.OIDC_GRUPOS_POR_ROL | {"auditor": {"auditores"}}
+
+    def politica(valor):
+        guardar("seguridad", {"segundo_factor": valor})
+
+    return politica
+
+
+@pytest.mark.django_db
+def test_segundo_factor_para_todos_se_pide_desde_el_principio(client, proveedor, segundo_factor):
+    segundo_factor("todos")
+    proveedor.reclamaciones = {"acr": "segundo-factor"}
+    r = entrar(client, proveedor)
+    assert proveedor.parametros["acr_values"] == "segundo-factor"
+    assert r["Location"] == "/"
+
+
+@pytest.mark.django_db
+def test_segundo_factor_solo_para_gestion(client, proveedor, segundo_factor):
+    segundo_factor("gestion")
+    proveedor.reclamaciones = {"acr": "contrasena"}
+    # Sin rol de gestión, basta la contraseña.
+    assert entrar(client, proveedor)["Location"] == "/"
+    assert "acr_values" not in proveedor.parametros
+    client.post("/salir/", REMOTE_ADDR="127.0.0.1")
+
+    proveedor.reclamaciones = {"acr": "contrasena", "groups": ["usuarios-anonimizador", "auditores"]}
+    r = entrar(client, proveedor)
+    # Vuelve al proveedor pidiéndolo, sin haber entrado todavía.
+    assert parse_qs(urlparse(r["Location"]).query)["acr_values"] == ["segundo-factor"]
+    assert client.get("/").status_code == 302
+    proveedor.nonce = parse_qs(urlparse(r["Location"]).query)["nonce"][0]
+    estado = parse_qs(urlparse(r["Location"]).query)["state"][0]
+    proveedor.reclamaciones["acr"] = "segundo-factor"
+    assert client.get("/acceso/oidc/vuelta/", {"state": estado, "code": "codigo"})["Location"] == "/"
+    assert client.get("/").status_code == 200
+
+
+@pytest.mark.django_db
+def test_sin_segundo_factor_cuando_se_ha_pedido(client, proveedor, segundo_factor):
+    segundo_factor("todos")
+    proveedor.reclamaciones = {"acr": "contrasena"}
+    r = entrar(client, proveedor)
+    assert r["Location"] == "/acceso/"
+    assert (ultimo().usuario, ultimo().resultado, ultimo().detalle["motivo"]) == (
+        "ana",
+        "rechazado",
+        "sin_segundo_factor",
+    )
+
+
+@pytest.mark.django_db
+def test_sin_acr_configurado_no_se_exige(client, proveedor, segundo_factor, settings):
+    segundo_factor("todos")
+    settings.OIDC_ACR_SEGUNDO_FACTOR = ""
+    assert entrar(client, proveedor)["Location"] == "/"
+    assert "acr_values" not in proveedor.parametros
+
+
+@pytest.mark.django_db
+def test_la_politica_necesita_el_acr(settings):
+    from parametros.secciones import Seguridad
+
+    datos = {
+        "intentos_usuario": 5,
+        "intentos_direccion": 50,
+        "espera_intentos": 15,
+        "inactividad": 30,
+        "duracion": 8,
+        "segundo_factor": "gestion",
+    }
+    settings.OIDC_ACR_SEGUNDO_FACTOR = ""
+    assert "segundo_factor" in Seguridad(datos).errors
+    settings.OIDC_ACR_SEGUNDO_FACTOR = "segundo-factor"
+    assert Seguridad(datos).is_valid()
+
+
+def test_ldap_acceso_0_deja_el_directorio_fuera_de_la_aplicacion():
+    orden = (
+        "import configuracion.ajustes as a; print('usuarios.ldap.AccesoLDAP' in a.AUTHENTICATION_BACKENDS)"
+    )
+    resultados = []
+    for valor in ("", "0"):
+        r = subprocess.run(
+            [sys.executable, "-c", orden],
+            env=os.environ
+            | {
+                "LDAP_SERVIDOR": "ldaps://ldap",
+                "LDAP_USUARIO": "cn=consulta",
+                "LDAP_CLAVE": "x",
+                "LDAP_BASE_USUARIOS": "ou=personas",
+                "LDAP_BASE_GRUPOS": "ou=grupos",
+                "LDAP_GRUPOS_USUARIO": "cn=usuarios,ou=grupos",
+                "LDAP_ACCESO": valor,
+            },
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        resultados.append(r.stdout.strip())
+    assert resultados == ["True", "False"]
+
+
+@pytest.mark.django_db
+def test_sin_directorio_una_cuenta_que_venia_de_el_no_conserva_los_tokens(settings):
+    from usuarios.ldap import sigue_con_acceso
+    from usuarios.roles import Rol
+
+    settings.AUTH_LDAP_SERVER_URI = ""
+    cuenta = Usuario.objects.create(username="antigua")
+    cuenta.set_unusable_password()
+    cuenta.save()
+    cuenta.groups.create(name=Rol.USUARIO)
+    assert not sigue_con_acceso(cuenta)
+    local = Usuario.objects.create_user("local", password="clave-larga-de-prueba")
+    local.groups.add(cuenta.groups.get())
+    assert sigue_con_acceso(local)

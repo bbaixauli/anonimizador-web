@@ -98,7 +98,7 @@ Solo se incluyen las medidas del anexo II en las que interviene la aplicación. 
 | op.acc.2 Requisitos de acceso | Permisos por rol. Todo es privado salvo el acceso, la accesibilidad y el estado | #7 | Hecho |
 | op.acc.3 Segregación de funciones | Usuario, administrador y auditor son independientes | #7 | Hecho |
 | op.acc.4 Gestión de derechos de acceso | Los da la pertenencia a grupos del directorio | #7 | Hecho |
-| op.acc.6 Mecanismo de autenticación | Contraseña del directorio y límite de intentos, o el proveedor de identidad de la organización con OpenID Connect, con el segundo factor que exija. **Sin segundo factor propio** | #6, #110, #159, #160 | A decidir. Si se exige: con el proveedor de identidad (#159, #161) o #110 |
+| op.acc.6 Mecanismo de autenticación | Contraseña del directorio y límite de intentos, o el proveedor de identidad con OpenID Connect. Segundo factor configurable en «Configuración → Seguridad» (nadie, todas las cuentas o administración y auditoría), pedido por el proveedor y comprobado por la aplicación (`acr`); el perfil `identidad` incluye Keycloak con TOTP | #6, #110, #159, #160, #161 | Cumplido si se exige el segundo factor: con el Keycloak incluido o con el proveedor de la organización |
 | op.exp.2 Configuración de seguridad | Valores seguros por defecto. No arranca sin los secretos | #5, #9 | Hecho |
 | op.exp.4 Mantenimiento y actualizaciones | Dependabot y revisión semanal de vulnerabilidades | #5 | Hecho |
 | op.exp.5 Gestión de cambios | Cambios por *pull request* con comprobaciones automáticas | #5 | Hecho |

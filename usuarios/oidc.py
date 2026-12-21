@@ -10,6 +10,7 @@ import hashlib
 import logging
 import secrets
 import time
+from dataclasses import dataclass
 from urllib.parse import urlencode
 
 import httpx
@@ -103,14 +104,16 @@ def _aleatorio() -> str:
     return secrets.token_urlsafe(32)
 
 
-def iniciar(request, vuelta: str, siguiente: str) -> str:
-    """Guarda en la sesión lo necesario para comprobar la vuelta y devuelve la dirección del proveedor."""
+def iniciar(request, vuelta: str, siguiente: str, segundo_factor: bool = False) -> str:
+    """Guarda en la sesión lo necesario para comprobar la vuelta y devuelve la dirección del proveedor. Con
+    `segundo_factor`, le pide que lo use (acr_values)."""
     estado, nonce, verificador = _aleatorio(), _aleatorio(), _aleatorio()
     request.session[SESION] = {
         "estado": estado,
         "nonce": nonce,
         "verificador": verificador,
         "siguiente": siguiente,
+        "segundo_factor": segundo_factor,
     }
     reto = base64.urlsafe_b64encode(hashlib.sha256(verificador.encode()).digest()).rstrip(b"=").decode()
     parametros = {
@@ -123,12 +126,40 @@ def iniciar(request, vuelta: str, siguiente: str) -> str:
         "code_challenge": reto,
         "code_challenge_method": "S256",
     }
+    if segundo_factor:
+        parametros["acr_values"] = settings.OIDC_ACR_SEGUNDO_FACTOR
     return f"{configuracion()['authorization_endpoint']}?{urlencode(parametros)}"
 
 
-def completar(request, vuelta: str) -> tuple[dict, str, str]:
-    """Comprueba la vuelta del proveedor. Devuelve las reclamaciones de la cuenta, la dirección a la que ir y el
-    token de identidad, para cerrar después la sesión en el proveedor."""
+@dataclass
+class Vuelta:
+    reclamaciones: dict
+    siguiente: str
+    token: str  # el de identidad, para cerrar después la sesión en el proveedor
+    segundo_factor_pedido: bool
+
+    @property
+    def con_segundo_factor(self) -> bool:
+        acr = settings.OIDC_ACR_SEGUNDO_FACTOR
+        return bool(acr) and secrets.compare_digest(str(self.reclamaciones.get("acr", "")), acr)
+
+
+def exige_segundo_factor(usuario) -> bool:
+    """Lo que dice «Configuración → Seguridad» para esta cuenta, según sus roles."""
+    from parametros.valores import leer
+
+    if not settings.OIDC_ACR_SEGUNDO_FACTOR:
+        return False
+    politica = leer("seguridad").segundo_factor
+    if politica == "todos":
+        return True
+    if politica == "gestion":
+        return usuario.groups.filter(name__in=[Rol.ADMINISTRADOR, Rol.AUDITOR]).exists()
+    return False
+
+
+def completar(request, vuelta: str) -> Vuelta:
+    """Comprueba la vuelta del proveedor y devuelve las reclamaciones de la cuenta y lo demás que hace falta."""
     guardado = request.session.pop(SESION, None)
     if not guardado or not secrets.compare_digest(request.GET.get("state", ""), guardado["estado"]):
         raise ErrorOIDC("estado_no_valido")
@@ -161,7 +192,12 @@ def completar(request, vuelta: str) -> tuple[dict, str, str]:
         )
         if info.get("sub") == reclamaciones["sub"]:
             reclamaciones = info | reclamaciones
-    return reclamaciones, guardado.get("siguiente", ""), tokens["id_token"]
+    return Vuelta(
+        reclamaciones,
+        guardado.get("siguiente", ""),
+        tokens["id_token"],
+        guardado.get("segundo_factor", False),
+    )
 
 
 def _validar(token: str, nonce: str) -> dict:

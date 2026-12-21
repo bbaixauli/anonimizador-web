@@ -126,7 +126,7 @@ def sigue_con_acceso(usuario: Usuario, rol: Rol = Rol.USUARIO) -> bool:
     como los tokens de la API: una baja en el directorio debe cortar también ese acceso.
 
     El resultado se guarda unos minutos para no consultar el directorio en cada petición. Las cuentas locales
-    (sin directorio) dependen solo de que estén activas. Las del proveedor OpenID Connect, de los roles de su
+    (con contraseña propia) dependen solo de que estén activas y de sus roles. Las del proveedor OpenID Connect, de los roles de su
     última entrada y de que haya sido reciente (`oidc.por_renovar`).
     """
     if not usuario.is_active:
@@ -135,8 +135,12 @@ def sigue_con_acceso(usuario: Usuario, rol: Rol = Rol.USUARIO) -> bool:
         from .oidc import por_renovar
 
         return usuario.groups.filter(name=rol).exists() and not por_renovar(usuario)
-    if not getattr(settings, "AUTH_LDAP_SERVER_URI", "") or usuario.has_usable_password():
+    if usuario.has_usable_password():
         return usuario.groups.filter(name=rol).exists()
+    if not getattr(settings, "AUTH_LDAP_SERVER_URI", ""):
+        # Una cuenta del directorio, sin directorio en el que comprobarla (p. ej., tras pasar a OpenID Connect con
+        # LDAP_ACCESO=0): no se puede saber si sigue teniendo acceso. Al entrar con el proveedor se enlaza.
+        return False
     clave = f"acceso-ldap:{usuario.pk}:{rol}"
     if cache.get(clave):
         return True

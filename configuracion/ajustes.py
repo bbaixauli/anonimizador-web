@@ -22,6 +22,7 @@ SECRETOS = (
     "POSTGRES_CLAVE_APP",
     "LDAP_CLAVE",
     "OIDC_SECRETO",
+    "KEYCLOAK_BD_CLAVE",
     "LITELLM_API_KEY",
     "SMTP_CLAVE",
     "TOKEN_SUPERVISION",
@@ -170,7 +171,9 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
 ]
 
-if servidor := os.environ.get("LDAP_SERVIDOR", ""):
+# Con LDAP_ACCESO=0 el directorio no se usa para entrar en la aplicación: solo lo usan Keycloak (perfil identidad)
+# y Grafana.
+if (servidor := os.environ.get("LDAP_SERVIDOR", "")) and os.environ.get("LDAP_ACCESO", "") != "0":
 
     def obligatoria(variable: str) -> str:
         if not (valor := os.environ.get(variable, "").strip()):
@@ -231,7 +234,7 @@ if servidor := os.environ.get("LDAP_SERVIDOR", ""):
 # Acceso con OpenID Connect (Keycloak, AD FS, Entra ID…), solo o junto al directorio: ver `usuarios.oidc`. Con
 # LDAP_SERVIDOR se muestra el formulario; con OIDC_EMISOR, el enlace al proveedor; con los dos, ambos.
 OIDC_EMISOR = os.environ.get("OIDC_EMISOR", "").strip().rstrip("/")
-OIDC_CLIENTE = OIDC_SECRETO = ""
+OIDC_CLIENTE = OIDC_SECRETO = OIDC_ACR_SEGUNDO_FACTOR = ""
 if OIDC_EMISOR:
     if not OIDC_EMISOR.startswith("https://") and not (DEBUG and OIDC_EMISOR.startswith("http://")):
         raise ImproperlyConfigured("OIDC_EMISOR debe empezar por https://")
@@ -253,6 +256,9 @@ if OIDC_EMISOR:
     }
     if not any(OIDC_GRUPOS_POR_ROL[rol] for rol in DAN_ACCESO):
         raise ImproperlyConfigured("falta indicar qué grupos pueden entrar: OIDC_GRUPOS_USUARIO")
+    # El valor de la reclamación acr que indica segundo factor, para pedirlo (acr_values) y comprobarlo cuando
+    # «Configuración → Seguridad» lo exige. Con el Keycloak del perfil identidad: segundo-factor.
+    OIDC_ACR_SEGUNDO_FACTOR = os.environ.get("OIDC_ACR_SEGUNDO_FACTOR", "").strip()
     AUTHENTICATION_BACKENDS.append("usuarios.oidc.AccesoOIDC")
 
 # La sesión se borra al cerrar el navegador. `usuarios.sesion` aplica los límites configurados en la aplicación,

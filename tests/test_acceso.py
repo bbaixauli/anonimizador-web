@@ -17,6 +17,7 @@ from django_auth_ldap.backend import LDAPBackend
 from django_auth_ldap.config import LDAPSearch, NestedMemberDNGroupType
 from ldap.modlist import addModlist
 
+from auditoria.models import Operacion, Registro
 from nucleo.peticiones import direccion
 from parametros.valores import guardar
 from usuarios.sesion import ACTIVIDAD, INICIO
@@ -437,3 +438,15 @@ def test_logs_de_diagnostico():
             check=True,
         )
         assert r.stdout.split("\n")[-2] == esperado
+
+
+def test_quien_debe_usar_segundo_factor_no_entra_con_el_formulario(client, settings):
+    settings.OIDC_ACR_SEGUNDO_FACTOR = "segundo-factor"
+    guardar("seguridad", {"segundo_factor": "gestion"})
+    r = entrar(client, "auditor")
+    assert r.status_code == 200 and "debe entrar con segundo factor" in r.content.decode()
+    assert not dentro(client)
+    registro = Registro.objects.filter(operacion=Operacion.ENTRAR).latest("fecha")
+    assert (registro.usuario, registro.detalle["motivo"]) == ("auditor", "segundo_factor")
+    # Sin rol de gestión, la contraseña basta.
+    assert entrar(client, "usuario")["Location"] == "/"
