@@ -351,8 +351,9 @@ CELERY_BEAT_SCHEDULE = {
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
-    # La supervisión puede consultarse dentro de la red de los contenedores, sin TLS.
-    SECURE_REDIRECT_EXEMPT = [r"^salud/$", r"^salud/servicios/$", r"^metricas/$"]
+    # La supervisión puede consultarse dentro de la red de los contenedores, sin TLS. También el aviso de cierre
+    # de sesión del Keycloak del perfil identidad, que llega firmado.
+    SECURE_REDIRECT_EXEMPT = [r"^salud/$", r"^salud/servicios/$", r"^metricas/$", r"^acceso/oidc/cierre/$"]
     SECURE_HSTS_SECONDS = 365 * 24 * 3600
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

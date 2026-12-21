@@ -1,4 +1,3 @@
-from django.contrib.auth.views import LogoutView
 from django.urls import path
 
 from api import v1
@@ -25,6 +24,7 @@ urlpatterns = [
     path("acceso/", usuarios.Acceso.as_view(), name="acceso"),
     path("acceso/oidc/", usuarios.entrar_oidc, name="acceso_oidc"),
     path("acceso/oidc/vuelta/", usuarios.vuelta_oidc, name="acceso_oidc_vuelta"),
+    path("acceso/oidc/cierre/", usuarios.cierre_oidc, name="acceso_oidc_cierre"),
     path("administracion/configuracion/", parametros.seccion, name="configuracion"),
     path("administracion/configuracion/<str:nombre>/", parametros.seccion, name="configuracion"),
     path("administracion/conexion/<str:servicio>/", parametros.conexion, name="conexion"),
@@ -116,5 +116,5 @@ urlpatterns = [
         GLOBAL,
         name="borrar_perfil_globales",
     ),
-    path("salir/", LogoutView.as_view(), name="salir"),
+    path("salir/", usuarios.Salida.as_view(), name="salir"),
 ]

@@ -45,7 +45,15 @@ def tokens(request):
         "-creado",
     )
     return render(
-        request, "api/tokens.html", {"tokens": listado.pagina, "tabla": listado, "activa": leer("api").activa}
+        request,
+        "api/tokens.html",
+        {
+            "tokens": listado.pagina,
+            "tabla": listado,
+            "activa": leer("api").activa,
+            # Sin directorio en el que comprobarla, la cuenta debe entrar de vez en cuando.
+            "renovacion": leer("api").renovacion if request.user.oidc_sujeto else None,
+        },
     )
 
 

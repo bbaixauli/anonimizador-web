@@ -377,6 +377,18 @@ class Api(Seccion):
 
     activa = forms.BooleanField(label=_("Activar la API"), required=False, initial=False)
     caducidad = _entero(_("Días de validez máxima de un token"), 365, 1, 3650)
+    renovacion = _entero(
+        _(
+            "Días sin entrar tras los que dejan de funcionar los tokens de una cuenta del proveedor de identidad"
+        ),
+        30,
+        1,
+        365,
+        _(
+            "Con OpenID Connect no se puede comprobar en el directorio si la persona sigue teniendo acceso: sus "
+            "tokens funcionan mientras entre en la aplicación al menos con esta frecuencia."
+        ),
+    )
 
 
 def _color(etiqueta, defecto, ayuda=""):

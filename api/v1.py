@@ -21,6 +21,7 @@ from parametros.valores import leer
 from trabajos import consumo, empaquetado, subida
 from trabajos.models import Contenido, Documento, Trabajo
 from usuarios.ldap import sigue_con_acceso
+from usuarios.oidc import por_renovar
 
 from .models import Token, resumen
 
@@ -30,6 +31,7 @@ MENSAJES = {
     "token_no_valido": "El token no existe, ha caducado o se ha revocado.",
     "direccion_no_permitida": "El token no admite peticiones desde esta dirección.",
     "cuenta_sin_acceso": "La cuenta propietaria del token ya no tiene acceso a la aplicación.",
+    "acceso_por_renovar": "La cuenta propietaria del token debe volver a entrar en la aplicación para que funcione.",
     "no_encontrado": "No existe ningún lote con ese identificador creado con este token.",
     "sin_ficheros": "Envía los documentos en el campo «ficheros» de un formulario multipart.",
     "demasiados_ficheros": "El lote supera el número máximo de documentos.",
@@ -72,7 +74,9 @@ def con_token(vista):
         elif not token.admite(direccion(request)):
             motivo, estado = "direccion_no_permitida", 403
         elif not sigue_con_acceso(token.propietario):
-            motivo, estado = "cuenta_sin_acceso", 403
+            propietario = token.propietario
+            renovar = propietario.oidc_sujeto and propietario.is_active and por_renovar(propietario)
+            motivo, estado = ("acceso_por_renovar" if renovar else "cuenta_sin_acceso"), 403
         if motivo:
             if token:
                 request.user = token.propietario

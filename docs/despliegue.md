@@ -196,7 +196,7 @@ Además del directorio LDAP, o en su lugar, se puede entrar con el proveedor de 
 
 Lo que aparece en la página de acceso depende de lo configurado: con `LDAP_SERVIDOR`, el formulario de usuario y contraseña; con `OIDC_EMISOR`, el botón «Entrar con la cuenta de la organización»; con los dos, ambos. La cuenta de emergencia (`ACCESO_LOCAL`) siempre entra con el formulario.
 
-1. Registra en el proveedor un cliente confidencial con el flujo *authorization code* y la dirección de vuelta `https://<servidor>/acceso/oidc/vuelta/` (la de `URL_PUBLICA`, si está).
+1. Registra en el proveedor un cliente confidencial con el flujo *authorization code* y la dirección de vuelta `https://<servidor>/acceso/oidc/vuelta/` (la de `URL_PUBLICA`, si está). Para cerrar la sesión, permite volver a `https://<servidor>/acceso/` tras salir (*post logout redirect URI*) y, si el proveedor lo admite, indica `https://<servidor>/acceso/oidc/cierre/` como dirección de cierre de sesión por canal trasero (*back-channel logout URL*).
 2. Haz que el token incluya una reclamación con los grupos de la cuenta (`groups` por defecto) y otra con su nombre (`preferred_username`).
 3. En `.env`: `OIDC_EMISOR` (la dirección que publica `/.well-known/openid-configuration`), `OIDC_CLIENTE`, `OIDC_SECRETO` y los grupos de cada rol en `OIDC_GRUPOS_*`, con los valores tal como llegan en la reclamación.
 4. Comprueba la conexión en «Configuración → Seguridad».
@@ -209,7 +209,11 @@ Con cada proveedor:
 
 Las cuentas se enlazan por el nombre la primera vez: si la persona ya entraba con el directorio, conserva sus trabajos y tokens si el proveedor da el mismo nombre (en Active Directory, el `sAMAccountName`, no el UPN completo, salvo que `LDAP_ATRIBUTO_USUARIO` también sea el UPN). Desde entonces se reconoce por su identificador en el proveedor, aunque cambie de nombre. Los roles se actualizan en cada entrada; la duración máxima de la sesión («Configuración → Seguridad») obliga a volver a entrar y aplica así las bajas.
 
-Las entradas, rechazos y fallos quedan en la auditoría con `canal=oidc`. Si el proveedor no responde, el log lo dice con `el proveedor OpenID Connect no está disponible`.
+Al salir de la aplicación se cierra también la sesión en el proveedor; si no, el botón volvería a entrar sin pedir nada. Y al revés: si el proveedor avisa de que la sesión se ha cerrado allí (la persona ha salido desde otra aplicación, o un administrador ha cerrado sus sesiones), las sesiones abiertas en la aplicación terminan en la siguiente petición. Para ello el proveedor debe poder llegar a `/acceso/oidc/cierre/` en el proxy.
+
+Los tokens de la API de una cuenta del proveedor no se pueden comprobar en ningún directorio fuera de la entrada: dejan de funcionar (con el error `acceso_por_renovar`) si la persona pasa más de 30 días sin entrar en la aplicación, y vuelven a funcionar en cuanto entra. El plazo se cambia en «Configuración → API».
+
+Las entradas, rechazos y fallos quedan en la auditoría con `canal=oidc`, y los cierres avisados por el proveedor, como salidas con `motivo=aviso_del_proveedor`. Si el proveedor no responde, el log lo dice con `el proveedor OpenID Connect no está disponible`.
 
 En desarrollo, `docker compose --profile identidad up` arranca un Keycloak conectado al directorio de prueba, en `http://keycloak.localhost:8080` (administración: `admin` / `desarrollo`). Para usarlo, pon en `.env` `OIDC_EMISOR=http://keycloak.localhost:8080/realms/anonimizador`; el resto de valores ya están en `compose.override.yaml`.
 

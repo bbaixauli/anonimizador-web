@@ -14,4 +14,7 @@ def _entrar(sender, request, user, **kwargs):
 @receiver(user_logged_out)
 def _salir(sender, request, user, **kwargs):
     if user:
-        registrar(Operacion.SALIR, request=request, usuario=user.username)
+        motivo = getattr(request, "motivo_salida", None)  # p. ej., cerrada desde el proveedor de identidad
+        registrar(
+            Operacion.SALIR, request=request, usuario=user.username, **({"motivo": motivo} if motivo else {})
+        )
