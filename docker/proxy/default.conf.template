@@ -3,9 +3,16 @@
 # La aplicación ya envía HSTS, CSP y las demás cabeceras de seguridad.
 server_tokens off;
 
+# El puerto de HTTPS en el servidor (PUERTO_HTTPS, que puede llevar delante la dirección: 127.0.0.1:9443). La
+# redirección desde HTTP lo añade si no es el 443.
+map "${PUERTO_HTTPS}" $puerto_https {
+    ~^(.*:)?443$ "";
+    ~^(.*:)?(?<numero>[0-9]+)$ ":$numero";
+}
+
 server {
     listen 8080;
-    location / { return 301 https://$host$request_uri; }
+    location / { return 301 https://$host$puerto_https$request_uri; }
 }
 
 server {
@@ -39,7 +46,8 @@ server {
 
     location / {
         proxy_pass $aplicacion;
-        proxy_set_header Host $host;
+        # Con el puerto, si no es el 443: Django compara el origen de los formularios (CSRF) con esta cabecera.
+        proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $remote_addr;  # sustituye la cabecera del cliente: PROXIES=1
         proxy_set_header X-Forwarded-Proto https;
         proxy_redirect off;
