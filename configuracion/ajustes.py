@@ -7,6 +7,7 @@ import ldap
 from django.core.exceptions import ImproperlyConfigured
 from django_auth_ldap.config import LDAPSearch, MemberDNGroupType, NestedMemberDNGroupType
 
+from nucleo import logs
 from usuarios.roles import DAN_ACCESO, Rol, normalizar_dn
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -329,27 +330,8 @@ if not DEBUG:
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 # Nivel de los logs. DEBUG es para diagnosticar un rato: incluye nombres de usuario y DN del directorio.
-NIVEL_LOGS = (os.environ.get("NIVEL_LOGS", "") or "INFO").strip().upper()
-if NIVEL_LOGS not in ("DEBUG", "INFO", "WARNING", "ERROR"):
-    raise ImproperlyConfigured("NIVEL_LOGS debe ser DEBUG, INFO, WARNING o ERROR")
-RUIDOSOS = ("PIL", "fontTools", "kombu", "amqp", "celery", "asyncio", "urllib3", "multipart", "django.db")
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": {
-        "linea": {
-            "()": "nucleo.logs.SinDatos",
-            "format": "{asctime} {levelname} {name}: {message}",
-            "style": "{",
-        }
-    },
-    "handlers": {"consola": {"class": "logging.StreamHandler", "formatter": "linea"}},
-    "root": {"handlers": ["consola"], "level": NIVEL_LOGS},
-    "loggers": {
-        # Sustituye los manejadores de Django para no repetir las líneas ni enviar errores por correo.
-        "django": {"handlers": [], "level": "INFO", "propagate": True},
-        # Con DEBUG, el detalle que sirve para diagnosticar: la búsqueda en el directorio y las conexiones
-        # salientes (proxy, TLS). El resto de bibliotecas solo añadiría ruido.
-        **{n: {"level": "INFO"} for n in RUIDOSOS if NIVEL_LOGS == "DEBUG"},
-    },
-}
+try:
+    NIVEL_LOGS = logs.nivel(os.environ.get("NIVEL_LOGS"))
+except ValueError as e:
+    raise ImproperlyConfigured(str(e)) from None
+LOGGING = logs.configuracion(NIVEL_LOGS, periodicas={t["task"] for t in CELERY_BEAT_SCHEDULE.values()})

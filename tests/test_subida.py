@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -69,6 +70,21 @@ def test_aislado_limita_y_sobrevive(funcion, motivo, segundos):
     with pytest.raises(Limite) as e:
         ejecutar_prueba(funcion, segundos)
     assert e.value.motivo == motivo
+
+
+def test_aislado_registra_el_fallo_sin_el_mensaje(caplog):
+    with caplog.at_level(logging.WARNING, logger="motor"), pytest.raises(Limite) as e:
+        ejecutar("tests.ayuda_aislado:fallar", b"secreto 12345678Z", memoria_mb=512, segundos=5)
+    assert e.value.motivo == "fallo"
+    texto = caplog.text
+    assert "tests.ayuda_aislado:fallar" in texto and "ValueError" in texto and "ayuda_aislado.py" in texto
+    assert "secreto" not in texto and "12345678Z" not in texto
+
+
+def test_aislado_registra_lo_que_registra_el_motor(caplog):
+    with caplog.at_level(logging.WARNING):
+        assert ejecutar_prueba("registrar") == 1
+    assert [(r.name, r.getMessage()) for r in caplog.records] == [("motor.prueba", "aviso del motor")]
 
 
 def test_aislado_no_puede_escribir_ficheros(tmp_path):

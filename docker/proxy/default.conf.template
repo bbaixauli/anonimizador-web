@@ -10,14 +10,25 @@ map "${PUERTO_HTTPS}" $puerto_https {
     ~^(.*:)?(?<numero>[0-9]+)$ ":$numero";
 }
 
+# Registro de accesos sin los parámetros de la dirección ni la página de procedencia, que pueden llevar el nombre
+# de una persona (el filtro de la auditoría). Sin las comprobaciones de salud que responden bien.
+map "$uri:$status" $registrar {
+    "~^/salud/:[23]" 0;
+    default 1;
+}
+log_format acceso '$remote_addr [$time_iso8601] "$request_method $uri $server_protocol" $status '
+                  '$body_bytes_sent ${request_time}s "$http_user_agent"';
+
 server {
     listen 8080;
+    access_log /dev/stdout acceso if=$registrar;
     location / { return 301 https://$host$puerto_https$request_uri; }
 }
 
 server {
     listen 8443 ssl;
     http2 on;
+    access_log /dev/stdout acceso if=$registrar;
 
     ssl_certificate /etc/certificados/servidor.crt;
     ssl_certificate_key /etc/certificados/servidor.key;
