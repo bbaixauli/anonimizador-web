@@ -62,7 +62,9 @@ def test_fichero_que_no_se_puede_leer(tmp_path):
 def test_compose_secretos_cubre_todos_los_secretos():
     texto = (RAIZ / "compose.secretos.yaml").read_text()
     definidos = set(re.findall(r"^  ([a-z0-9_]+): \{ file: \./secretos/\1 \}$", texto, re.MULTILINE))
-    assert definidos == {s.lower() for s in SECRETOS} | {"rustfs_raiz_secreto"}  # este, solo para RustFS
+    # Además de los de la aplicación, los que solo usan RustFS y Keycloak.
+    otros = {"rustfs_raiz_secreto", "identidad_admin_clave", "grafana_oidc_secreto"}
+    assert definidos == {s.lower() for s in SECRETOS} | otros
     for secreto in SECRETOS:
         assert re.search(rf"^\s+{secreto}_FILE: /run/secrets/[a-z0-9_]+", texto, re.MULTILINE), secreto
     # a la aplicación le llegan vacías (cuentan como no indicadas); quitarlas con !reset dentro del ancla no

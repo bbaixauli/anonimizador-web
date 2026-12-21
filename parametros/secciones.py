@@ -3,6 +3,7 @@
 import json
 
 from django import forms
+from django.conf import settings
 from django.core.validators import RegexValidator
 from django.utils.translation import gettext_lazy as _
 
@@ -313,11 +314,32 @@ class Seguridad(Seccion):
         24,
         _("Una baja en el directorio no cierra la sesión abierta: este es el tiempo que puede durar."),
     )
+    segundo_factor = _opciones(
+        _("Segundo factor"),
+        "ninguno",
+        [
+            ("ninguno", _("No se exige")),
+            ("todos", _("Para todas las cuentas")),
+            ("gestion", _("Solo para administración y auditoría")),
+        ],
+        _(
+            "Lo pide el proveedor de identidad (OpenID Connect): necesita OIDC_ACR_SEGUNDO_FACTOR. A quien se le "
+            "exige no puede entrar con el formulario del directorio. La cuenta de emergencia no lo usa."
+        ),
+    )
 
     def clean(self):
         datos = super().clean()
         if datos.get("intentos_usuario", 0) > datos.get("intentos_direccion", 1e9):
             self.add_error("intentos_direccion", _("No puede ser menor que el límite por cuenta."))
+        if datos.get("segundo_factor", "ninguno") != "ninguno" and not settings.OIDC_ACR_SEGUNDO_FACTOR:
+            self.add_error(
+                "segundo_factor",
+                _(
+                    "Hace falta el acceso con OpenID Connect y OIDC_ACR_SEGUNDO_FACTOR: sin ellos no se puede "
+                    "comprobar el segundo factor."
+                ),
+            )
         return datos
 
 

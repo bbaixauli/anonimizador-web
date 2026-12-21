@@ -168,3 +168,26 @@ def test_los_logs_ocultan_los_argumentos_de_las_tareas():
 )
 def test_filtro_de_los_logs(mensaje, esperado):
     assert formatear(logging.LogRecord("x", 20, "", 1, mensaje, None, None)) == f"INFO {esperado}"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_prepara_la_base_de_datos_de_keycloak(monkeypatch):
+    from nucleo.management.commands import permisos_bd
+
+    monkeypatch.setattr(permisos_bd, "KEYCLOAK", "keycloak_prueba")
+    monkeypatch.setenv("POSTGRES_CLAVE_APP", "app")
+    monkeypatch.setenv("KEYCLOAK_BD_CLAVE", "con 'comillas'")
+    try:
+        call_command("permisos_bd", verbosity=0)
+        call_command("permisos_bd", verbosity=0)  # se repite en cada despliegue
+        with connection.cursor() as c:
+            c.execute(
+                "SELECT pg_get_userbyid(datdba), has_database_privilege('keycloak_prueba', current_database(), "
+                "'CONNECT') FROM pg_database WHERE datname = 'keycloak_prueba'"
+            )
+            # Es suya, y no puede entrar en la de la aplicación.
+            assert c.fetchone() == ("keycloak_prueba", False)
+    finally:
+        with connection.cursor() as c:
+            c.execute("DROP DATABASE IF EXISTS keycloak_prueba")
+            c.execute("DROP ROLE IF EXISTS keycloak_prueba")

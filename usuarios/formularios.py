@@ -13,6 +13,7 @@ from nucleo.peticiones import direccion
 from .intentos import DemasiadosIntentos, Intento
 from .ldap import ServicioNoDisponible, SinPermiso, motivo
 from .models import Usuario
+from .oidc import exige_segundo_factor
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +29,16 @@ class FormularioAcceso(AuthenticationForm):
             "Ahora mismo no se puede comprobar tu cuenta. Inténtalo de nuevo en unos minutos."
         ),
         "intentos": _("Demasiados intentos. Espera %(minutos)s minutos antes de volver a probar."),
+        "segundo_factor": _(
+            "Tu cuenta debe entrar con segundo factor: usa «Entrar con la cuenta de la organización»."
+        ),
     }
+
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        # La cuenta de emergencia (con contraseña propia) queda fuera: es para cuando falla todo lo demás.
+        if not user.has_usable_password() and exige_segundo_factor(user):
+            raise self._error("segundo_factor")
 
     def clean(self):
         try:
@@ -57,6 +67,10 @@ class FormularioAcceso(AuthenticationForm):
             intento = Intento(usuario, direccion(self.request))
             try:
                 datos = super().clean()
+            except ValidationError as e:
+                if e.code == "segundo_factor":  # la contraseña era correcta
+                    intento.correcto()
+                raise
             except SinPermiso:
                 intento.correcto()
                 raise self._error("sin_permiso") from None

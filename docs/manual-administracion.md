@@ -19,6 +19,8 @@ Los roles no se incluyen unos a otros. La administración no ve los trabajos de 
 - Para darlo de baja, quítalo del grupo. Ya no podrá volver a entrar, y en unos minutos dejan de funcionar sus tokens de la API. Si hay que cortar ya una sesión abierta, reduce temporalmente la duración de las sesiones o reinicia la aplicación.
 - Si se entra con el proveedor de identidad de la organización (OpenID Connect), la aplicación no puede consultar el directorio fuera de la entrada. Para cortar ya las sesiones de alguien, ciérralas en el proveedor: avisa a la aplicación y terminan en la siguiente petición. Sus tokens de la API funcionan mientras entre en la aplicación al menos una vez cada 30 días («Configuración → API»); al quitarlo del grupo, dejan de funcionar en cuanto vuelve a intentar entrar o, como tarde, pasado ese plazo.
 
+Con el proveedor de identidad (OpenID Connect) se puede exigir un segundo factor a todas las cuentas o solo a administración y auditoría («Configuración → Seguridad»). La primera vez, el proveedor pide dar de alta una aplicación de autenticación en el móvil. Si alguien la pierde, hay que borrar su segundo factor en el proveedor (en el Keycloak incluido: «Users → la cuenta → Credentials») para que lo vuelva a dar de alta.
+
 Si el directorio falla, la cuenta de emergencia permite entrar (ver el README). Su uso queda en la auditoría.
 
 ## Configuración
@@ -33,7 +35,7 @@ Las páginas de la administración están en «Administración», en el menú pr
 | Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, documentos de lote de cada persona en la cola a la vez, si el modo seguro es opcional u obligatorio, qué se hace si la verificación vuelve a encontrar datos detectados (entregar el resultado con un aviso y la lista de esos datos, la opción por defecto, o no entregarlo), y si la revisión de lo detectado está desactivada, es opcional o es obligatoria |
 | Retención | Cuánto se conservan los resultados, los trabajos sin enviar, los pendientes de revisión, las tablas de correspondencias y la auditoría. «Probar el almacenamiento» comprueba el almacenamiento de objetos, si se usa: que no conserva lo borrado y que se puede guardar, leer y borrar |
 | Tipos de dato predefinidos | Los que no se ofrecen a nadie |
-| Seguridad | Intentos de acceso fallidos por persona y por dirección, espera tras superarlos, inactividad y duración máxima de la sesión |
+| Seguridad | Intentos de acceso fallidos por persona y por dirección, espera tras superarlos, inactividad y duración máxima de la sesión, y a quién se exige el segundo factor (con el proveedor de identidad) |
 | Avisos por correo | Si se avisa por correo al terminar un trabajo |
 | Límites de uso | Documentos, páginas y tokens del modelo al día y al mes, por persona y en total, y si se avisa o se impide procesar |
 | API | Si está activada, la validez máxima de los tokens y cada cuántos días deben entrar las cuentas del proveedor de identidad para que sus tokens sigan funcionando |

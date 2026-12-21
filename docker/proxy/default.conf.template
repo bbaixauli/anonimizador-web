@@ -73,6 +73,30 @@ server {
         proxy_http_version 1.1;
     }
 
+    # Keycloak, con el perfil identidad. Sin él, 502. La consola de administración y el realm de administración
+    # solo desde RED_ADMINISTRACION_IDENTIDAD.
+    set $identidad http://keycloak:8080;
+    location /identidad/ {
+        proxy_pass $identidad;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_buffer_size 16k; # las cabeceras de Keycloak (cookies y redirecciones con tokens) son grandes
+        proxy_buffers 8 16k;
+    }
+    location ~ ^/identidad/(admin|realms/master)/ {
+        allow ${RED_ADMINISTRACION_IDENTIDAD};
+        deny all;
+        proxy_pass $identidad;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+    }
+
     location / {
         proxy_pass $aplicacion;
         # Con el puerto, si no es el 443: Django compara el origen de los formularios (CSRF) con esta cabecera.

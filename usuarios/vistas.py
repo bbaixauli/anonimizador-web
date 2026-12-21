@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
+from parametros.valores import leer
 
 from . import oidc
 from .formularios import FormularioAcceso
@@ -28,6 +29,9 @@ TOKEN_IDENTIDAD = "oidc_token_identidad"
 MENSAJES = {
     "sin_permiso": FormularioAcceso.error_messages["sin_permiso"],
     "no_disponible": _("Ahora mismo no se puede comprobar tu cuenta. Inténtalo de nuevo en unos minutos."),
+    "sin_segundo_factor": _(
+        "Tu cuenta debe entrar con segundo factor, y el proveedor de identidad no lo ha usado."
+    ),
 }
 MENSAJE_GENERAL = _(
     "No se ha podido completar el acceso con la cuenta de la organización. Vuelve a intentarlo."
@@ -112,9 +116,10 @@ def entrar_oidc(request):
     if not settings.OIDC_EMISOR:
         return redirect("acceso")
     try:
-        return redirect(
-            oidc.iniciar(request, _vuelta(request), _siguiente(request, request.GET.get("next", "")))
-        )
+        siguiente = _siguiente(request, request.GET.get("next", ""))
+        # Si se exige a todos, se pide desde el principio; si solo a algunos roles, al volver (abajo).
+        todos = settings.OIDC_ACR_SEGUNDO_FACTOR and leer("seguridad").segundo_factor == "todos"
+        return redirect(oidc.iniciar(request, _vuelta(request), siguiente, segundo_factor=bool(todos)))
     except oidc.ErrorOIDC as e:
         return _fallo(request, e)
 
@@ -124,18 +129,23 @@ def entrar_oidc(request):
 def vuelta_oidc(request):
     if not settings.OIDC_EMISOR:
         return redirect("acceso")
-    reclamaciones = None
+    vuelta = None
     try:
-        reclamaciones, siguiente, token = oidc.completar(request, _vuelta(request))
-        usuario = authenticate(request, oidc=reclamaciones)
+        vuelta = oidc.completar(request, _vuelta(request))
+        usuario = authenticate(request, oidc=vuelta.reclamaciones)
+        if usuario is not None and oidc.exige_segundo_factor(usuario) and not vuelta.con_segundo_factor:
+            if vuelta.segundo_factor_pedido:
+                raise oidc.ErrorOIDC("sin_segundo_factor", f"acr={vuelta.reclamaciones.get('acr')!r}")
+            # Se vuelve al proveedor para que lo pida: con la sesión abierta allí, solo pide el código.
+            return redirect(oidc.iniciar(request, _vuelta(request), vuelta.siguiente, segundo_factor=True))
     except oidc.ErrorOIDC as e:
-        return _fallo(request, e, reclamaciones)
+        return _fallo(request, e, vuelta and vuelta.reclamaciones)
     if usuario is None:
         return _fallo(request, oidc.ErrorOIDC("rechazado"))
     request.canal_acceso = "oidc"
     login(request, usuario, backend="usuarios.oidc.AccesoOIDC")
-    request.session[TOKEN_IDENTIDAD] = token  # para cerrar después también la sesión en el proveedor
-    return redirect(_siguiente(request, siguiente) or settings.LOGIN_REDIRECT_URL)
+    request.session[TOKEN_IDENTIDAD] = vuelta.token  # para cerrar después también la sesión en el proveedor
+    return redirect(_siguiente(request, vuelta.siguiente) or settings.LOGIN_REDIRECT_URL)
 
 
 def _fallo(request, e: oidc.ErrorOIDC, reclamaciones=None):
@@ -144,7 +154,7 @@ def _fallo(request, e: oidc.ErrorOIDC, reclamaciones=None):
     elif e.detalle:
         log.warning("acceso con OpenID Connect rechazado (%s): %s", e.codigo, e.detalle)
     usuario = ""
-    if e.codigo == "sin_permiso" and reclamaciones:
+    if e.codigo in ("sin_permiso", "sin_segundo_factor") and reclamaciones:
         usuario = str(reclamaciones.get(settings.OIDC_RECLAMACION_USUARIO) or "").strip().lower()[:150]
     registrar(
         Operacion.ENTRAR,

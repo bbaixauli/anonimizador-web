@@ -194,7 +194,9 @@ model_list:
 
 Además del directorio LDAP, o en su lugar, se puede entrar con el proveedor de identidad de la organización (Keycloak, AD FS, Entra ID…) con OpenID Connect. La aplicación no ve la contraseña: el proveedor la comprueba, con el segundo factor si lo exige, y dice a qué grupos pertenece la cuenta.
 
-Lo que aparece en la página de acceso depende de lo configurado: con `LDAP_SERVIDOR`, el formulario de usuario y contraseña; con `OIDC_EMISOR`, el botón «Entrar con la cuenta de la organización»; con los dos, ambos. La cuenta de emergencia (`ACCESO_LOCAL`) siempre entra con el formulario.
+Lo que aparece en la página de acceso depende de lo configurado: con `LDAP_SERVIDOR`, el formulario de usuario y contraseña; con `OIDC_EMISOR`, el botón «Entrar con la cuenta de la organización»; con los dos, ambos. `LDAP_ACCESO=0` quita el formulario aunque haya directorio, cuando solo lo usa Keycloak (ver «Keycloak incluido»). La cuenta de emergencia (`ACCESO_LOCAL`) siempre entra con el formulario.
+
+Si la organización no tiene proveedor, el perfil `identidad` incluye uno: ver «Keycloak incluido».
 
 1. Registra en el proveedor un cliente confidencial con el flujo *authorization code* y la dirección de vuelta `https://<servidor>/acceso/oidc/vuelta/` (la de `URL_PUBLICA`, si está). Para cerrar la sesión, permite volver a `https://<servidor>/acceso/` tras salir (*post logout redirect URI*) y, si el proveedor lo admite, indica `https://<servidor>/acceso/oidc/cierre/` como dirección de cierre de sesión por canal trasero (*back-channel logout URL*).
 2. Haz que el token incluya una reclamación con los grupos de la cuenta (`groups` por defecto) y otra con su nombre (`preferred_username`).
@@ -215,7 +217,70 @@ Los tokens de la API de una cuenta del proveedor no se pueden comprobar en ning�
 
 Las entradas, rechazos y fallos quedan en la auditoría con `canal=oidc`, y los cierres avisados por el proveedor, como salidas con `motivo=aviso_del_proveedor`. Si el proveedor no responde, el log lo dice con `el proveedor OpenID Connect no está disponible`.
 
-En desarrollo, `docker compose --profile identidad up` arranca un Keycloak conectado al directorio de prueba, en `http://keycloak.localhost:8080` (administración: `admin` / `desarrollo`). Para usarlo, pon en `.env` `OIDC_EMISOR=http://keycloak.localhost:8080/realms/anonimizador`; el resto de valores ya están en `compose.override.yaml`.
+#### Segundo factor
+
+La aplicación no tiene segundo factor propio: lo pide el proveedor. «Configuración → Seguridad → Segundo factor» indica a quién se le exige: a nadie, a todas las cuentas o solo a administración y auditoría. Para comprobarlo, la aplicación pide al proveedor ese nivel de autenticación (`acr_values`) y verifica que el token lo trae en la reclamación `acr`. `OIDC_ACR_SEGUNDO_FACTOR` es el valor que lo indica: `segundo-factor` con el Keycloak incluido; con otro proveedor, el que tenga configurado.
+
+- Con «solo administración y auditoría», la persona entra primero con su contraseña. Si tiene uno de esos roles, la aplicación la devuelve al proveedor, que le pide solo el código.
+- A quien se le exige no puede entrar con el formulario del directorio: se le indica que use «Entrar con la cuenta de la organización».
+- La cuenta de emergencia (`ACCESO_LOCAL`) no lo usa: es para cuando falla todo lo demás. Guarda su contraseña como un secreto.
+- El rechazo queda en la auditoría con `motivo=sin_segundo_factor` (proveedor) o `motivo=segundo_factor` (formulario).
+
+En desarrollo, `docker compose --profile identidad up` arranca el Keycloak incluido, conectado al directorio de prueba, en `http://keycloak.localhost:8080/identidad/` (administración: `admin` / `desarrollo`). Para usarlo, pon en `.env` `OIDC_EMISOR=http://keycloak.localhost:8080/identidad/realms/anonimizador`; el resto de valores ya están en `compose.override.yaml`.
+
+### Keycloak incluido
+
+El perfil `identidad` arranca Keycloak 26 conectado al Directorio Activo, para las instalaciones que no tienen un proveedor propio y quieren entrar con OpenID Connect, por ejemplo para usar un segundo factor. Queda en `https://<servidor>/identidad/`, detrás del proxy del perfil `proxy`, con su base de datos en el mismo PostgreSQL (`keycloak`, con su propia cuenta, que no puede entrar en la de la aplicación). Necesita aproximadamente 1 GB más de memoria.
+
+Usa la plantilla `docker/keycloak/anonimizador.json`, configurada con las mismas variables `LDAP_*` del directorio:
+
+- **federación** de solo lectura con el directorio, con sus grupos (`LDAP_BASE_GRUPOS`) y, con `LDAP_GRUPOS_ANIDADOS=1`, los anidados. `IDENTIDAD_DIRECTORIO` indica si es un Directorio Activo (`ad`, por defecto) u OpenLDAP. Para LDAPS con la autoridad de la organización, `LDAP_CERTIFICADO_CA` o `CERTIFICADO_CA`;
+- **cliente** de la aplicación (`OIDC_CLIENTE`, `OIDC_SECRETO`), con PKCE, la vuelta a `URL_PUBLICA`, el cierre de sesión en los dos sentidos y la reclamación `groups` con los nombres de los grupos;
+- **cliente** de Grafana (`grafana`, `GRAFANA_OIDC_SECRETO`), para el perfil `supervision`;
+- **flujo de acceso por niveles**: la contraseña del directorio y, si la aplicación lo pide, el código de una aplicación de autenticación (TOTP), que se da de alta la primera vez. `acr` vale `contrasena` o `segundo-factor`;
+- límite de intentos (5, con espera creciente hasta 15 minutos), sesiones de 10 horas como máximo y 1 hora sin actividad, y registro de eventos de acceso y de administración durante 90 días.
+
+Para usarlo:
+
+1. En `.env`, además de lo del directorio:
+
+   ```sh
+   URL_PUBLICA=https://anonimizador.ejemplo.es
+   KEYCLOAK_BD_CLAVE=<openssl rand -hex 24>
+   IDENTIDAD_ADMIN_CLAVE=<openssl rand -hex 24>
+   OIDC_EMISOR=https://anonimizador.ejemplo.es/identidad/realms/anonimizador
+   OIDC_CLIENTE=anonimizador
+   OIDC_SECRETO=<openssl rand -hex 32>
+   OIDC_GRUPOS_USUARIO=anonimizador-usuarios     # nombres (cn) de los grupos, no DN
+   OIDC_GRUPOS_ADMINISTRADOR=anonimizador-administradores
+   OIDC_GRUPOS_AUDITOR=anonimizador-auditores
+   OIDC_GRUPOS_CORRESPONDENCIAS=anonimizador-correspondencias
+   OIDC_ACR_SEGUNDO_FACTOR=segundo-factor
+   LDAP_ACCESO=0                                 # sin el formulario del directorio en la aplicación
+   ```
+
+2. Arranca con el perfil: `docker compose -f compose.yaml --profile proxy --profile identidad up --build --detach --wait`. La primera vez crea el realm `anonimizador`; tarda un par de minutos.
+3. Entra en `https://<servidor>/identidad/admin/` con `admin` y `IDENTIDAD_ADMIN_CLAVE`. Es una cuenta temporal: crea en el realm `master` una cuenta de administración propia, con segundo factor, y borra la temporal. Quita después `IDENTIDAD_ADMIN_CLAVE` de `.env`.
+4. En el realm `anonimizador`, «User federation → directorio → Test connection» y «Test authentication» comprueban el directorio.
+5. Elige a quién se exige el segundo factor en «Configuración → Seguridad» de la aplicación.
+
+La aplicación llega al proveedor por su dirección pública (`OIDC_EMISOR`): el servidor debe resolver su propio nombre y, tras un proxy de salida, incluirlo en `NO_PROXY`. Su certificado debe ser de una autoridad en la que confíe (`CERTIFICADO_CA`). Keycloak avisa de los cierres de sesión directamente a `web:8000`, sin pasar por el proxy.
+
+La consola de administración (`/identidad/admin/`) y el realm `master` solo responden desde `RED_ADMINISTRACION_IDENTIDAD` (por defecto, desde cualquier sitio). Limítala a la red de administración, por ejemplo `10.1.2.0/24`.
+
+La plantilla se aplica **solo la primera vez**. Para cambiar después el directorio, los clientes o las políticas, usa la consola de administración: lo que cambies en `.env` ya no llega a Keycloak. Si se cambia `OIDC_SECRETO`, cámbialo también en «Clients → anonimizador → Credentials».
+
+**Kerberos** (entrar sin escribir la contraseña desde equipos del dominio), opcional:
+
+1. crea en el Directorio Activo la cuenta de servicio y el SPN `HTTP/<servidor>@<REINO>`, y exporta su *keytab*;
+2. móntalo en el contenedor (por ejemplo, en `compose.override.yaml` del servidor, `./kerberos.keytab:/opt/keycloak/kerberos.keytab:ro`);
+3. en «User federation → directorio → Kerberos integration», activa «Allow Kerberos authentication» con el reino, el SPN y la ruta del *keytab*;
+4. en «Authentication → acceso», cambia «Kerberos» de *Disabled* a *Alternative*;
+5. configura los navegadores para que negocien con `https://<servidor>` (en Windows, la zona de intranet local).
+
+Kerberos no está probado en el entorno de desarrollo del proyecto. Después de activarlo, comprueba con una cuenta a la que se exija el segundo factor que Keycloak lo sigue pidiendo. En cualquier caso, la aplicación comprueba `acr` en cada entrada: una configuración incorrecta puede impedir la entrada, pero no saltarse el segundo factor.
+
+**Actualización**: la imagen va fijada a una versión menor (`quay.io/keycloak/keycloak:26.8`) y se actualiza con el resto (ver «Actualización»). Al arrancar una versión nueva, Keycloak migra su base de datos: haz antes la copia de seguridad, que ya la incluye. Lee las notas de la versión antes de cambiar de versión mayor.
 
 ### Proxy TLS
 
@@ -292,6 +357,8 @@ Por defecto, los secretos van en `.env`. Para que no estén ahí ni en la config
    printf '%s' 'clave de LiteLLM' > litellm_api_key
    touch smtp_clave almacen_s3_secreto            # vacíos si no usas correo o almacenamiento de objetos
    touch rustfs_raiz_secreto                      # con el perfil almacen: openssl rand -hex 32 > rustfs_raiz_secreto
+   touch oidc_secreto                             # con OpenID Connect: el secreto del cliente
+   touch keycloak_bd_clave identidad_admin_clave grafana_oidc_secreto   # con el perfil identidad: openssl rand -hex 24 > …
    chmod 644 * && cd ..
    ```
 
@@ -306,7 +373,7 @@ Por defecto, los secretos van en `.env`. Para que no estén ahí ni en la config
    COMPOSE="docker compose -f compose.yaml -f compose.secretos.yaml" ./docker/copias/copiar.sh /copias
    ```
 
-La aplicación lee `NOMBRE_FILE` para cada secreto: `CLAVE_SECRETA`, `CLAVES_CIFRADO`, `POSTGRES_PASSWORD`, `POSTGRES_CLAVE_APP`, `LDAP_CLAVE`, `OIDC_SECRETO`, `LITELLM_API_KEY`, `SMTP_CLAVE`, `TOKEN_SUPERVISION` y `ALMACEN_S3_SECRETO`. PostgreSQL y RustFS leen sus propias variables `*_FILE`. Para cambiar un secreto, sustituye el fichero y vuelve a arrancar. Para `POSTGRES_PASSWORD`, cambia además la clave en la base de datos. La integración continua instala el servidor con los secretos en ficheros en cada cambio.
+La aplicación lee `NOMBRE_FILE` para cada secreto: `CLAVE_SECRETA`, `CLAVES_CIFRADO`, `POSTGRES_PASSWORD`, `POSTGRES_CLAVE_APP`, `LDAP_CLAVE`, `OIDC_SECRETO`, `KEYCLOAK_BD_CLAVE`, `LITELLM_API_KEY`, `SMTP_CLAVE`, `TOKEN_SUPERVISION` y `ALMACEN_S3_SECRETO`. PostgreSQL y RustFS leen sus propias variables `*_FILE`, y Keycloak, las suyas (`docker/keycloak/arrancar.sh`). Para cambiar un secreto, sustituye el fichero y vuelve a arrancar. Para `POSTGRES_PASSWORD`, cambia además la clave en la base de datos. La integración continua instala el servidor con los secretos en ficheros en cada cambio.
 
 ### Seguridad de los contenedores
 
@@ -341,10 +408,12 @@ Si se usa almacenamiento de objetos, **no se copia el bucket**: solo contiene do
 ./docker/copias/copiar.sh /ruta/de/las/copias     # crea anonimizador-AAAAMMDD-HHMMSS.dump
 ```
 
+Con el perfil `identidad`, crea también `keycloak-AAAAMMDD-HHMMSS.dump`, con las cuentas, su segundo factor, la configuración del realm y sus eventos.
+
 Prográmalo, por ejemplo cada noche, con cron:
 
 ```cron
-30 2 * * * cd /opt/anonimizador-web && ./docker/copias/copiar.sh /copias && find /copias -name 'anonimizador-*.dump' -mtime +30 -delete
+30 2 * * * cd /opt/anonimizador-web && ./docker/copias/copiar.sh /copias && find /copias -name '*.dump' -mtime +30 -delete
 ```
 
 Ten en cuenta lo explicado en el README («Retención y copias de seguridad»):
@@ -370,6 +439,15 @@ El script:
 Necesita las mismas `CLAVES_CIFRADO` que había al hacer la copia. Si las claves se han renovado después, conserva también la anterior en la lista.
 
 La integración continua prueba en cada cambio que una copia se restaura en una instalación nueva y que los datos cifrados se siguen leyendo.
+
+La copia de Keycloak se restaura aparte, solo si hace falta:
+
+```sh
+docker compose -f compose.yaml stop keycloak
+docker compose -f compose.yaml exec -T postgres sh -c 'dropdb --username=anonimizador --force keycloak && createdb --username=anonimizador --owner=keycloak keycloak'
+docker compose -f compose.yaml exec -T postgres pg_restore --username=anonimizador --dbname=keycloak --no-owner --role=keycloak --exit-on-error < /copias/keycloak-AAAAMMDD-HHMMSS.dump
+docker compose -f compose.yaml --profile proxy --profile identidad up --detach --wait
+```
 
 ## Supervisión
 
@@ -600,6 +678,8 @@ Referencia de todas las variables de `.env`, en el mismo orden que [.env.example
 | `OIDC_EMISOR`, `OIDC_CLIENTE`, `OIDC_SECRETO` | | Acceso con OpenID Connect, en lugar del directorio o junto a él (hace falta uno de los dos): ver «Acceso con OpenID Connect» |
 | `OIDC_AMBITOS`, `OIDC_RECLAMACION_USUARIO`, `OIDC_RECLAMACION_GRUPOS` | `preferred_username`, `groups` | Ámbitos adicionales y reclamaciones con el nombre de la cuenta y sus grupos |
 | `OIDC_GRUPOS_USUARIO`, `OIDC_GRUPOS_ADMINISTRADOR`, `OIDC_GRUPOS_AUDITOR`, `OIDC_GRUPOS_CORRESPONDENCIAS` | | Valores de la reclamación de grupos que dan cada rol, separados por punto y coma |
+| `OIDC_ACR_SEGUNDO_FACTOR` | | Valor de `acr` que indica segundo factor, para exigirlo en «Configuración → Seguridad». Con el Keycloak incluido, `segundo-factor` |
+| `LDAP_ACCESO` | 1 | Con 0, la aplicación no usa el directorio para entrar: solo lo usan Keycloak y Grafana |
 | `LITELLM_BASE_URL`, `LITELLM_API_KEY` | | Servidor LiteLLM, con la ruta de la API (`…/v1`), y su clave |
 
 ### Proxy TLS
@@ -624,6 +704,13 @@ Ver «Proxy TLS».
 | `RUSTFS_RAIZ_CLAVE`, `RUSTFS_RAIZ_SECRETO` | Las de la aplicación | Cuenta raíz del RustFS del compose. Con ellas, la aplicación tiene su propia cuenta, limitada a su bucket |
 | `TOKEN_SUPERVISION` | | Token de `/salud/servicios/` y `/metricas/`. Sin él, no responden. `openssl rand -hex 32` |
 | `URL_SUPERVISION` | `https://localhost/supervision/` | Perfil `supervision`: dirección de Grafana, para sus enlaces |
+| `KEYCLOAK_BD_CLAVE` | | Perfil `identidad`: cuenta de Keycloak en PostgreSQL. `migrar` crea la cuenta y su base de datos. `openssl rand -hex 24` |
+| `IDENTIDAD_ADMIN`, `IDENTIDAD_ADMIN_CLAVE` | `admin` | Perfil `identidad`: administrador temporal de la primera vez |
+| `IDENTIDAD_DIRECTORIO`, `IDENTIDAD_FILTRO_USUARIOS` | `ad` | Perfil `identidad`: tipo de directorio (`ad` u `openldap`) y filtro LDAP adicional para las cuentas, sin el nombre: `(memberOf=cn=…)` |
+| `IDENTIDAD_TITULO` | `Anonimizador` | Perfil `identidad`: título de las páginas de acceso de Keycloak |
+| `URL_IDENTIDAD` | `URL_PUBLICA` + `/identidad` | Perfil `identidad`: dirección pública de Keycloak |
+| `RED_ADMINISTRACION_IDENTIDAD` | `all` | Perfil `identidad`: red desde la que se puede administrar Keycloak, como `10.1.2.0/24` |
+| `GRAFANA_OIDC_SECRETO` | | Perfil `identidad`: secreto del cliente `grafana` en Keycloak |
 | `RETENCION_LOGS`, `RETENCION_METRICAS` | `30d` | Perfil `supervision`: cuánto se guardan los logs en Loki y las métricas en Prometheus |
 | `ALERTAS_CORREO`, `ALERTAS_REMITENTE` | | Perfil `supervision`: destinatarios de las alertas, separados por comas, y remitente. Usan `SMTP_*` |
 | `LOKI_URL` | `http://loki:3100/loki/api/v1/push` | Perfil `supervision`: a qué Loki envía Alloy los logs |
