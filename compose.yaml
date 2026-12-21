@@ -453,7 +453,7 @@ services:
     environment:
       GF_SERVER_ROOT_URL: ${URL_SUPERVISION:-https://localhost/supervision/}
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
-      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true" # solo se entra con el directorio
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true" # solo se entra con el directorio o el proveedor
       GF_SECURITY_COOKIE_SECURE: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
@@ -480,8 +480,18 @@ services:
       LDAP_GRUPOS_ANIDADOS: ${LDAP_GRUPOS_ANIDADOS:-}
       LDAP_GRUPOS_ADMINISTRADOR: ${LDAP_GRUPOS_ADMINISTRADOR:-}
       LDAP_GRUPOS_AUDITOR: ${LDAP_GRUPOS_AUDITOR:-}
+      # Con GRAFANA_OIDC_CLIENTE, se entra con el proveedor OpenID Connect en lugar del directorio.
+      GRAFANA_OIDC_CLIENTE: ${GRAFANA_OIDC_CLIENTE:-}
+      GRAFANA_OIDC_SECRETO: ${GRAFANA_OIDC_SECRETO:-}
+      OIDC_EMISOR: ${OIDC_EMISOR:-}
+      OIDC_AMBITOS: ${OIDC_AMBITOS:-}
+      OIDC_RECLAMACION_USUARIO: ${OIDC_RECLAMACION_USUARIO:-}
+      OIDC_RECLAMACION_GRUPOS: ${OIDC_RECLAMACION_GRUPOS:-}
+      OIDC_GRUPOS_ADMINISTRADOR: ${OIDC_GRUPOS_ADMINISTRADOR:-}
+      OIDC_GRUPOS_AUDITOR: ${OIDC_GRUPOS_AUDITOR:-}
     volumes:
       - ./docker/supervision/grafana/arrancar.sh:/etc/grafana/arrancar.sh:ro
+      - "${CERTIFICADO_CA:-./docker/sin-autoridad.crt}:/etc/ca-organizacion.crt:ro"
       - ./docker/supervision/grafana/fuentes:/etc/grafana/provisioning/datasources:ro
       - ./docker/supervision/grafana/paneles:/etc/grafana/provisioning/dashboards:ro
       - "${LDAP_CERTIFICADO_CA:-/dev/null}:/etc/ldap-ca.crt:ro"

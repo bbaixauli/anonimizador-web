@@ -95,6 +95,11 @@ services:
       LDAP_BASE_GRUPOS: ou=grupos,dc=ejemplo,dc=test
       LDAP_GRUPOS_ADMINISTRADOR: cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test
       LDAP_GRUPOS_AUDITOR: cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test
+      # Para entrar con el Keycloak de desarrollo (--profile identidad), pon en .env GRAFANA_OIDC_CLIENTE=grafana
+      # y OIDC_EMISOR=http://keycloak.localhost:8080/identidad/realms/anonimizador
+      GRAFANA_OIDC_SECRETO: ${GRAFANA_OIDC_SECRETO:-desarrollo}
+      OIDC_GRUPOS_ADMINISTRADOR: ${OIDC_GRUPOS_ADMINISTRADOR:-anonimizador-administradores}
+      OIDC_GRUPOS_AUDITOR: ${OIDC_GRUPOS_AUDITOR:-anonimizador-auditores}
     volumes: ["ldap:/certificados:ro"]
     ports: ["127.0.0.1:${PUERTO_GRAFANA:-3000}:3000"]
     depends_on:
