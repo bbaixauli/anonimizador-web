@@ -68,6 +68,16 @@ La aplicación solo se conecta por HTTP a LiteLLM. Si para llegar a él hay que 
 | `NO_PROXY` | Destinos que van directos, separados por comas: nombres (`litellm.interno`) o dominios (`.empresa.es`). Los servicios de la aplicación (`web`, `postgres`, `redis`, `clamav`, `rustfs`, `localhost`) ya están incluidos |
 | `CERTIFICADO_CA` | Ruta del certificado de la autoridad de la organización, en PEM. Se añade a las autoridades públicas; no las sustituye. Con ella se admiten certificados a los que les falta alguna extensión que Python exige en modo estricto, como el identificador de la clave de la autoridad, habituales en las autoridades internas; la cadena, la firma, las fechas y el nombre del servidor se siguen comprobando |
 
+Las mismas variables sirven para construir la imagen, que descarga los paquetes de Python y de Debian: `HTTPS_PROXY`, `HTTP_PROXY` y `NO_PROXY` se pasan a la construcción si existen, y `CERTIFICADO_CA` se añade a las autoridades del sistema para descargarlos. Si falta, uv falla con `invalid peer certificate: UnknownIssuer`. La autoridad solo se usa al construir: no queda en la imagen.
+
+Si no se conoce la autoridad del proxy, pídela a quien lo administre. Para extraer la que presenta (la última de la cadena), y comprobar su huella con quien lo administre antes de usarla:
+
+```sh
+openssl s_client -showcerts -proxy proxy.empresa.es:3128 -connect pypi.org:443 -servername pypi.org </dev/null 2>/dev/null \
+  | awk '/BEGIN CERT/{c=""} {c=c $0 "\n"} /END CERT/{u=c} END{printf "%s", u}' > ca-organizacion.crt
+openssl x509 -in ca-organizacion.crt -noout -subject -issuer -fingerprint -sha256
+```
+
 Ojo: si Docker ya inyecta un proxy en los contenedores (`proxies` en `~/.docker/config.json`), las variables de `.env` lo sustituyen. Si LiteLLM es interno, inclúyelo en `NO_PROXY`.
 
 El directorio LDAP no usa el proxy: su certificado se indica aparte, en `LDAP_CERTIFICADO_CA`.

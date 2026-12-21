@@ -5,7 +5,15 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libldap-dev libsasl2-dev
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-default-groups \
+# Detrás de un proxy que inspecciona el tráfico cifrado, su autoridad (CERTIFICADO_CA, un secreto de la
+# construcción en compose.yaml) se añade a las del sistema para descargar los paquetes. Sin ella, quedan las
+# públicas. Solo está en esta etapa: la imagen final no la incluye y la aplicación la lee al arrancar.
+RUN --mount=type=secret,id=ca_organizacion \
+    if [ -s /run/secrets/ca_organizacion ]; then \
+        cp /run/secrets/ca_organizacion /usr/local/share/ca-certificates/organizacion.crt \
+        && update-ca-certificates; \
+    fi \
+    && SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt uv sync --frozen --no-default-groups \
     # Certificados y claves de prueba de python-ldap: no se usan y los analizadores los marcan como secretos.
     && rm -rf /opt/venv/lib/python3.13/site-packages/slapdtest
 
