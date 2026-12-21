@@ -38,6 +38,16 @@ Las páginas de la administración están en «Administración», en el menú pr
 | API | Si está activada y la validez máxima de los tokens |
 | Apariencia | Nombre de la aplicación y de la organización, colores, tipos de letra, unidad responsable, canal de soporte (aparece en el pie y en la página «Ayuda») y aviso de la página de acceso. Los colores deben cumplir los contrastes de WCAG 2.1 AA: ver [apariencia.md](apariencia.md) |
 
+### Entorno del servidor
+
+«Configuración → Entorno del servidor» muestra lo que se configura en el servidor, fuera de la aplicación (ver «Variables de entorno» en [despliegue.md](despliegue.md)), sin direcciones, cuentas ni claves:
+
+- **Servicios:** si están configurados el directorio, LiteLLM, el correo, el antivirus, el almacenamiento de objetos, la dirección pública, la supervisión, el proxy de salida y la autoridad de certificación de la organización, y si la conexión va cifrada. Cada servicio que se puede probar enlaza a su sección.
+- **Avisos:** combinaciones que no funcionan o que conviene revisar. Por ejemplo, avisos por correo sin servidor de correo o sin dirección pública, lotes que no caben en el proxy con los límites de «Documentos», el directorio sin cifrar, la cuenta de emergencia permitida o los logs en nivel DEBUG.
+- **Capacidad:** los valores que puede ver la aplicación web.
+
+Para cambiar algo, avisa a quien administra el servidor.
+
 ### Catálogos comunes
 
 Lo que se crea en «Configuración» está disponible para todas las personas:

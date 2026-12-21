@@ -14,6 +14,7 @@ from nucleo.apariencia import IMAGENES, olvidar, vigente
 from nucleo.contraste import parejas
 from usuarios.roles import Permiso
 
+from . import entorno as configurado
 from . import imagenes
 from .comprobaciones import COMPROBACIONES, Atencion, comprobar
 from .models import Imagen
@@ -150,3 +151,19 @@ def conexion(request, servicio):
     else:
         messages.success(request, mensaje)
     return redirect("configuracion", next(s for s, c in CONEXIONES.items() if c[0] == servicio))
+
+
+@administrador
+@require_http_methods(["GET", "HEAD"])
+def entorno(request):
+    """Qué está configurado en el servidor, sin secretos, y las combinaciones que conviene revisar."""
+    return render(
+        request,
+        "parametros/entorno.html",
+        {
+            "servicios": configurado.servicios(),
+            "capacidad": configurado.capacidad(),
+            "avisos": configurado.avisos(),
+            "lateral": lateral(request, True),
+        },
+    )

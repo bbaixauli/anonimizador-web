@@ -60,10 +60,12 @@ def test_configuracion(web):
     entrar_en(web, "admin")
     for ancho in (1280, 320):
         web.set_viewport_size({"width": ancho, "height": 800})
-        for nombre in SECCIONES:
-            web.ir(f"/administracion/configuracion/{nombre}/")
+        for ruta in [f"/administracion/configuracion/{nombre}/" for nombre in SECCIONES] + [
+            "/administracion/entorno/"
+        ]:
+            web.ir(ruta)
             revisar(web)
-            assert web.evaluate("document.documentElement.scrollWidth <= innerWidth"), nombre
+            assert web.evaluate("document.documentElement.scrollWidth <= innerWidth"), ruta
 
 
 def test_asistente_solo_con_teclado(dentro):
