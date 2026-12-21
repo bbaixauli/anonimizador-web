@@ -275,6 +275,153 @@ services:
       timeout: 5s
       retries: 3
 
+  # --- Perfil supervision: logs (Loki y Alloy), métricas y alertas (Prometheus y Alertmanager) y Grafana para
+  # consultarlos, en https://<servidor>/supervision/. Ver «Supervisión con Grafana y Loki» en docs/despliegue.md.
+  socket-docker:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    profiles: [supervision]
+    logging: *logs
+    # Solo permite leer los contenedores, sus logs y las redes: el socket de Docker da control total del servidor.
+    environment: { CONTAINERS: "1", NETWORKS: "1", POST: "0" }
+    volumes: ["${SOCKET_DOCKER:-/var/run/docker.sock}:/var/run/docker.sock:ro"]
+    networks: [supervision]
+    read_only: true
+    tmpfs: [/run, /tmp]
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    profiles: [supervision]
+    logging: *logs
+    user: alloy # sin capacidades, root no podría escribir en su carpeta
+    command: [run, --storage.path=/var/lib/alloy/data, --disable-reporting, /etc/alloy/config.alloy]
+    environment:
+      PROYECTO: ${COMPOSE_PROJECT_NAME}
+      LOKI_URL: ${LOKI_URL:-http://loki:3100/loki/api/v1/push} # o el Loki de la organización
+    volumes:
+      - ./docker/supervision/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy:/var/lib/alloy/data # hasta dónde ha leído cada contenedor
+    networks: [supervision, exterior]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    depends_on: [socket-docker]
+
+  loki:
+    image: grafana/loki:3.6
+    profiles: [supervision]
+    logging: *logs
+    command: [-config.file=/etc/loki/loki.yaml, -config.expand-env=true]
+    environment:
+      RETENCION_LOGS: ${RETENCION_LOGS:-30d}
+    volumes:
+      - ./docker/supervision/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki:/loki
+    networks: [supervision]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [supervision]
+    logging: *logs
+    entrypoint: [/bin/sh, /etc/prometheus/arrancar.sh]
+    environment:
+      TOKEN_SUPERVISION: ${TOKEN_SUPERVISION:-}
+      RETENCION_METRICAS: ${RETENCION_METRICAS:-30d}
+    volumes:
+      - ./docker/supervision/prometheus.sh:/etc/prometheus/arrancar.sh:ro
+      - ./docker/supervision/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docs/alertas.yml:/etc/prometheus/alertas.yml:ro
+      - prometheus:/prometheus
+    networks: [supervision, exterior] # lee las métricas de web
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    profiles: [supervision]
+    logging: *logs
+    entrypoint: [/bin/sh, /etc/alertmanager/arrancar.sh]
+    environment:
+      ALERTAS_CORREO: ${ALERTAS_CORREO:-} # destinatarios, separados por comas
+      ALERTAS_REMITENTE: ${ALERTAS_REMITENTE:-}
+      SMTP_SERVIDOR: ${SMTP_SERVIDOR:-}
+      SMTP_PUERTO: ${SMTP_PUERTO:-}
+      SMTP_CIFRADO: ${SMTP_CIFRADO:-}
+      SMTP_USUARIO: ${SMTP_USUARIO:-}
+      SMTP_CLAVE: ${SMTP_CLAVE:-}
+    volumes:
+      - ./docker/supervision/alertmanager.sh:/etc/alertmanager/arrancar.sh:ro
+      - alertmanager:/alertmanager
+    networks: [supervision, exterior] # envía el correo
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4
+    profiles: [supervision]
+    logging: *logs
+    entrypoint: [/bin/sh, /etc/grafana/arrancar.sh]
+    environment:
+      GF_SERVER_ROOT_URL: ${URL_SUPERVISION:-https://localhost/supervision/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true" # solo se entra con el directorio
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_LDAP_ALLOW_SIGN_UP: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_LOG_LEVEL: warn
+      LDAP_SERVIDOR: ${LDAP_SERVIDOR:-}
+      LDAP_STARTTLS: ${LDAP_STARTTLS:-}
+      LDAP_CERTIFICADO_CA: ${LDAP_CERTIFICADO_CA:+/etc/ldap-ca.crt}
+      LDAP_USUARIO: ${LDAP_USUARIO:-}
+      LDAP_CLAVE: ${LDAP_CLAVE:-}
+      LDAP_BASE_USUARIOS: ${LDAP_BASE_USUARIOS:-}
+      LDAP_FILTRO_USUARIOS: ${LDAP_FILTRO_USUARIOS:-}
+      LDAP_ATRIBUTO_USUARIO: ${LDAP_ATRIBUTO_USUARIO:-}
+      LDAP_ATRIBUTO_NOMBRE: ${LDAP_ATRIBUTO_NOMBRE:-}
+      LDAP_ATRIBUTO_APELLIDOS: ${LDAP_ATRIBUTO_APELLIDOS:-}
+      LDAP_ATRIBUTO_CORREO: ${LDAP_ATRIBUTO_CORREO:-}
+      LDAP_BASE_GRUPOS: ${LDAP_BASE_GRUPOS:-}
+      LDAP_FILTRO_GRUPOS: ${LDAP_FILTRO_GRUPOS:-}
+      LDAP_GRUPOS_ANIDADOS: ${LDAP_GRUPOS_ANIDADOS:-}
+      LDAP_GRUPOS_ADMINISTRADOR: ${LDAP_GRUPOS_ADMINISTRADOR:-}
+      LDAP_GRUPOS_AUDITOR: ${LDAP_GRUPOS_AUDITOR:-}
+    volumes:
+      - ./docker/supervision/grafana/arrancar.sh:/etc/grafana/arrancar.sh:ro
+      - ./docker/supervision/grafana/fuentes:/etc/grafana/provisioning/datasources:ro
+      - "${LDAP_CERTIFICADO_CA:-/dev/null}:/etc/ldap-ca.crt:ro"
+      - grafana:/var/lib/grafana
+    networks: [supervision, exterior] # el proxy y el directorio
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+    depends_on: [loki, prometheus, alertmanager]
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:3000/supervision/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 secrets:
   # Sin autoridad propia, un fichero del proyecto sin certificados: la construcción (buildx bake) pide permiso
   # para leer los que están fuera de la carpeta del proyecto, también /dev/null.
@@ -286,8 +433,15 @@ volumes:
   clamav:
   rustfs:
   subidas:
+  loki:
+  alloy:
+  prometheus:
+  alertmanager:
+  grafana:
 
 networks:
   datos:
     internal: true # la base de datos y Redis no tienen salida al exterior
   exterior:
+  supervision:
+    internal: true

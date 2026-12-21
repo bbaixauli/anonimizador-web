@@ -55,8 +55,9 @@ SECRET_KEY = os.environ.get("CLAVE_SECRETA", "")
 if not SECRET_KEY:
     raise ImproperlyConfigured("falta la variable de entorno CLAVE_SECRETA")
 
-# `localhost` permite comprobar el estado desde dentro del contenedor.
-ALLOWED_HOSTS = [*lista("HOSTS_PERMITIDOS"), "localhost", "127.0.0.1"]
+# `localhost` permite comprobar el estado desde dentro del contenedor; `web`, leer las métricas desde otro
+# contenedor de la instalación (Prometheus, en el perfil supervision).
+ALLOWED_HOSTS = [*lista("HOSTS_PERMITIDOS"), "localhost", "127.0.0.1", "web"]
 # Dirección con la que se llega a la aplicación, para los enlaces de los correos: https://anonimizador.ejemplo.es
 URL_PUBLICA = os.environ.get("URL_PUBLICA", "").rstrip("/")
 if URL_PUBLICA and not URL_PUBLICA.startswith(("https://", "http://")):

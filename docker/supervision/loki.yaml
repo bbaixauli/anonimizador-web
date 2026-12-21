@@ -1,0 +1,42 @@
+# Loki en un solo proceso, con los datos en el volumen `loki`. No se publica: lo consultan Grafana y la regla
+# de alertas. Se lee con -config.expand-env=true: RETENCION_LOGS viene de `.env`.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  log_level: warn
+
+common:
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/reglas
+
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: indice_
+        period: 24h
+
+limits_config:
+  retention_period: ${RETENCION_LOGS:-30d}
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+
+# Borra lo que supera la retención.
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+analytics:
+  reporting_enabled: false

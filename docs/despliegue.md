@@ -432,7 +432,7 @@ Cada línea empieza por la hora con su zona, el nivel y el componente. Lo que co
 | `WARNING trabajos.tareas: falla el documento …: <código>` | Un documento que no se ha podido tratar. Si el fallo es de la aplicación y no del documento, la línea anterior, `motor.aislado: falla <función> en el proceso aislado`, lleva la traza |
 | `WARNING django.security.DisallowedHost` | Una petición con un nombre de servidor que no está en `HOSTS_PERMITIDOS`. Suelen ser robots; si son personas, falta un nombre |
 
-Con `FORMATO_LOGS=json`, cada registro es una línea JSON con `hora`, `nivel`, `origen`, `mensaje`, `traza` (si hay una excepción) y el contexto: `peticion`, el identificador que pone el proxy (el último campo de su línea de acceso, y la cabecera `X-Request-ID` de la respuesta); `tarea` e `id_tarea` en el worker; y `documento`. Una tarea encolada por una petición lleva su `peticion`, así que se puede seguir un envío desde el proxy hasta el último documento. Es el formato para una plataforma de logs como Loki: `{servicio="worker"} | json | documento="…"`.
+Con `FORMATO_LOGS=json`, cada registro es una línea JSON con `hora`, `nivel`, `origen`, `mensaje`, `traza` (si hay una excepción) y el contexto: `peticion`, el identificador que pone el proxy (el último campo de su línea de acceso, y la cabecera `X-Request-ID` de la respuesta); `tarea` e `id_tarea` en el worker; y `documento`. Una tarea encolada por una petición lleva su `peticion`, así que se puede seguir un envío desde el proxy hasta el último documento. Es el formato para una plataforma de logs como Loki (ver «Supervisión con Grafana y Loki»): `{servicio="worker"} | json | documento="…"`.
 
 Las peticiones se registran dos veces: el proxy anota la dirección IP de origen y `web` (`gunicorn.access`), el método, la ruta, la respuesta, el tamaño y la duración. Ninguno anota los parámetros de la dirección ni la página de procedencia, que pueden llevar el nombre de una persona. Tampoco se registran las comprobaciones de salud ni las tareas periódicas que terminan bien: solo cuando fallan.
 
@@ -448,6 +448,39 @@ services:
 ```
 
 La dirección IP que anota el proxy es un dato personal: la retención de los logs debe estar en el registro de actividades de tratamiento.
+
+### Supervisión con Grafana y Loki
+
+El perfil `supervision` añade lo necesario para consultar los logs y las métricas y recibir las alertas sin otra plataforma:
+
+| Servicio | Qué hace |
+|---|---|
+| `alloy` | Recoge los logs de los contenedores de la instalación y los envía a Loki con las etiquetas `servicio` y `nivel` |
+| `socket-docker` | Da a Alloy acceso a Docker solo para leer los contenedores, sus logs y las redes. El socket de Docker sin filtrar da control total del servidor |
+| `loki` | Guarda los logs `RETENCION_LOGS` (30 días por defecto) y borra los más antiguos |
+| `prometheus` | Lee `/metricas/` con `TOKEN_SUPERVISION`, guarda las métricas `RETENCION_METRICAS` y evalúa las reglas de [alertas.yml](alertas.yml) |
+| `alertmanager` | Envía las alertas por correo a `ALERTAS_CORREO` desde `ALERTAS_REMITENTE`, con el servidor de correo de la aplicación (`SMTP_*`). Sin `ALERTAS_CORREO`, solo se ven en Grafana |
+| `grafana` | Consulta de logs, métricas y alertas en `https://<servidor>/supervision/`, a través del proxy TLS |
+
+Ninguno se publica fuera salvo Grafana, a través del proxy, y Loki, Prometheus y Alertmanager están en una red sin salida.
+
+1. Pon `FORMATO_LOGS=json` en `.env`, para que cada registro llegue entero y con su contexto.
+2. Pon en `URL_SUPERVISION` la dirección de Grafana, por ejemplo `https://anonimizador.ejemplo.es/supervision/`.
+3. Si quieres las alertas por correo, configura `SMTP_*`, `ALERTAS_CORREO` y `ALERTAS_REMITENTE`.
+4. Arranca con los dos perfiles: `docker compose -f compose.yaml --profile proxy --profile supervision up --detach --wait`.
+
+En Grafana se entra con el directorio de la aplicación, con las mismas variables `LDAP_*`: los grupos de `LDAP_GRUPOS_ADMINISTRADOR` administran Grafana y los de `LDAP_GRUPOS_AUDITOR` solo consultan. Nadie más puede entrar y no hay cuenta local. Con `LDAP_GRUPOS_ANIDADOS=1` se usa la regla de Active Directory para los grupos anidados; con otro directorio, solo cuentan los miembros directos.
+
+En «Explore», con la fuente Loki:
+
+- `{servicio="worker", nivel=~"WARNING|ERROR"}`: avisos y errores del worker;
+- `{servicio=~"web|worker"} |= "ALERTA"`: borrados que han fallado;
+- `{servicio=~"web|worker|validador"} | json | peticion="…"`: todo lo que hizo una petición, con el identificador del final de su línea en el proxy;
+- `{servicio="web"} |= "auditoria.registro"`: operaciones rechazadas.
+
+Con Podman, indica su socket en `SOCKET_DOCKER`, por ejemplo `/run/user/1000/podman/podman.sock`.
+
+**Con la plataforma de la organización.** Si ya hay un Loki, arranca solo `socket-docker` y `alloy`, y pon en `LOKI_URL` su dirección de envío (`https://loki.ejemplo.es/loki/api/v1/push`): `docker compose -f compose.yaml --profile supervision up --detach socket-docker alloy`. Si necesita autenticación, monta tu propia versión de `docker/supervision/config.alloy`. Si hay un Prometheus, añade la aplicación como en «Métricas».
 
 ## Capacidad
 
@@ -547,6 +580,11 @@ Ver «Proxy TLS».
 | `ALMACEN_S3_URL`, `ALMACEN_S3_BUCKET`, `ALMACEN_S3_CLAVE`, `ALMACEN_S3_SECRETO`, `ALMACEN_S3_REGION` | `anonimizador`, `us-east-1` | Almacenamiento de objetos: ver «Almacenamiento de objetos» |
 | `RUSTFS_RAIZ_CLAVE`, `RUSTFS_RAIZ_SECRETO` | Las de la aplicación | Cuenta raíz del RustFS del compose. Con ellas, la aplicación tiene su propia cuenta, limitada a su bucket |
 | `TOKEN_SUPERVISION` | | Token de `/salud/servicios/` y `/metricas/`. Sin él, no responden. `openssl rand -hex 32` |
+| `URL_SUPERVISION` | `https://localhost/supervision/` | Perfil `supervision`: dirección de Grafana, para sus enlaces |
+| `RETENCION_LOGS`, `RETENCION_METRICAS` | `30d` | Perfil `supervision`: cuánto se guardan los logs en Loki y las métricas en Prometheus |
+| `ALERTAS_CORREO`, `ALERTAS_REMITENTE` | | Perfil `supervision`: destinatarios de las alertas, separados por comas, y remitente. Usan `SMTP_*` |
+| `LOKI_URL` | `http://loki:3100/loki/api/v1/push` | Perfil `supervision`: a qué Loki envía Alloy los logs |
+| `SOCKET_DOCKER` | `/var/run/docker.sock` | Perfil `supervision`: socket de Docker o Podman del que se leen los logs |
 
 ### Red corporativa
 
@@ -580,6 +618,6 @@ Ver «Capacidad».
 
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
-| `PUERTO_POSTGRES`, `PUERTO_REDIS`, `PUERTO_LDAP`, `PUERTO_LDAPS`, `PUERTO_RUSTFS` | 5432, 6379, 1389, 1636, 9000 | Puertos del equipo para los servicios de `compose.override.yaml` |
+| `PUERTO_POSTGRES`, `PUERTO_REDIS`, `PUERTO_LDAP`, `PUERTO_LDAPS`, `PUERTO_RUSTFS`, `PUERTO_GRAFANA` | 5432, 6379, 1389, 1636, 9000, 3000 | Puertos del equipo para los servicios de `compose.override.yaml` |
 
 La integración continua comprueba que cada variable que lee la aplicación llega a sus contenedores y que este apartado y `.env.example` las recogen todas. Quien administra la aplicación ve en «Configuración → Entorno del servidor» qué servicios están configurados, sin secretos, y los avisos de combinaciones que no funcionan.

@@ -35,6 +35,7 @@ def test_gunicorn_admite_sus_ajustes_en_el_entorno():
 
 def test_el_ejemplo_recoge_todas_las_variables_y_solo_esas():
     usadas = set(USA.findall(leer("compose.yaml") + leer("compose.override.yaml")))
+    usadas.discard("COMPOSE_PROJECT_NAME")  # la pone Compose
     ejemplo = EJEMPLO.findall(leer(".env.example"))
     assert len(ejemplo) == len(set(ejemplo)), "variables repetidas"
     assert usadas - set(ejemplo) == set(), "faltan en .env.example"

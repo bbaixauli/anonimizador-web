@@ -1,0 +1,51 @@
+// Recoge los logs de los contenedores de esta instalación y los envía a Loki (LOKI_URL), con las etiquetas
+// `servicio` (el de Compose) y `nivel` (el de las líneas de la aplicación). Docker se consulta a través de
+// `socket-docker`, que solo permite leer los contenedores y sus logs.
+
+discovery.docker "contenedores" {
+  host = "tcp://socket-docker:2375"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("PROYECTO")]
+  }
+}
+
+discovery.relabel "contenedores" {
+  targets = []
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "servicio"
+  }
+}
+
+loki.source.docker "contenedores" {
+  host          = "tcp://socket-docker:2375"
+  targets       = discovery.docker.contenedores.targets
+  relabel_rules = discovery.relabel.contenedores.rules
+  forward_to    = [loki.process.aplicacion.receiver]
+}
+
+loki.process "aplicacion" {
+  // En formato texto, las líneas de una traza se unen a la de su registro, que empieza por la hora.
+  stage.match {
+    selector = "{servicio=~\"web|worker|validador|planificador|migrar\"}"
+    stage.multiline {
+      firstline     = "^(\\{|\\d{4}-\\d{2}-\\d{2}T)"
+      max_wait_time = "3s"
+    }
+    // El nivel, en texto («<hora> WARNING …») o en JSON («"nivel": "WARNING"»).
+    stage.regex {
+      expression = "(?:^\\S+ |\"nivel\": \")(?P<nivel>DEBUG|INFO|WARNING|ERROR|CRITICAL)\\b"
+    }
+    stage.labels {
+      values = { nivel = "" }
+    }
+  }
+  forward_to = [loki.write.destino.receiver]
+}
+
+loki.write "destino" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+  }
+}
