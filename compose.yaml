@@ -310,7 +310,7 @@ services:
     depends_on: [socket-docker]
 
   loki:
-    image: grafana/loki:3.6
+    image: grafana/loki:3.7
     profiles: [supervision]
     logging: *logs
     command: [-config.file=/etc/loki/loki.yaml, -config.expand-env=true]
