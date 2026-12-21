@@ -418,7 +418,34 @@ Las reglas de [alertas.yml](alertas.yml) avisan de:
 
 Además, vigila en el log las líneas con `ALERTA`, que indican un borrado que ha fallado (ver el README), y los avisos de LDAP sin cifrar.
 
-Los logs se escriben en la salida estándar de cada contenedor (`docker compose -f compose.yaml logs`). Para conservarlos, configura en Docker un controlador de logs que los envíe a la plataforma de la organización. No contienen textos ni datos de los documentos.
+### Logs
+
+Los logs se escriben en la salida estándar de cada contenedor (`docker compose -f compose.yaml logs`). No contienen textos ni datos de los documentos: de las excepciones solo se escribe el tipo y dónde se produjo, nunca el mensaje.
+
+Cada línea empieza por la hora con su zona, el nivel y el componente. Lo que conviene vigilar:
+
+| Línea | Qué indica |
+|---|---|
+| `ALERTA` | Un borrado que ha fallado: hay que intervenir |
+| `ERROR` | Un servicio no disponible o un fallo inesperado, con su traza |
+| `WARNING auditoria.registro: <operación> rechazado (registro N) motivo=…` | Una operación rechazada o con error: entrada fallida, acceso denegado, fichero rechazado (con `amenaza=` si es un virus), límite de uso superado. El usuario y la dirección IP están en el registro N de la auditoría, no en el log |
+| `WARNING trabajos.tareas: falla el documento …: <código>` | Un documento que no se ha podido tratar. Si el fallo es de la aplicación y no del documento, la línea anterior, `motor.aislado: falla <función> en el proceso aislado`, lleva la traza |
+| `WARNING django.security.DisallowedHost` | Una petición con un nombre de servidor que no está en `HOSTS_PERMITIDOS`. Suelen ser robots; si son personas, falta un nombre |
+
+Las peticiones se registran dos veces: el proxy anota la dirección IP de origen y `web` (`gunicorn.access`), el método, la ruta, la respuesta, el tamaño y la duración. Ninguno anota los parámetros de la dirección ni la página de procedencia, que pueden llevar el nombre de una persona. Tampoco se registran las comprobaciones de salud ni las tareas periódicas que terminan bien: solo cuando fallan.
+
+Cada contenedor guarda como mucho 50 MB de logs (5 ficheros de 10 MB) con el controlador `json-file` de Docker. Para conservarlos más tiempo o consultarlos en la plataforma de la organización, cambia el controlador en un fichero de Compose propio que se añada con `-f`, por ejemplo:
+
+```yaml
+x-logs: &logs
+  driver: journald
+services:
+  web: { logging: *logs }
+  worker: { logging: *logs }
+  # … y el resto de servicios
+```
+
+La dirección IP que anota el proxy es un dato personal: la retención de los logs debe estar en el registro de actividades de tratamiento.
 
 ## Capacidad
 

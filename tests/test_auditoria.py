@@ -50,11 +50,15 @@ def test_accesos(client):
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures("ldap_de_prueba")
-def test_accesos_rechazados(client, settings):
+def test_accesos_rechazados(client, settings, caplog):
     entrar(client, "MiContrasena123", "x")
     assert (ultimo().usuario, ultimo().detalle) == ("", {"motivo": "invalid_login"})
+    caplog.clear()
     entrar(client, "ajeno")
     assert (ultimo().usuario, ultimo().detalle) == ("ajeno", {"motivo": "sin_permiso"})
+    # En el log, para poder avisar, pero sin el usuario ni la dirección.
+    texto = "\n".join(r.getMessage() for r in caplog.records if r.name == "auditoria.registro")
+    assert texto == f"entrar rechazado (registro {ultimo().pk}) motivo=sin_permiso"
     settings.AUTH_LDAP_SERVER_URI = "ldaps://127.0.0.1:1"
     entrar(client, "usuario")
     assert (ultimo().resultado, ultimo().detalle) == ("error", {"motivo": "no_disponible"})

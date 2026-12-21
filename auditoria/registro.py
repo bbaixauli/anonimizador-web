@@ -1,3 +1,4 @@
+import logging
 import re
 
 from nucleo.peticiones import direccion
@@ -30,6 +31,8 @@ CLAVES = {
 }
 _CODIGO = re.compile(r"[\w.:-]{1,80}")
 
+log = logging.getLogger(__name__)
+
 
 def _comprobar(valor) -> bool:
     if valor is None or isinstance(valor, bool | int | float):
@@ -58,7 +61,7 @@ def registrar(
         if clave not in CLAVES or not _comprobar(valor):
             # Sin el valor: este error puede acabar en el log.
             raise ValueError(f"la auditoría no admite el detalle «{clave}»")
-    return Registro.objects.create(
+    registro = Registro.objects.create(
         operacion=operacion,
         resultado=resultado,
         usuario=usuario,
@@ -66,3 +69,13 @@ def registrar(
         trabajo=trabajo,
         detalle=detalle,
     )
+    if resultado != Resultado.CORRECTO:
+        # Para poder avisar desde los logs. Sin el usuario ni la dirección: están en el registro.
+        log.warning(
+            "%s %s (registro %s)%s",
+            Operacion(operacion).value,
+            Resultado(resultado).value,
+            registro.pk,
+            "".join(f" {clave}={valor}" for clave, valor in detalle.items()),
+        )
+    return registro

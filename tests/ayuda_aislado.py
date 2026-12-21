@@ -32,3 +32,15 @@ def escribir(datos: bytes, ruta: str):
 
 def fichero(datos: bytes):
     return {"tamano": len(datos)}, datos[::-1]
+
+
+def fallar(datos: bytes):
+    raise ValueError(datos.decode())
+
+
+def registrar(datos: bytes):
+    import logging
+
+    logging.getLogger("motor.prueba").warning("aviso del motor")
+    logging.getLogger("biblioteca").warning("texto del documento")
+    return 1

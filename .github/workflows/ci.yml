@@ -112,6 +112,12 @@ jobs:
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1 https://anonimizador.test/metricas/)" = 404
           if curl --silent --tls-max 1.1 --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1 https://anonimizador.test/; then exit 1; fi
           curl --fail --silent --show-error -H "Authorization: Bearer $(cat secretos/token_supervision)" http://localhost:8000/metricas/ | grep anonimizador_componente_correcto
+          # Logs: con rotación, sin los parámetros de la dirección ni las comprobaciones de salud correctas.
+          test "$(docker inspect --format '{{index .HostConfig.LogConfig.Config "max-size"}}' "$($COMPOSE ps -q web)")" = 10m
+          curl $https "https://anonimizador.test/acceso/?usuario=ana.ruiz" > /dev/null
+          $COMPOSE logs web | grep "gunicorn.access: GET /acceso/ 200"
+          $COMPOSE logs proxy | grep '"GET /acceso/ HTTP/'
+          if $COMPOSE logs web proxy | grep -E "ana\.ruiz|GET /salud/ 200|/salud/ HTTP/[0-9.]+\" 200|Control server error"; then exit 1; fi
           # La aplicación tiene su propia cuenta en RustFS y no puede activar el versionado.
           $COMPOSE logs rustfs-cuenta | grep "permiso solo sobre el bucket"
           # Responde 503 porque falta el modelo; aquí solo importa el almacén.

@@ -2,7 +2,14 @@
 # `docker compose up` añade compose.override.yaml, con valores de desarrollo.
 name: anonimizador-web
 
+# Cada contenedor guarda como mucho 5 ficheros de 10 MB de logs. Para enviarlos a otro sitio (journald, syslog,
+# Loki), cambia el controlador en un fichero de Compose propio: ver «Logs» en docs/despliegue.md.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
 x-app: &app
+  logging: *logs
   build:
     context: .
     # Detrás de un proxy, la construcción descarga los paquetes con el mismo proxy y la misma autoridad que la
@@ -146,6 +153,7 @@ services:
     depends_on: *preparado
 
   postgres:
+    logging: *logs
     image: postgres:18-alpine
     environment:
       POSTGRES_DB: anonimizador
@@ -161,6 +169,7 @@ services:
       retries: 10
 
   redis:
+    logging: *logs
     image: redis:8-alpine
     command: redis-server --appendonly yes
     volumes: ["redis:/data"]
@@ -176,6 +185,7 @@ services:
   # ALMACEN_S3_URL=http://rustfs:9000, ALMACEN_S3_CLAVE y ALMACEN_S3_SECRETO en `.env`. Para varios servidores o
   # más capacidad, mejor un almacén compatible con S3 de la organización (ver docs/despliegue.md).
   rustfs:
+    logging: *logs
     image: rustfs/rustfs:1.1.0
     profiles: [almacen]
     environment:
@@ -198,6 +208,7 @@ services:
 
   # Crea o actualiza en RustFS la cuenta de la aplicación, limitada a su bucket (docker/rustfs/cuenta.sh).
   rustfs-cuenta:
+    logging: *logs
     image: rustfs/rustfs:1.1.0
     profiles: [almacen]
     entrypoint: ["sh", "/cuenta.sh"]
@@ -221,6 +232,7 @@ services:
   # Antivirus opcional: `docker compose --profile antivirus up -d` y CLAMAV=clamav:3310 en `.env`.
   # Necesita unos 3 GB de memoria y tarda unos minutos en descargar las firmas la primera vez.
   clamav:
+    logging: *logs
     image: clamav/clamav:stable
     profiles: [antivirus]
     volumes: ["clamav:/var/lib/clamav", "./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro"]
@@ -235,8 +247,10 @@ services:
 
   # Proxy con TLS, opcional: `--profile proxy`. Si la organización ya tiene uno, no hace falta: ver docs/despliegue.md.
   proxy:
+    logging: *logs
     image: nginxinc/nginx-unprivileged:1.28-alpine
     profiles: [proxy]
+    init: true # recoge los procesos de la comprobación de salud: nginx avisaría de cada uno en el log
     environment:
       PETICION_MAXIMA: ${PETICION_MAXIMA:-5g} # documentos por lote × tamaño máximo (100 × 50 MB)
       PUERTO_HTTPS: ${PUERTO_HTTPS:-443} # para redirigir desde HTTP al puerto correcto

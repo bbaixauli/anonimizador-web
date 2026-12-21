@@ -5,8 +5,11 @@ pasar a JSON; `Extraido` lo interpreta. Las coordenadas son las de la página si
 son las que usa PyMuPDF para tachar: así una página girada se trata igual que las demás.
 """
 
+import logging
 import unicodedata
 from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
 
 # Origen de cada carácter
 VISIBLE, OCULTO, FORMULARIO, ANOTACION, RECONOCIDO = "t", "o", "f", "a", "r"
@@ -159,7 +162,8 @@ def _tablas(pagina, bloques: list[_Bloque]) -> list[_Bloque]:
     """Sustituye los trozos que caen en una tabla con líneas por un bloque que se lee fila a fila."""
     try:
         tablas = pagina.find_tables().tables
-    except Exception:  # noqa: BLE001
+    except Exception:
+        log.warning("no se pueden buscar las tablas de la página", exc_info=True)
         return bloques  # sin tablas, el corte XY las lee por columnas
     for tabla in tablas:
         if tabla.row_count < 2 or tabla.col_count < 2:
