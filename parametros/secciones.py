@@ -213,6 +213,16 @@ class Proceso(Seccion):
         3600,
         _("Al subirlo, la comprobación inicial tiene como mucho 60 segundos."),
     )
+    lote = _entero(
+        _("Documentos de lote de cada persona en la cola a la vez"),
+        2,
+        1,
+        32,
+        _(
+            "El resto espera su turno: así un lote grande no retrasa los trabajos de los demás. Súbelo si suele "
+            "haber tareas libres; conviene que no pase de las tareas simultáneas del worker."
+        ),
+    )
     modo_seguro = _opciones(
         _("Modo seguro"),
         "opcional",

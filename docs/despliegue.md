@@ -378,7 +378,7 @@ Con la carga prevista (varios cientos de personas registradas, pocas a la vez y 
 | `TAREAS_SIMULTANEAS` | Documentos que procesa a la vez el worker (2) | Si hay CPU y memoria libres. Si casi todo el tiempo se va en esperar al modelo (`anonimizador_fase_segundos{fase="modelo"}`), puede ser mayor que el número de núcleos |
 | `VALIDACIONES_SIMULTANEAS` | Ficheros que comprueba a la vez el validador (2) | Si `anonimizador_cola_mensajes{cola="entrada"}` crece. El worker también comprueba ficheros cuando le quedan tareas libres |
 | «Configuración → Modelo de lenguaje → Peticiones simultáneas en toda la instalación» | Límite de peticiones a LiteLLM, sumando todos los documentos (0: sin límite) | Ponlo según lo que admita LiteLLM antes de aumentar `TAREAS_SIMULTANEAS`, y siempre que aparezcan respuestas `limitada`. Los documentos esperan su turno (`anonimizador_modelo_turno_segundos`) en vez de fallar. Como el resto de la configuración del modelo, vale para los trabajos que se envíen después de cambiarlo |
-| `LOTE_EN_PARALELO` | Documentos de lote de cada persona en la cola a la vez (2) | Súbelo si suele haber tareas libres |
+| «Configuración → Proceso → Documentos de lote de cada persona en la cola a la vez» | Reparto de la cola entre las personas (2) | Súbelo si suele haber tareas libres |
 | `GUNICORN_CMD_ARGS` | Procesos e hilos de la aplicación web (3 × 8, en `gunicorn.conf.py`) | Con muchas personas a la vez: `--workers=5 --threads=16`. Cada hilo puede tener una conexión a PostgreSQL abierta |
 | `CONEXION_BD_SEGUNDOS` | Tiempo que cada proceso conserva su conexión a PostgreSQL (60) | 0 si se usa un agrupador de conexiones externo (PgBouncer en modo transacción) |
 
@@ -405,14 +405,14 @@ Resultados del 15 de diciembre de 2026, antes de aceptar los lotes sin esperar a
 | 2 (por defecto) | 5 personas a la vez, un lote de 100 cada una | 500 | 0 | 21,9 min | 22,8 documentos/min (45,7 páginas/min) | Hasta 51 s |
 | 4 | 3 personas a la vez, un lote de 100 cada una | 300 | 0 | 7,4 min | 40,3 documentos/min (80,7 páginas/min) | Hasta 24 s |
 
-El worker usó menos de 400 MB y la aplicación web unos 300 MB. Con estas cifras, la carga prevista (varios cientos de personas registradas, pocas a la vez y lotes de hasta 100 documentos) cabe con holgura en un servidor de 4 núcleos y 8 GB con 2 o 4 tareas en paralelo. Una persona sola tiene como mucho `LOTE_EN_PARALELO` documentos en proceso (2 por defecto). Con el ritmo medido en la prueba corta (unos 14 documentos por minuto con 2 en paralelo), su lote de 100 tarda unos 7 minutos. Si suele haber tareas libres, sube `LOTE_EN_PARALELO`.
+El worker usó menos de 400 MB y la aplicación web unos 300 MB. Con estas cifras, la carga prevista (varios cientos de personas registradas, pocas a la vez y lotes de hasta 100 documentos) cabe con holgura en un servidor de 4 núcleos y 8 GB con 2 o 4 tareas en paralelo. Una persona sola tiene como mucho 2 documentos en proceso, o los que indique «Configuración → Proceso». Con el ritmo medido en la prueba corta (unos 14 documentos por minuto con 2 en paralelo), su lote de 100 tarda unos 7 minutos. Si suele haber tareas libres, sube ese valor.
 
 Con un modelo real, cada documento tarda además lo que el modelo tarde en responder sus fragmentos, de 3000 caracteres por defecto y 4 en paralelo. Los documentos escaneados tardan bastante más, porque cada página se lee con OCR. Repite la prueba con tu modelo y con documentos parecidos a los reales antes de la puesta en servicio.
 
 Para dimensionar:
 
 - **Tareas en paralelo.** Cada tarea procesa un documento y necesita hasta `memoria` MB (configuración «Proceso», 1024 por defecto) más unos 300 MB. Aumenta `TAREAS_SIMULTANEAS` si hay memoria y CPU libres. El ritmo crece casi en proporción hasta llegar al número de núcleos o al límite de peticiones simultáneas del modelo.
-- **Reparto justo.** Los lotes se reparten entre las personas: cada una tiene como mucho `LOTE_EN_PARALELO` documentos en la cola (2 por defecto). Un lote grande no bloquea a las demás.
+- **Reparto justo.** Los lotes se reparten entre las personas: cada una tiene como mucho 2 documentos en la cola, o los que indique «Configuración → Proceso». Un lote grande no bloquea a las demás.
 - **Lo que más tarda** es la lectura OCR de las páginas escaneadas y la del resultado al verificarlo, que dependen de la CPU. Le siguen las peticiones al modelo, que dependen del servidor LiteLLM.
 - **Antivirus.** Si se usa, añade unos 3 GB de memoria y algo de tiempo en cada subida.
 
@@ -475,7 +475,6 @@ Ver «Capacidad».
 | --- | --- | --- |
 | `TAREAS_SIMULTANEAS` | 2 | Documentos que procesa a la vez el worker |
 | `VALIDACIONES_SIMULTANEAS` | 2 | Ficheros que comprueba a la vez el validador |
-| `LOTE_EN_PARALELO` | 2 | Documentos de lote de cada persona en la cola a la vez |
 | `GUNICORN_CMD_ARGS` | 3 procesos × 8 hilos | Procesos e hilos de la aplicación web, por ejemplo `--workers=5 --threads=16` (ver `gunicorn.conf.py`) |
 | `CONEXION_BD_SEGUNDOS` | 60 | Tiempo que cada proceso conserva su conexión a PostgreSQL. 0 con un agrupador de conexiones externo |
 

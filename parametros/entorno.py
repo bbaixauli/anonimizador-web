@@ -106,7 +106,6 @@ def capacidad() -> list[tuple[str, str]]:
     """Valores que la web puede ver. Los de los procesos de las tareas solo los conoce el servidor."""
     procesos = os.environ.get("GUNICORN_CMD_ARGS", "")
     return [
-        (_("Documentos de lote de cada persona en la cola a la vez"), str(settings.LOTE_EN_PARALELO)),
         (
             _("Segundos que se conserva cada conexión a la base de datos"),
             str(settings.DATABASES["default"]["CONN_MAX_AGE"]),

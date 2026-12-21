@@ -25,7 +25,6 @@ x-app: &app
     CLAMAV: ${CLAMAV:-}
     TOKEN_SUPERVISION: ${TOKEN_SUPERVISION:-}
     NIVEL_LOGS: ${NIVEL_LOGS:-}
-    LOTE_EN_PARALELO: ${LOTE_EN_PARALELO:-}
     CONEXION_BD_SEGUNDOS: ${CONEXION_BD_SEGUNDOS:-}
     # Proxy corporativo para salir a LiteLLM. Los servicios propios no pasan nunca por él.
     HTTP_PROXY: ${HTTP_PROXY:-}
