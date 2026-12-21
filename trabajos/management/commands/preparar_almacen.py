@@ -11,6 +11,13 @@ EXPLICACION = {
     "versionado": "el bucket tiene versionado: lo borrado quedaría como versión anterior",
     "bloqueo_de_objetos": "el bucket tiene bloqueo de objetos: impediría borrar los documentos a tiempo",
 }
+# Con el RustFS del compose, la cuenta de la aplicación la crea el servicio rustfs-cuenta antes de migrar. Si ha
+# fallado, migrar arranca igualmente (la dependencia es opcional, para poder no usar el perfil almacen).
+CUENTA = {
+    "InvalidAccessKeyId": "el almacén no conoce la clave ALMACEN_S3_CLAVE",
+    "SignatureDoesNotMatch": "ALMACEN_S3_SECRETO no es el secreto de ALMACEN_S3_CLAVE",
+}
+AYUDA_CUENTA = "; con el RustFS del compose, la cuenta la crea el servicio rustfs-cuenta: mira su log"
 
 
 class Command(BaseCommand):
@@ -32,7 +39,10 @@ class Command(BaseCommand):
             s3.preparar()
             problemas = s3.problemas()
         except almacen.ErrorAlmacen as e:
-            raise CommandError(f"no se puede preparar el almacén de objetos: {e}") from None
+            motivo = next((m + AYUDA_CUENTA for codigo, m in CUENTA.items() if str(e).endswith(codigo)), "")
+            raise CommandError(
+                f"no se puede preparar el almacén de objetos: {e}" + (f" ({motivo})" if motivo else "")
+            ) from None
         if problemas:
             raise CommandError("; ".join(EXPLICACION[p] for p in problemas))
         self.stdout.write(

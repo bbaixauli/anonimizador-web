@@ -76,6 +76,14 @@ El directorio LDAP no usa el proxy: su certificado se indica aparte, en `LDAP_CE
 
 **Más detalle en los logs.** Pon `NIVEL_LOGS=DEBUG` en `.env`, aplica el cambio con `docker compose -f compose.yaml up --detach` y sigue los logs con `docker compose -f compose.yaml logs -f web worker`. Se añaden la búsqueda de cada persona en el directorio y las conexiones salientes (proxy, TLS). Incluye nombres de usuario y DN del directorio: vuelve a dejarlo vacío al terminar.
 
+**Un servicio no arranca con `set: illegal option -` (o `$'\r': command not found`).** El código tiene finales de línea de Windows (CRLF): pasa si se descargó con Git configurado con `core.autocrlf=true` o se copió desde un equipo Windows. Los scripts que se montan en los contenedores, como `docker/rustfs/cuenta.sh`, no funcionan así. Desde que el repositorio incluye `.gitattributes`, Git los saca siempre con LF; para corregir una copia anterior, actualízala y vuelve a sacar los ficheros (no toca `.env` ni `secretos/`, que no están en el repositorio, pero sí descarta los cambios locales en los ficheros del repositorio):
+
+```sh
+git pull && git rm -r --cached --quiet . && git reset --hard --quiet
+```
+
+Si falla `rustfs-cuenta`, `migrar` se detiene con `create_bucket: InvalidAccessKeyId`: RustFS no conoce la cuenta de la aplicación porque no se ha creado. El log de `rustfs-cuenta` explica por qué.
+
 **Una persona no puede entrar.** Este comando comprueba primero la configuración: que existen `LDAP_BASE_USUARIOS` y `LDAP_BASE_GRUPOS`, y que cada grupo de `LDAP_GRUPOS_*` existe, está dentro de `LDAP_BASE_GRUPOS` y cumple `LDAP_FILTRO_GRUPOS` (si no, nadie conseguiría ese rol). Después explica cómo ve el directorio a la persona: si la encuentra, en qué grupos está y qué roles le dan. Con `--clave` comprueba también su contraseña. No crea ninguna cuenta. El botón «Comprobar la conexión» de la administración hace las mismas comprobaciones de la configuración.
 
 ```sh

@@ -1,0 +1,3 @@
+# Finales de línea LF al sacar el código, también en Windows (core.autocrlf): los scripts que se montan en los
+# contenedores, como docker/rustfs/cuenta.sh, fallan con CRLF («set: illegal option -»).
+* text=auto eol=lf

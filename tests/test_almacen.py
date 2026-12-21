@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from ayuda_ldap import entrar
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory
 
@@ -226,6 +226,17 @@ def test_preparar(con_almacen, capsys):
     regla = con_almacen.cliente.get_bucket_lifecycle_configuration(Bucket=con_almacen.bucket)["Rules"][0]
     assert regla["Expiration"]["Days"] == almacen.CADUCIDAD_DIAS
     assert estado.componentes()["almacen"] is True
+
+
+@pytest.mark.parametrize(
+    ("clave", "secreto", "motivo"),
+    [("no-existe", "solo-desarrollo", "no conoce la clave"), ("desarrollo", "otro", "no es el secreto")],
+)
+def test_preparar_explica_una_cuenta_que_no_vale(con_almacen, settings, clave, secreto, motivo):
+    settings.ALMACEN_S3_CLAVE, settings.ALMACEN_S3_SECRETO = clave, secreto
+    with pytest.raises(CommandError) as e:
+        call_command("preparar_almacen")
+    assert motivo in str(e.value) and "rustfs-cuenta" in str(e.value)
 
 
 def test_preparar_rechaza_el_versionado(bucket_de_prueba):
