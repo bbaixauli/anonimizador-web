@@ -116,8 +116,7 @@ def test_un_documento_erroneo_no_detiene_el_resto(client, cola, monkeypatch):
     assert nuevo.estado == "terminado"
 
 
-def test_un_lote_grande_no_bloquea_a_los_demas(client, cola, settings):
-    settings.LOTE_EN_PARALELO = 2
+def test_un_lote_grande_no_bloquea_a_los_demas(client, cola):  # 2 a la vez por defecto
     entrar(client, "usuario")
     t = lote(client, n=5)
     assert len(cola) == 2  # el resto espera su turno
@@ -136,8 +135,8 @@ def test_un_lote_grande_no_bloquea_a_los_demas(client, cola, settings):
     assert t.estado == "terminado" and t.documentos.filter(estado="terminado").count() == 5
 
 
-def test_recuperar_reanuda_un_lote_detenido(client, cola, settings):
-    settings.LOTE_EN_PARALELO = 1
+def test_recuperar_reanuda_un_lote_detenido(client, cola):
+    guardar("proceso", {"lote": 1})
     entrar(client, "usuario")
     t = lote(client, n=2)
     cola.clear()  # se pierde el mensaje

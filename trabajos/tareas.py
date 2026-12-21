@@ -20,6 +20,7 @@ from auditoria.models import Operacion, Resultado
 from auditoria.registro import registrar
 from nucleo import contadores
 from nucleo import estado as supervision
+from parametros.valores import leer
 
 from . import almacen, avisos, consumo, restantes, subida, tiempos
 from .errores import Cancelado, ErrorProceso
@@ -107,7 +108,7 @@ def validar(pk: str) -> None:
 
 
 def turno(usuario_id) -> None:
-    """Envía a la cola los siguientes documentos de los lotes del usuario, sin pasar de `LOTE_EN_PARALELO`.
+    """Envía a la cola los siguientes documentos de los lotes del usuario, sin pasar de «Configuración → Proceso».
 
     Así un lote grande no deja esperando a los trabajos de los demás: cada usuario ocupa pocos puestos a la vez
     y el siguiente documento entra en la cola cuando termina uno. Los trabajos de un solo documento no esperan.
@@ -123,7 +124,7 @@ def turno(usuario_id) -> None:
         ocupados = lotes.filter(
             Q(estado=Estado.EN_PROCESO) | Q(estado=Estado.EN_COLA, encolado__isnull=False)
         ).count()
-        libres = settings.LOTE_EN_PARALELO - ocupados
+        libres = int(leer("proceso").lote) - ocupados
         if libres <= 0:
             return
         siguientes = lotes.filter(estado=Estado.EN_COLA, encolado__isnull=True).order_by(

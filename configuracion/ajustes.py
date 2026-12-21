@@ -150,9 +150,6 @@ CLAMAV = os.environ.get("CLAMAV", "").strip()
 # Token para /salud/servicios/ y /metricas/. Sin él, no responden.
 TOKEN_SUPERVISION = os.environ.get("TOKEN_SUPERVISION", "").strip()
 
-# Documentos de lote de cada usuario que pueden estar en la cola a la vez: el resto espera su turno, y así
-# un lote grande no retrasa los trabajos de los demás. Conviene que sea menor que los procesos del worker.
-LOTE_EN_PARALELO = max(1, int(os.environ.get("LOTE_EN_PARALELO", "") or 2))
 # Lo que admite el proxy en una petición (sintaxis de nginx: 5g, 500m...). Lo aplica el proxy; la aplicación solo
 # lo usa para avisar en «Entorno» si los límites de «Configuración → Documentos» lo superan.
 PETICION_MAXIMA = (os.environ.get("PETICION_MAXIMA", "") or "5g").strip().lower()
