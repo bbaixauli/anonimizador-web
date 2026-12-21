@@ -221,6 +221,38 @@ Los objetos van cifrados por la aplicación, con las mismas `CLAVES_CIFRADO`, y 
 
 **Activarlo en una instalación en uso.** El contenido que ya existe se queda en PostgreSQL hasta que caduque; el nuevo va al almacén. No hace falta migrar nada. No quites `ALMACEN_S3_URL` mientras haya contenido en el almacén: no se podría leer hasta que la vuelvas a poner. La métrica `anonimizador_contenido_bytes` indica cuánto hay en cada sitio.
 
+### Secretos en ficheros
+
+Por defecto, los secretos van en `.env`. Para que no estén ahí ni en la configuración de los contenedores (`docker inspect`), se pueden guardar en ficheros como secretos de Docker, con `compose.secretos.yaml`:
+
+1. Crea la carpeta `secretos/` junto a `compose.yaml` y un fichero por secreto, con el nombre de la variable en minúsculas:
+
+   ```sh
+   mkdir -m 700 secretos && cd secretos
+   openssl rand -base64 48 > clave_secreta
+   openssl rand -hex 32 > claves_cifrado        # para renovarla: nueva,anterior
+   openssl rand -hex 24 > postgres_password
+   openssl rand -hex 24 > postgres_clave_app
+   openssl rand -hex 32 > token_supervision
+   printf '%s' 'clave de la cuenta de consulta' > ldap_clave
+   printf '%s' 'clave de LiteLLM' > litellm_api_key
+   touch smtp_clave almacen_s3_secreto            # vacíos si no usas correo o almacenamiento de objetos
+   chmod 644 * && cd ..
+   ```
+
+   Los ficheros deben poder leerlos los contenedores, que funcionan con otros usuarios: los protege la carpeta, que solo puede abrir quien administra el servidor. Un fichero vacío equivale a no indicar ese secreto. Del contenido solo se quita el salto de línea final.
+
+2. Quita esas variables de `.env`. Si una está en los dos sitios, la aplicación no arranca.
+
+3. Añade `-f compose.secretos.yaml` a todas las órdenes, también a las de las copias (`COMPOSE`):
+
+   ```sh
+   docker compose -f compose.yaml -f compose.secretos.yaml --profile proxy up --build --detach --wait
+   COMPOSE="docker compose -f compose.yaml -f compose.secretos.yaml" ./docker/copias/copiar.sh /copias
+   ```
+
+La aplicación lee `NOMBRE_FILE` para cada secreto: `CLAVE_SECRETA`, `CLAVES_CIFRADO`, `POSTGRES_PASSWORD`, `POSTGRES_CLAVE_APP`, `LDAP_CLAVE`, `LITELLM_API_KEY`, `SMTP_CLAVE`, `TOKEN_SUPERVISION` y `ALMACEN_S3_SECRETO`. PostgreSQL y RustFS leen sus propias variables `*_FILE`. Para cambiar un secreto, sustituye el fichero y vuelve a arrancar. Para `POSTGRES_PASSWORD`, cambia además la clave en la base de datos. La integración continua instala el servidor con los secretos en ficheros en cada cambio.
+
 ### Seguridad de los contenedores
 
 - Todos los contenedores de la aplicación y el proxy funcionan sin privilegios: sin capacidades (`cap_drop: ALL`), sin poder ganar privilegios (`no-new-privileges`) y con el sistema de ficheros de solo lectura.
@@ -418,7 +450,7 @@ Para dimensionar:
 
 ## Variables de entorno
 
-Referencia de todas las variables de `.env`, en el mismo orden que [.env.example](../.env.example). Se leen al arrancar cada contenedor: un cambio se aplica con `docker compose -f compose.yaml --profile proxy up --detach`, que vuelve a crear solo los contenedores afectados. Una variable vacía equivale a no ponerla. Lo que se cambia sin reiniciar está en «Configuración», dentro de la aplicación (ver [manual-administracion.md](manual-administracion.md)).
+Referencia de todas las variables de `.env`, en el mismo orden que [.env.example](../.env.example). Los secretos se pueden dar en ficheros en lugar de aquí: ver «Secretos en ficheros». Se leen al arrancar cada contenedor: un cambio se aplica con `docker compose -f compose.yaml --profile proxy up --detach`, que vuelve a crear solo los contenedores afectados. Una variable vacía equivale a no ponerla. Lo que se cambia sin reiniciar está en «Configuración», dentro de la aplicación (ver [manual-administracion.md](manual-administracion.md)).
 
 ### Obligatorias
 

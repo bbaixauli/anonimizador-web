@@ -104,7 +104,7 @@ Solo se incluyen las medidas del anexo II en las que interviene la aplicación. 
 | op.exp.5 Gestión de cambios | Cambios por *pull request* con comprobaciones automáticas | #5 | Hecho |
 | op.exp.6 Protección frente a código dañino | Solo se aceptan PDF, por su contenido y no por la extensión. Antivirus ClamAV opcional (`CLAMAV`): si está configurado y no responde, no se acepta nada. Cada PDF se lee en un proceso aparte, sin las claves y con límites de memoria y tiempo | #22 | Hecho. **A decidir:** activar el antivirus |
 | op.exp.8 Registro de la actividad | Auditoría de solo inserción | #8 | Hecho |
-| op.exp.10 Protección de claves criptográficas | AES-256-GCM. Claves fuera de la base de datos y con posibilidad de renovarlas | #12 | Hecho |
+| op.exp.10 Protección de claves criptográficas | AES-256-GCM. Claves fuera de la base de datos y con posibilidad de renovarlas. Las claves y demás secretos pueden guardarse como secretos de Docker, fuera de `.env` y de la configuración de los contenedores | #12, #131 | Hecho |
 | op.mon.3 Vigilancia | Estado de los servicios, métricas para Prometheus, reglas de alerta y cuadro de mando ([despliegue.md](despliegue.md#supervisión)) | #37, #40 | Hecho |
 | mp.com.2 Confidencialidad de las comunicaciones | HTTPS obligatorio, con un proxy TLS 1.2 o superior incluido. LDAP cifrado, con un aviso si no lo está | #5, #6, #37 | A decidir: LDAP sin cifrar |
 | mp.com.3 Integridad y autenticidad | Se comprueban los certificados | #6 | Hecho |

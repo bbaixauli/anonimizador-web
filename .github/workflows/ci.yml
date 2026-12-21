@@ -78,16 +78,20 @@ jobs:
             --data "csrfmiddlewaretoken=$ficha&username=usuario&password=desarrollo" \
             http://localhost:8000/acceso/ | grep "Usuario de Prueba"
           docker compose down --volumes
-      - name: Servidor con proxy TLS
+      - name: Servidor con proxy TLS y los secretos en ficheros
         run: |
+          mkdir -m 700 secretos
+          openssl rand -hex 32 > secretos/claves_cifrado
+          openssl rand -base64 48 > secretos/clave_secreta
+          openssl rand -hex 24 > secretos/postgres_password
+          openssl rand -hex 24 > secretos/postgres_clave_app
+          openssl rand -hex 32 > secretos/token_supervision
+          touch secretos/ldap_clave secretos/litellm_api_key secretos/smtp_clave secretos/almacen_s3_secreto
+          chmod 644 secretos/*
           {
-            echo "CLAVES_CIFRADO=$(openssl rand -hex 32)"
-            echo "CLAVE_SECRETA=$(openssl rand -base64 48)"
-            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
-            echo "POSTGRES_CLAVE_APP=$(openssl rand -hex 24)"
-            echo "TOKEN_SUPERVISION=$(openssl rand -hex 32)"
+            echo "TOKEN_SUPERVISION=$(cat secretos/token_supervision)" # solo para las peticiones de la prueba
             echo "HOSTS_PERMITIDOS=anonimizador.test"
-            echo "COMPOSE=docker compose -f compose.yaml --profile proxy"
+            echo "COMPOSE=docker compose -f compose.yaml -f compose.secretos.yaml --profile proxy"
           } >> "$GITHUB_ENV"
       - run: |
           mkdir certificados
