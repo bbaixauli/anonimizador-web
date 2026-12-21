@@ -21,6 +21,7 @@ SECRETOS = (
     "POSTGRES_PASSWORD",
     "POSTGRES_CLAVE_APP",
     "LDAP_CLAVE",
+    "OIDC_SECRETO",
     "LITELLM_API_KEY",
     "SMTP_CLAVE",
     "TOKEN_SUPERVISION",
@@ -226,6 +227,33 @@ if servidor := os.environ.get("LDAP_SERVIDOR", ""):
             raise ImproperlyConfigured(f"{variable} contiene un DN incorrecto") from e
     if not any(AUTH_LDAP_GRUPOS_POR_ROL[rol] for rol in DAN_ACCESO):
         raise ImproperlyConfigured("falta indicar qué grupos pueden entrar: LDAP_GRUPOS_USUARIO")
+
+# Acceso con OpenID Connect (Keycloak, AD FS, Entra ID…), solo o junto al directorio: ver `usuarios.oidc`. Con
+# LDAP_SERVIDOR se muestra el formulario; con OIDC_EMISOR, el enlace al proveedor; con los dos, ambos.
+OIDC_EMISOR = os.environ.get("OIDC_EMISOR", "").strip().rstrip("/")
+OIDC_CLIENTE = OIDC_SECRETO = ""
+if OIDC_EMISOR:
+    if not OIDC_EMISOR.startswith("https://") and not (DEBUG and OIDC_EMISOR.startswith("http://")):
+        raise ImproperlyConfigured("OIDC_EMISOR debe empezar por https://")
+    OIDC_CLIENTE = os.environ.get("OIDC_CLIENTE", "").strip()
+    OIDC_SECRETO = os.environ.get("OIDC_SECRETO", "").strip()
+    if not (OIDC_CLIENTE and OIDC_SECRETO):
+        raise ImproperlyConfigured("OIDC_EMISOR necesita OIDC_CLIENTE y OIDC_SECRETO")
+    OIDC_AMBITOS = ["openid", "profile", "email", *os.environ.get("OIDC_AMBITOS", "").split()]
+    OIDC_RECLAMACION_USUARIO = os.environ.get("OIDC_RECLAMACION_USUARIO", "").strip() or "preferred_username"
+    OIDC_RECLAMACION_GRUPOS = os.environ.get("OIDC_RECLAMACION_GRUPOS", "").strip() or "groups"
+    # Los valores de la reclamación de grupos que dan cada rol, separados por punto y coma (pueden ser DN).
+    OIDC_GRUPOS_POR_ROL = {
+        rol: {
+            g.strip().casefold()
+            for g in os.environ.get(f"OIDC_GRUPOS_{rol.name}", "").split(";")
+            if g.strip()
+        }
+        for rol in Rol
+    }
+    if not any(OIDC_GRUPOS_POR_ROL[rol] for rol in DAN_ACCESO):
+        raise ImproperlyConfigured("falta indicar qué grupos pueden entrar: OIDC_GRUPOS_USUARIO")
+    AUTHENTICATION_BACKENDS.append("usuarios.oidc.AccesoOIDC")
 
 # La sesión se borra al cerrar el navegador. `usuarios.sesion` aplica los límites configurados en la aplicación,
 # que no pueden superar este.

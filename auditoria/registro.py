@@ -26,7 +26,7 @@ CLAVES = {
     "hasta",  # fecha
     "amenaza",  # nombre de la firma del antivirus
     "limites",  # claves de los límites de uso superados
-    "canal",  # «api» si la operación llega por la API
+    "canal",  # «api» si la operación llega por la API; «oidc» si se entra con el proveedor de identidad
     "token",  # identificador del token de la API, nunca su valor
 }
 _CODIGO = re.compile(r"[\w.:-]{1,80}")

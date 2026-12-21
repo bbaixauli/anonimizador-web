@@ -190,6 +190,29 @@ model_list:
           enable_thinking: false
 ```
 
+### Acceso con OpenID Connect
+
+Además del directorio LDAP, o en su lugar, se puede entrar con el proveedor de identidad de la organización (Keycloak, AD FS, Entra ID…) con OpenID Connect. La aplicación no ve la contraseña: el proveedor la comprueba, con el segundo factor si lo exige, y dice a qué grupos pertenece la cuenta.
+
+Lo que aparece en la página de acceso depende de lo configurado: con `LDAP_SERVIDOR`, el formulario de usuario y contraseña; con `OIDC_EMISOR`, el botón «Entrar con la cuenta de la organización»; con los dos, ambos. La cuenta de emergencia (`ACCESO_LOCAL`) siempre entra con el formulario.
+
+1. Registra en el proveedor un cliente confidencial con el flujo *authorization code* y la dirección de vuelta `https://<servidor>/acceso/oidc/vuelta/` (la de `URL_PUBLICA`, si está).
+2. Haz que el token incluya una reclamación con los grupos de la cuenta (`groups` por defecto) y otra con su nombre (`preferred_username`).
+3. En `.env`: `OIDC_EMISOR` (la dirección que publica `/.well-known/openid-configuration`), `OIDC_CLIENTE`, `OIDC_SECRETO` y los grupos de cada rol en `OIDC_GRUPOS_*`, con los valores tal como llegan en la reclamación.
+4. Comprueba la conexión en «Configuración → Seguridad».
+
+Con cada proveedor:
+
+- **Keycloak** conectado al Directorio Activo: *User Federation* LDAP con un *group-ldap-mapper*, y en el cliente un *Group Membership mapper* con la reclamación `groups` sin la ruta completa. `OIDC_GRUPOS_*` lleva los nombres de los grupos.
+- **AD FS**: una regla que emita los grupos (por ejemplo, «Token-Groups - Unqualified Names») en la reclamación `groups`, y el nombre en `preferred_username` (o `OIDC_RECLAMACION_USUARIO=upn`).
+- **Entra ID**: en el registro de la aplicación, «groups claim» con los identificadores de los grupos, que son los valores de `OIDC_GRUPOS_*`; `OIDC_RECLAMACION_USUARIO=preferred_username` da el UPN.
+
+Las cuentas se enlazan por el nombre la primera vez: si la persona ya entraba con el directorio, conserva sus trabajos y tokens si el proveedor da el mismo nombre (en Active Directory, el `sAMAccountName`, no el UPN completo, salvo que `LDAP_ATRIBUTO_USUARIO` también sea el UPN). Desde entonces se reconoce por su identificador en el proveedor, aunque cambie de nombre. Los roles se actualizan en cada entrada; la duración máxima de la sesión («Configuración → Seguridad») obliga a volver a entrar y aplica así las bajas.
+
+Las entradas, rechazos y fallos quedan en la auditoría con `canal=oidc`. Si el proveedor no responde, el log lo dice con `el proveedor OpenID Connect no está disponible`.
+
+En desarrollo, `docker compose --profile identidad up` arranca un Keycloak conectado al directorio de prueba, en `http://keycloak.localhost:8080` (administración: `admin` / `desarrollo`). Para usarlo, pon en `.env` `OIDC_EMISOR=http://keycloak.localhost:8080/realms/anonimizador`; el resto de valores ya están en `compose.override.yaml`.
+
 ### Proxy TLS
 
 El perfil `proxy` arranca nginx sin privilegios delante de la aplicación. Escucha en el 443, redirige el 80 a HTTPS y acepta solo TLS 1.2 y 1.3 con cifrados con secreto perfecto hacia adelante. La aplicación añade HSTS, la política de contenido y las demás cabeceras de seguridad.
@@ -279,7 +302,7 @@ Por defecto, los secretos van en `.env`. Para que no estén ahí ni en la config
    COMPOSE="docker compose -f compose.yaml -f compose.secretos.yaml" ./docker/copias/copiar.sh /copias
    ```
 
-La aplicación lee `NOMBRE_FILE` para cada secreto: `CLAVE_SECRETA`, `CLAVES_CIFRADO`, `POSTGRES_PASSWORD`, `POSTGRES_CLAVE_APP`, `LDAP_CLAVE`, `LITELLM_API_KEY`, `SMTP_CLAVE`, `TOKEN_SUPERVISION` y `ALMACEN_S3_SECRETO`. PostgreSQL y RustFS leen sus propias variables `*_FILE`. Para cambiar un secreto, sustituye el fichero y vuelve a arrancar. Para `POSTGRES_PASSWORD`, cambia además la clave en la base de datos. La integración continua instala el servidor con los secretos en ficheros en cada cambio.
+La aplicación lee `NOMBRE_FILE` para cada secreto: `CLAVE_SECRETA`, `CLAVES_CIFRADO`, `POSTGRES_PASSWORD`, `POSTGRES_CLAVE_APP`, `LDAP_CLAVE`, `OIDC_SECRETO`, `LITELLM_API_KEY`, `SMTP_CLAVE`, `TOKEN_SUPERVISION` y `ALMACEN_S3_SECRETO`. PostgreSQL y RustFS leen sus propias variables `*_FILE`. Para cambiar un secreto, sustituye el fichero y vuelve a arrancar. Para `POSTGRES_PASSWORD`, cambia además la clave en la base de datos. La integración continua instala el servidor con los secretos en ficheros en cada cambio.
 
 ### Seguridad de los contenedores
 
@@ -570,6 +593,9 @@ Referencia de todas las variables de `.env`, en el mismo orden que [.env.example
 | `LDAP_BASE_USUARIOS`, `LDAP_BASE_GRUPOS` | | Dónde se buscan |
 | `LDAP_GRUPOS_USUARIO`, `LDAP_GRUPOS_ADMINISTRADOR`, `LDAP_GRUPOS_AUDITOR`, `LDAP_GRUPOS_CORRESPONDENCIAS` | | Grupos que dan cada rol, separados por punto y coma |
 | `LDAP_ATRIBUTO_USUARIO`, `LDAP_FILTRO_USUARIOS`, `LDAP_FILTRO_GRUPOS`, `LDAP_GRUPOS_ANIDADOS`, `LDAP_ATRIBUTO_NOMBRE`, `LDAP_ATRIBUTO_APELLIDOS`, `LDAP_ATRIBUTO_CORREO` | OpenLDAP | Esquema del directorio. En Active Directory, `LDAP_ATRIBUTO_USUARIO=sAMAccountName` |
+| `OIDC_EMISOR`, `OIDC_CLIENTE`, `OIDC_SECRETO` | | Acceso con OpenID Connect, en lugar del directorio o junto a él (hace falta uno de los dos): ver «Acceso con OpenID Connect» |
+| `OIDC_AMBITOS`, `OIDC_RECLAMACION_USUARIO`, `OIDC_RECLAMACION_GRUPOS` | `preferred_username`, `groups` | Ámbitos adicionales y reclamaciones con el nombre de la cuenta y sus grupos |
+| `OIDC_GRUPOS_USUARIO`, `OIDC_GRUPOS_ADMINISTRADOR`, `OIDC_GRUPOS_AUDITOR`, `OIDC_GRUPOS_CORRESPONDENCIAS` | | Valores de la reclamación de grupos que dan cada rol, separados por punto y coma |
 | `LITELLM_BASE_URL`, `LITELLM_API_KEY` | | Servidor LiteLLM, con la ruta de la API (`…/v1`), y su clave |
 
 ### Proxy TLS
@@ -631,6 +657,6 @@ Ver «Capacidad».
 
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
-| `PUERTO_POSTGRES`, `PUERTO_REDIS`, `PUERTO_LDAP`, `PUERTO_LDAPS`, `PUERTO_RUSTFS`, `PUERTO_GRAFANA` | 5432, 6379, 1389, 1636, 9000, 3000 | Puertos del equipo para los servicios de `compose.override.yaml` |
+| `PUERTO_POSTGRES`, `PUERTO_REDIS`, `PUERTO_LDAP`, `PUERTO_LDAPS`, `PUERTO_RUSTFS`, `PUERTO_GRAFANA`, `PUERTO_KEYCLOAK` | 5432, 6379, 1389, 1636, 9000, 3000, 8080 | Puertos del equipo para los servicios de `compose.override.yaml` |
 
 La integración continua comprueba que cada variable que lee la aplicación llega a sus contenedores y que este apartado y `.env.example` las recogen todas. Quien administra la aplicación ve en «Configuración → Entorno del servidor» qué servicios están configurados, sin secretos, y los avisos de combinaciones que no funcionan.

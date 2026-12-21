@@ -33,6 +33,14 @@ services:
       LDAP_GRUPOS_ADMINISTRADOR: cn=anonimizador-administradores,ou=grupos,dc=ejemplo,dc=test
       LDAP_GRUPOS_AUDITOR: cn=anonimizador-auditores,ou=grupos,dc=ejemplo,dc=test
       LDAP_GRUPOS_CORRESPONDENCIAS: cn=anonimizador-correspondencias,ou=grupos,dc=ejemplo,dc=test
+      # Con el Keycloak de desarrollo (--profile identidad), pon en .env
+      # OIDC_EMISOR=http://keycloak.localhost:8080/realms/anonimizador
+      OIDC_CLIENTE: ${OIDC_CLIENTE:-anonimizador}
+      OIDC_SECRETO: ${OIDC_SECRETO:-desarrollo}
+      OIDC_GRUPOS_USUARIO: ${OIDC_GRUPOS_USUARIO:-anonimizador-usuarios}
+      OIDC_GRUPOS_ADMINISTRADOR: ${OIDC_GRUPOS_ADMINISTRADOR:-anonimizador-administradores}
+      OIDC_GRUPOS_AUDITOR: ${OIDC_GRUPOS_AUDITOR:-anonimizador-auditores}
+      OIDC_GRUPOS_CORRESPONDENCIAS: ${OIDC_GRUPOS_CORRESPONDENCIAS:-anonimizador-correspondencias}
     volumes: [".:/app:ro", "ldap:/certificados:ro", "subidas:/subidas"]
     depends_on:
       ldap: { condition: service_healthy }
@@ -94,6 +102,30 @@ services:
   prometheus:
     environment:
       TOKEN_SUPERVISION: ${TOKEN_SUPERVISION:-desarrollo}
+
+  # Proveedor OpenID Connect de prueba, conectado al directorio de desarrollo: --profile identidad. El nombre
+  # keycloak.localhost llega al mismo sitio desde el navegador (puerto publicado) y desde web (alias de red).
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    profiles: [identidad]
+    command: [start-dev, --import-realm]
+    environment:
+      KC_HOSTNAME: http://keycloak.localhost:${PUERTO_KEYCLOAK:-8080}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: desarrollo
+      KC_HEALTH_ENABLED: "true"
+    volumes: ["./docker/keycloak/desarrollo.json:/opt/keycloak/data/import/desarrollo.json:ro"]
+    ports: ["127.0.0.1:${PUERTO_KEYCLOAK:-8080}:8080"]
+    networks:
+      exterior: { aliases: [keycloak.localhost] }
+      datos:
+    depends_on:
+      ldap: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
 
   ldap:
     build: docker/ldap

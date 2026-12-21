@@ -51,7 +51,7 @@ class FormularioAcceso(AuthenticationForm):
         if not usuario or not clave:
             return self.cleaned_data
         if not settings.AUTHENTICATION_BACKENDS:
-            log.error("no hay ninguna forma de acceso: falta LDAP_SERVIDOR")
+            log.error("no hay ninguna forma de acceso con contraseña: falta LDAP_SERVIDOR")
             raise self._error("no_disponible")
         try:
             intento = Intento(usuario, direccion(self.request))

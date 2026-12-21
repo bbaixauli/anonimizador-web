@@ -9,7 +9,8 @@ from django.dispatch import receiver
 from django_auth_ldap.backend import LDAPBackend, _LDAPUser, ldap_error
 
 from .models import Usuario
-from .roles import DAN_ACCESO, PERMISOS, Rol, normalizar_dn
+from .permisos import PermisosPorRol
+from .roles import DAN_ACCESO, Rol, normalizar_dn
 
 
 def motivo(e) -> str:
@@ -77,7 +78,7 @@ class ServicioNoDisponible(Exception):
     """No se han podido comprobar las credenciales."""
 
 
-class AccesoLDAP(LDAPBackend):
+class AccesoLDAP(PermisosPorRol, LDAPBackend):
     def get_or_build_user(self, username, ldap_user):
         """Se llama con la contraseña ya comprobada y antes de guardar nada."""
         if not DAN_ACCESO.intersection(self._roles(ldap_user)):
@@ -105,18 +106,6 @@ class AccesoLDAP(LDAPBackend):
         """Los grupos se comparan por DN: el nombre se puede repetir en otra rama del directorio."""
         suyos = {normalizar_dn(dn) for dn in ldap_user.group_dns}
         return [rol for rol, grupos in self.settings.GRUPOS_POR_ROL.items() if grupos & suyos]
-
-    def get_all_permissions(self, user, obj=None):
-        """Los de los roles que tenía al entrar. Salen del código, no de las tablas de permisos de Django."""
-        if not user.is_active or user.is_anonymous or obj is not None:
-            return set()
-        if not hasattr(user, "_permisos_por_rol"):
-            nombres = user.groups.values_list("name", flat=True)
-            user._permisos_por_rol = {str(p) for n in nombres if n in PERMISOS for p in PERMISOS[n]}
-        return user._permisos_por_rol
-
-    def get_user(self, user_id):
-        return Usuario.objects.filter(pk=user_id, is_active=True).first()
 
 
 # Opciones propias, que se leen como AUTH_LDAP_*
