@@ -318,6 +318,7 @@ services:
       RETENCION_LOGS: ${RETENCION_LOGS:-30d}
     volumes:
       - ./docker/supervision/loki.yaml:/etc/loki/loki.yaml:ro
+      - ./docker/supervision/reglas-loki:/etc/loki/reglas/fake:ro # «fake»: el inquilino único de Loki
       - loki:/loki
     networks: [supervision]
     cap_drop: [ALL]
@@ -407,6 +408,7 @@ services:
     volumes:
       - ./docker/supervision/grafana/arrancar.sh:/etc/grafana/arrancar.sh:ro
       - ./docker/supervision/grafana/fuentes:/etc/grafana/provisioning/datasources:ro
+      - ./docker/supervision/grafana/paneles:/etc/grafana/provisioning/dashboards:ro
       - "${LDAP_CERTIFICADO_CA:-/dev/null}:/etc/ldap-ca.crt:ro"
       - grafana:/var/lib/grafana
     networks: [supervision, exterior] # el proxy y el directorio
