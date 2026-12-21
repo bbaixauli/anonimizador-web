@@ -20,4 +20,6 @@ accesslog = "-"
 # una persona (el filtro de la auditoría). Las comprobaciones de salud que responden bien no se registran.
 access_log_format = "%(m)s %(U)s %(s)s %(B)s %(M)sms"
 # Las líneas, con el mismo formato que las de la aplicación y sin datos personales.
-logconfig_dict = logs.configuracion(logs.nivel(os.environ.get("NIVEL_LOGS")))
+logconfig_dict = logs.configuracion(
+    logs.nivel(os.environ.get("NIVEL_LOGS")), formato=logs.formato(os.environ.get("FORMATO_LOGS"))
+)
