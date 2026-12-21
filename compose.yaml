@@ -3,7 +3,13 @@
 name: anonimizador-web
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    # Detrás de un proxy, la construcción descarga los paquetes con el mismo proxy y la misma autoridad que la
+    # aplicación (ver «Red corporativa» en docs/despliegue.md). Sin valor, cada variable solo se pasa si existe:
+    # si no, sirve el proxy que Docker ya inyecta (`proxies` en ~/.docker/config.json).
+    args: [HTTP_PROXY, HTTPS_PROXY, NO_PROXY, http_proxy, https_proxy, no_proxy]
+    secrets: [ca_organizacion]
   image: anonimizador-web
   environment: &entorno
     CLAVE_SECRETA: ${CLAVE_SECRETA:-}
@@ -253,6 +259,11 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+secrets:
+  # Sin autoridad propia, un fichero del proyecto sin certificados: la construcción (buildx bake) pide permiso
+  # para leer los que están fuera de la carpeta del proyecto, también /dev/null.
+  ca_organizacion: { file: "${CERTIFICADO_CA:-./docker/sin-autoridad.crt}" }
 
 volumes:
   postgres:
