@@ -249,7 +249,7 @@ services:
   # Proxy con TLS, opcional: `--profile proxy`. Si la organización ya tiene uno, no hace falta: ver docs/despliegue.md.
   proxy:
     logging: *logs
-    image: nginxinc/nginx-unprivileged:1.28-alpine
+    image: nginxinc/nginx-unprivileged:1.31-alpine
     profiles: [proxy]
     init: true # recoge los procesos de la comprobación de salud: nginx avisaría de cada uno en el log
     environment:
