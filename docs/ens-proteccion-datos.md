@@ -128,7 +128,7 @@ Solo se incluyen las medidas del anexo II en las que interviene la aplicación. 
 | La persona es reconocible por el contexto | Reidentificación | Ninguna técnica: exige valoración humana | **Medio.** Hay que formar a los usuarios |
 | Se cruzan resultado y correspondencias | Se revierte la pseudonimización | Cifrado, permiso específico, caducidad y auditoría de cada descarga | Bajo |
 | Acceso a la base de datos o a una copia | Exposición de documentos | Cifrado con una clave externa y retención breve | Bajo, si la clave no se guarda con las copias |
-| Lo borrado sigue en el almacenamiento de objetos | Se conservan documentos más de lo previsto | Borrado desde una papelera en la base de datos, limpieza de huérfanos, caducidad de 32 días en el bucket, rechazo del versionado y del bloqueo de objetos, y alerta si no se borra | Bajo. La organización no debe replicarlo ni copiarlo con retención |
+| Lo borrado sigue en el almacenamiento de objetos | Se conservan documentos más de lo previsto | Borrado desde una papelera en la base de datos, limpieza de huérfanos, caducidad de 32 días en el bucket, rechazo del versionado y del bloqueo de objetos, alerta si no se borra y, con el RustFS incluido, una cuenta de la aplicación que no puede activarlos | Bajo. La organización no debe replicarlo ni copiarlo con retención |
 | El modelo o LiteLLM conservan textos | Copia fuera de control | Lista de comprobación de este documento | Depende de la organización |
 | Un documento contiene instrucciones para el modelo | El modelo omite datos | Las reglas no dependen del modelo. Una respuesta no válida detiene el proceso | Medio para nombres y direcciones |
 | Un empleado usa la aplicación para fines ajenos | Tratamiento ilícito | Auditoría y límites de uso | Bajo |

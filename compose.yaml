@@ -63,7 +63,9 @@ services:
     restart: "no"
     depends_on:
       postgres: { condition: service_healthy }
-      rustfs: { condition: service_healthy, required: false } # solo con el perfil almacen
+      # Solo con el perfil almacen:
+      rustfs: { condition: service_healthy, required: false }
+      rustfs-cuenta: { condition: service_completed_successfully, required: false }
 
   web:
     <<: *app
@@ -171,8 +173,9 @@ services:
     image: rustfs/rustfs:1.1.0
     profiles: [almacen]
     environment:
-      RUSTFS_ACCESS_KEY: ${ALMACEN_S3_CLAVE:-}
-      RUSTFS_SECRET_KEY: ${ALMACEN_S3_SECRETO:-}
+      # Cuenta raíz: solo la usa rustfs-cuenta. Sin RUSTFS_RAIZ_*, la de la aplicación, como antes de separarlas.
+      RUSTFS_ACCESS_KEY: ${RUSTFS_RAIZ_CLAVE:-${ALMACEN_S3_CLAVE:-}}
+      RUSTFS_SECRET_KEY: ${RUSTFS_RAIZ_SECRETO:-${ALMACEN_S3_SECRETO:-}}
       RUSTFS_CONSOLE_ENABLE: "false"
     volumes: ["rustfs:/data"]
     networks: [datos]
@@ -186,6 +189,28 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # Crea o actualiza en RustFS la cuenta de la aplicación, limitada a su bucket (docker/rustfs/cuenta.sh).
+  rustfs-cuenta:
+    image: rustfs/rustfs:1.1.0
+    profiles: [almacen]
+    entrypoint: ["sh", "/cuenta.sh"]
+    environment:
+      HOME: /tmp
+      RUSTFS_RAIZ_CLAVE: ${RUSTFS_RAIZ_CLAVE:-}
+      RUSTFS_RAIZ_SECRETO: ${RUSTFS_RAIZ_SECRETO:-}
+      ALMACEN_S3_CLAVE: ${ALMACEN_S3_CLAVE:-}
+      ALMACEN_S3_SECRETO: ${ALMACEN_S3_SECRETO:-}
+      ALMACEN_S3_BUCKET: ${ALMACEN_S3_BUCKET:-}
+    volumes: ["./docker/rustfs/cuenta.sh:/cuenta.sh:ro"]
+    networks: [datos]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: "no"
+    depends_on:
+      rustfs: { condition: service_healthy }
 
   # Antivirus opcional: `docker compose --profile antivirus up -d` y CLAMAV=clamav:3310 en `.env`.
   # Necesita unos 3 GB de memoria y tarda unos minutos en descargar las firmas la primera vez.
