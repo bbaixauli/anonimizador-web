@@ -10,12 +10,14 @@ from dataclasses import dataclass
 import httpx
 import ldap
 from django.conf import settings
+from django.core.cache import cache
 from django.core.mail import get_connection
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _lazy
 
 from motor import red
 from motor.llm import parametros, razonamiento
+from usuarios import oidc
 from usuarios.ldap import bases_inexistentes, grupos_con_problemas, motivo
 
 from .valores import leer
@@ -28,8 +30,28 @@ class Fallo(Exception):
 
 
 def directorio() -> str:
-    if not getattr(settings, "AUTH_LDAP_SERVER_URI", ""):
-        raise Fallo(_("No está configurado: falta LDAP_SERVIDOR."))
+    """El directorio LDAP y el proveedor OpenID Connect, los que estén configurados."""
+    ldap_, oidc_ = getattr(settings, "AUTH_LDAP_SERVER_URI", ""), settings.OIDC_EMISOR
+    if not ldap_ and not oidc_:
+        raise Fallo(_("No está configurado: falta LDAP_SERVIDOR u OIDC_EMISOR."))
+    return " ".join(([_directorio_ldap()] if ldap_ else []) + ([_proveedor_oidc()] if oidc_ else []))
+
+
+def _proveedor_oidc() -> str:
+    cache.delete_many([f"oidc:configuracion:{settings.OIDC_EMISOR}", f"oidc:claves:{settings.OIDC_EMISOR}"])
+    try:
+        oidc.configuracion()
+        claves = oidc._claves()
+    except oidc.ErrorOIDC as e:
+        raise Fallo(
+            _("El proveedor OpenID Connect no responde bien (%(error)s).") % {"error": e.detalle}
+        ) from e
+    if not claves.keys:
+        raise Fallo(_("El proveedor OpenID Connect no publica claves para comprobar los tokens."))
+    return _("El proveedor OpenID Connect responde. El cliente y los grupos se comprueban al entrar con él.")
+
+
+def _directorio_ldap() -> str:
     c = ldap.initialize(settings.AUTH_LDAP_SERVER_URI)
     try:
         for opcion, valor in settings.AUTH_LDAP_CONNECTION_OPTIONS.items():

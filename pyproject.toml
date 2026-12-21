@@ -13,6 +13,7 @@ dependencies = [
     "django-auth-ldap>=5.4.0",
     "gunicorn>=27.0.1",
     "httpx>=0.29.0",
+    "joserfc>=1.6.8",
     "lxml>=6",
     "numpy>=2",
     "pikepdf>=10",

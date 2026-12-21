@@ -7,7 +7,8 @@ from .registro import registrar
 
 @receiver(user_logged_in)
 def _entrar(sender, request, user, **kwargs):
-    registrar(Operacion.ENTRAR, request=request, usuario=user.username)
+    canal = getattr(request, "canal_acceso", None)  # «oidc» si entra con el proveedor de identidad
+    registrar(Operacion.ENTRAR, request=request, usuario=user.username, **({"canal": canal} if canal else {}))
 
 
 @receiver(user_logged_out)

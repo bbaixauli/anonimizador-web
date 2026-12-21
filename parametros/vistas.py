@@ -56,7 +56,13 @@ CONEXIONES = {
         ),
         _l("Probar el almacenamiento"),
     ),
-    "seguridad": ("directorio", _l("Comprueba el directorio LDAP y los grupos que dan acceso."), COMPROBAR),
+    "seguridad": (
+        "directorio",
+        _l(
+            "Comprueba el directorio LDAP y los grupos que dan acceso, y el proveedor OpenID Connect, si se usan."
+        ),
+        COMPROBAR,
+    ),
     "avisos": ("correo", _l("Comprueba el servidor de correo, sin enviar ningún mensaje."), COMPROBAR),
 }
 

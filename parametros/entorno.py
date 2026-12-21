@@ -65,6 +65,12 @@ def servicios() -> list[Servicio]:
             "seguridad",
         ),
         Servicio(
+            _("Proveedor de identidad (OpenID Connect)"),
+            bool(settings.OIDC_EMISOR),
+            _cifrado(settings.OIDC_EMISOR) if settings.OIDC_EMISOR else NO,
+            "seguridad",
+        ),
+        Servicio(
             _("Modelo de lenguaje (LiteLLM)"),
             bool(settings.LITELLM_BASE_URL),
             _cifrado(settings.LITELLM_BASE_URL) if settings.LITELLM_BASE_URL else NO,

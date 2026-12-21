@@ -1,4 +1,4 @@
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import LogoutView
 from django.urls import path
 
 from api import v1
@@ -9,7 +9,7 @@ from nucleo import vistas
 from parametros import vistas as parametros
 from trabajos import vistas as trabajos
 from trabajos.asistentes import AsistenteDocumento, AsistenteLote, AsistenteTexto
-from usuarios.formularios import FormularioAcceso
+from usuarios import vistas as usuarios
 
 GLOBAL = {"global_": True}
 
@@ -22,15 +22,9 @@ urlpatterns = [
     path("ayuda/", vistas.ayuda, name="ayuda"),
     path("apariencia/tema.css", vistas.tema, name="tema"),
     path("apariencia/<slug:clave>", vistas.imagen, name="imagen"),
-    path(
-        "acceso/",
-        LoginView.as_view(
-            template_name="usuarios/acceso.html",
-            authentication_form=FormularioAcceso,
-            redirect_authenticated_user=True,
-        ),
-        name="acceso",
-    ),
+    path("acceso/", usuarios.Acceso.as_view(), name="acceso"),
+    path("acceso/oidc/", usuarios.entrar_oidc, name="acceso_oidc"),
+    path("acceso/oidc/vuelta/", usuarios.vuelta_oidc, name="acceso_oidc_vuelta"),
     path("administracion/configuracion/", parametros.seccion, name="configuracion"),
     path("administracion/configuracion/<str:nombre>/", parametros.seccion, name="configuracion"),
     path("administracion/conexion/<str:servicio>/", parametros.conexion, name="conexion"),
