@@ -65,5 +65,7 @@ def test_compose_secretos_cubre_todos_los_secretos():
     assert definidos == {s.lower() for s in SECRETOS}
     for secreto in SECRETOS:
         assert re.search(rf"^\s+{secreto}_FILE: /run/secrets/[a-z0-9_]+", texto, re.MULTILINE), secreto
-        if secreto != "POSTGRES_CLAVE_APP":  # solo la lee migrar, como POSTGRES_CLAVE_APP_FILE
-            assert re.search(rf"^\s+{secreto}: !reset null$", texto, re.MULTILINE), secreto
+    # a la aplicación le llegan vacías (cuentan como no indicadas); quitarlas con !reset dentro del ancla no
+    # funciona en Docker Compose 5.1, y así un valor olvidado en .env da error en vez de perderse sin aviso
+    resets = set(re.findall(r"^\s+([A-Z0-9_]+): !reset null$", texto, re.MULTILINE))
+    assert resets == {"POSTGRES_PASSWORD", "RUSTFS_SECRET_KEY"}  # solo en postgres y rustfs
