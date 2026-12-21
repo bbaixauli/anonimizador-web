@@ -233,7 +233,8 @@ services:
     profiles: [proxy]
     environment:
       PETICION_MAXIMA: ${PETICION_MAXIMA:-5g} # documentos por lote × tamaño máximo (100 × 50 MB)
-      NGINX_ENVSUBST_FILTER: PETICION_MAXIMA|NGINX_LOCAL_RESOLVERS
+      PUERTO_HTTPS: ${PUERTO_HTTPS:-443} # para redirigir desde HTTP al puerto correcto
+      NGINX_ENVSUBST_FILTER: PETICION_MAXIMA|PUERTO_HTTPS|NGINX_LOCAL_RESOLVERS
       NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1" # el DNS de los contenedores, para `resolver`
     volumes:
       - ./docker/proxy/default.conf.template:/etc/nginx/templates/default.conf.template:ro

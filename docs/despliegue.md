@@ -185,13 +185,14 @@ El perfil `proxy` arranca nginx sin privilegios delante de la aplicación. Escuc
 | Variable | Por defecto | Uso |
 | --- | --- | --- |
 | `CERTIFICADOS` | `./certificados` | Carpeta con `servidor.crt` y `servidor.key` |
-| `PUERTO_HTTPS`, `PUERTO_HTTP` | 443, 80 | Puertos del servidor |
+| `PUERTO_HTTPS`, `PUERTO_HTTP` | 443, 80 | Puertos del servidor. Se puede indicar también la dirección: `127.0.0.1:9443`. Con otro puerto, la dirección lo lleva (`https://anonimizador.ejemplo.es:9443`), también en `URL_PUBLICA`, y la redirección desde HTTP lo añade |
 | `PETICION_MAXIMA` | `5g` | Tamaño máximo de una petición. Debe ser, como mínimo, el número de documentos por lote multiplicado por el tamaño máximo de cada uno |
 
 Si la organización ya tiene un proxy o un balanceador, omite `--profile proxy` y configúralo para que:
 
 - dirija el tráfico a `127.0.0.1:8000`;
 - **sobrescriba siempre** `X-Forwarded-Proto` y `X-Forwarded-For`, sin añadir a lo que envíe el cliente. Si hay varios proxies encadenados, indica cuántos en `PROXIES`;
+- pase la cabecera `Host` tal como llega, con el puerto si no es el 443 (en nginx, `$http_host` y no `$host`): si no, los formularios fallan con «Origin checking failed» en el log;
 - admita peticiones de `PETICION_MAXIMA` y espere al menos 300 segundos la respuesta;
 - no publique `/metricas/` ni `/salud/servicios/`.
 
