@@ -156,3 +156,77 @@ def test_comprobar_el_correo(settings):
     settings.EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
     settings.EMAIL_HOST, settings.EMAIL_PORT = "127.0.0.1", 1
     assert comprobar("correo")[1] == "No hay conexión con el servidor de correo (ConnectionRefusedError)."
+
+
+# --- Antivirus y almacenamiento de objetos
+
+
+def test_comprobar_el_antivirus(clamd, client):
+    from parametros.comprobaciones import _eicar
+
+    clamd["respuesta"] = lambda datos: (
+        b"stream: Eicar-Test-Signature FOUND\0" if datos == _eicar() else b"stream: OK\0"
+    )
+    entrar(client, "admin")
+    html = client.post("/administracion/conexion/antivirus/", follow=True).content.decode()
+    assert "detecta el fichero de prueba EICAR" in html
+    assert Registro.objects.first().detalle == {"motivo": "antivirus"}
+    assert (
+        client.get("/administracion/configuracion/documentos/").content.decode().count("Probar el antivirus")
+        == 1
+    )
+
+
+def test_antivirus_que_no_detecta_la_prueba(clamd):
+    assert comprobar("antivirus") == (
+        False,
+        "El antivirus responde, pero no detecta el fichero de prueba EICAR: revisa sus firmas.",
+    )
+    clamd["respuesta"] = b"stream: Algo FOUND\0"
+    assert comprobar("antivirus") == (
+        False,
+        "El antivirus responde, pero da por infectado un texto inofensivo.",
+    )
+    clamd["respuesta"] = b"INSTREAM size limit exceeded. ERROR\0"
+    bien, mensaje = comprobar("antivirus")
+    assert not bien and mensaje.startswith("No hay conexión con el antivirus")
+
+
+def test_antivirus_sin_respuesta_o_sin_configurar(settings):
+    settings.CLAMAV = "127.0.0.1:1"
+    bien, mensaje = comprobar("antivirus")
+    assert not bien and "(ConnectionRefusedError)" in mensaje and "127.0.0.1" not in mensaje
+    settings.CLAMAV = ""
+    assert comprobar("antivirus")[1].startswith("No está configurado: falta CLAMAV.")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_comprobar_el_almacen(con_almacen, client):
+    entrar(client, "admin")
+    html = client.post("/administracion/conexion/almacen/", follow=True).content.decode()
+    assert "se ha guardado, leído y borrado un objeto de prueba" in html
+    assert "NO está cifrada" in html  # el RustFS de prueba usa http://
+    assert Registro.objects.first().detalle == {"motivo": "almacen"}
+    assert con_almacen.cliente.list_objects_v2(Bucket=con_almacen.bucket).get("KeyCount", 0) == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_almacen_sin_respuesta_o_con_versionado(settings, con_almacen, monkeypatch):
+    monkeypatch.setattr(type(con_almacen), "problemas", lambda self: ["versionado"])
+    assert comprobar("almacen") == (
+        False,
+        "El bucket tiene versionado: lo que se borra seguiría guardado. Desactívalo.",
+    )
+    monkeypatch.undo()
+    settings.ALMACEN_S3_URL = "http://127.0.0.1:9"
+    bien, mensaje = comprobar("almacen")
+    assert not bien and mensaje.startswith("El almacenamiento de objetos no responde")
+    assert "127.0.0.1" not in mensaje
+
+
+def test_sin_almacen(settings):
+    settings.ALMACEN_S3_URL = ""
+    assert comprobar("almacen") == (
+        True,
+        "No se usa almacenamiento de objetos: el contenido de los documentos se guarda en la base de datos.",
+    )
