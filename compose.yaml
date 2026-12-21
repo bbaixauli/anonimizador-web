@@ -73,6 +73,7 @@ services:
       PROXIES: ${PROXIES:-}
       ACCESO_LOCAL: ${ACCESO_LOCAL:-}
       GUNICORN_CMD_ARGS: ${GUNICORN_CMD_ARGS:-} # procesos e hilos: ver gunicorn.conf.py
+      PETICION_MAXIMA: ${PETICION_MAXIMA:-} # solo para avisar si los límites de los documentos la superan
       LDAP_SERVIDOR: ${LDAP_SERVIDOR:-}
       LDAP_STARTTLS: ${LDAP_STARTTLS:-}
       LDAP_CERTIFICADO_CA: ${LDAP_CERTIFICADO_CA:+/etc/ldap-ca.crt}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Entorno del servidor" %} · {% translate "Configuración" %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  {% include "lateral.html" %}
+  <div>
+    <h1>{% translate "Entorno del servidor" %}</h1>
+    <p>{% translate "Lo que se configura en el servidor, fuera de la aplicación. Para cambiarlo, avisa a quien lo administra: está explicado en «Variables de entorno» de la guía de despliegue. No se muestran direcciones, cuentas ni claves." %}</p>
+    <h2>{% translate "Avisos" %}</h2>
+    {% for aviso in avisos %}
+    <div class="aviso aviso-{{ aviso.nivel }}"><p>{{ aviso.texto }}</p></div>
+    {% empty %}
+    <div class="aviso aviso-success"><p>{% translate "No hay nada que revisar." %}</p></div>
+    {% endfor %}
+    <h2>{% translate "Servicios" %}</h2>
+    <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-servicios">
+    <table>
+      <caption id="titulo-servicios">{% translate "Servicios que usa la aplicación" %}</caption>
+      <thead><tr><th scope="col">{% translate "Servicio" %}</th><th scope="col">{% translate "Configurado" %}</th><th scope="col">{% translate "Detalle" %}</th><th scope="col">{% translate "Prueba" %}</th></tr></thead>
+      <tbody>{% for s in servicios %}<tr><td>{{ s.nombre }}</td><td>{% if s.configurado %}{% translate "Sí" %}{% else %}{% translate "No" %}{% endif %}</td><td>{{ s.estado }}</td><td>{% if s.prueba %}<a href="{{ s.prueba }}">{% translate "Probar" %}<span class="oculto"> {{ s.nombre }}</span></a>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+    <h2>{% translate "Capacidad" %}</h2>
+    <div class="tabla" tabindex="0" role="region" aria-labelledby="titulo-capacidad">
+    <table class="estrecha">
+      <caption id="titulo-capacidad">{% translate "Valores que puede ver la aplicación web" %}</caption>
+      <thead><tr><th scope="col">{% translate "Ajuste" %}</th><th scope="col">{% translate "Valor" %}</th></tr></thead>
+      <tbody>{% for nombre, valor in capacidad %}<tr><td>{{ nombre }}</td><td>{{ valor }}</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -34,6 +34,7 @@ urlpatterns = [
     path("administracion/configuracion/", parametros.seccion, name="configuracion"),
     path("administracion/configuracion/<str:nombre>/", parametros.seccion, name="configuracion"),
     path("administracion/conexion/<str:servicio>/", parametros.conexion, name="conexion"),
+    path("administracion/entorno/", parametros.entorno, name="entorno"),
     path("administracion/apariencia/<slug:clave>/", parametros.imagen, name="subir_imagen"),
     path("texto/", trabajos.usuario(AsistenteTexto.as_view()), {"paso": "contenido"}, name="texto"),
     path("texto/<uuid:pk>/<slug:paso>/", trabajos.usuario(AsistenteTexto.as_view()), name="texto"),

@@ -445,7 +445,7 @@ Ver «Proxy TLS».
 | --- | --- | --- |
 | `CERTIFICADOS` | `./certificados` | Carpeta con `servidor.crt` y `servidor.key` |
 | `PUERTO_HTTPS`, `PUERTO_HTTP` | 443, 80 | Puertos del servidor |
-| `PETICION_MAXIMA` | `5g` | Tamaño máximo de una petición: como mínimo, documentos por lote × tamaño máximo de cada fichero («Configuración → Documentos»). Si se suben esos límites sin subir este, los lotes grandes se rechazan con el error 413 |
+| `PETICION_MAXIMA` | `5g` | Tamaño máximo de una petición: como mínimo, documentos por lote × tamaño máximo de cada fichero («Configuración → Documentos»). Si se suben esos límites sin subir este, los lotes grandes se rechazan con el error 413; «Entorno del servidor» lo avisa. Con un proxy propio, pon aquí lo que admita |
 | `PROXIES` | 1 | Proxies delante de la aplicación, incluido el del perfil `proxy`. Cada uno debe añadir `X-Forwarded-For` |
 | `PUERTO` | 8000 | Puerto de la aplicación en `127.0.0.1`, para la supervisión o un proxy propio |
 
@@ -492,4 +492,4 @@ Ver «Capacidad».
 | --- | --- | --- |
 | `PUERTO_POSTGRES`, `PUERTO_REDIS`, `PUERTO_LDAP`, `PUERTO_LDAPS`, `PUERTO_RUSTFS` | 5432, 6379, 1389, 1636, 9000 | Puertos del equipo para los servicios de `compose.override.yaml` |
 
-La integración continua comprueba que cada variable que lee la aplicación llega a sus contenedores y que este apartado y `.env.example` las recogen todas.
+La integración continua comprueba que cada variable que lee la aplicación llega a sus contenedores y que este apartado y `.env.example` las recogen todas. Quien administra la aplicación ve en «Configuración → Entorno del servidor» qué servicios están configurados, sin secretos, y los avisos de combinaciones que no funcionan.
