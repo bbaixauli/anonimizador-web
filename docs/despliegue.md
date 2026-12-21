@@ -201,9 +201,15 @@ Hay dos formas:
   ALMACEN_S3_URL=http://rustfs:9000
   ALMACEN_S3_CLAVE=anonimizador
   ALMACEN_S3_SECRETO=<openssl rand -hex 32>
+  RUSTFS_RAIZ_CLAVE=administracion
+  RUSTFS_RAIZ_SECRETO=<openssl rand -hex 32>
   ```
 
   Y arranca con los dos perfiles: `docker compose -f compose.yaml --profile proxy --profile almacen up --build --detach --wait`. RustFS está en la red interna, sin puertos publicados, y guarda los datos en el volumen `rustfs`.
+
+  La aplicación no usa la cuenta raíz de RustFS (`RUSTFS_RAIZ_*`). Antes de migrar, el servicio `rustfs-cuenta` crea con ella la cuenta de la aplicación, con permiso solo para preparar su bucket y guardar, leer, listar y borrar sus objetos. No puede activar el versionado ni el bloqueo de objetos, ni borrar el bucket o entrar en otros. Para cambiar el secreto de la aplicación, cámbialo en `.env` y vuelve a arrancar. Sin `RUSTFS_RAIZ_*`, la aplicación usa la cuenta raíz, como en las versiones anteriores, y el log de `rustfs-cuenta` lo avisa. Para separarlas en una instalación que ya funciona, añade las dos variables y vuelve a arrancar: la raíz pasa a ser la nueva y la cuenta de la aplicación conserva su clave.
+
+  Con los secretos en ficheros (ver «Secretos en ficheros»), la cuenta raíz es obligatoria: su secreto va en `secretos/rustfs_raiz_secreto`.
 
 - **Un almacenamiento de la organización** (RustFS, MinIO, Ceph, NetApp StorageGRID…). Indica su dirección en `ALMACEN_S3_URL`, con `https://`: la conexión sale de la red interna. Si su certificado lo firma la autoridad de la organización, indícala en `CERTIFICADO_CA`. Se usan direcciones de tipo ruta (`https://servidor/bucket/objeto`).
 
@@ -237,6 +243,7 @@ Por defecto, los secretos van en `.env`. Para que no estén ahí ni en la config
    printf '%s' 'clave de la cuenta de consulta' > ldap_clave
    printf '%s' 'clave de LiteLLM' > litellm_api_key
    touch smtp_clave almacen_s3_secreto            # vacíos si no usas correo o almacenamiento de objetos
+   touch rustfs_raiz_secreto                      # con el perfil almacen: openssl rand -hex 32 > rustfs_raiz_secreto
    chmod 644 * && cd ..
    ```
 
@@ -488,6 +495,7 @@ Ver «Proxy TLS».
 | `SMTP_SERVIDOR`, `SMTP_PUERTO`, `SMTP_CIFRADO`, `SMTP_USUARIO`, `SMTP_CLAVE` | | Correo de los avisos (`starttls`, `ssl` o vacío). Se activan en «Configuración → Avisos por correo» |
 | `CLAMAV` | | `servidor:puerto` de clamd (`clamav:3310` con el perfil `antivirus`). Si no responde, no se aceptan ficheros |
 | `ALMACEN_S3_URL`, `ALMACEN_S3_BUCKET`, `ALMACEN_S3_CLAVE`, `ALMACEN_S3_SECRETO`, `ALMACEN_S3_REGION` | `anonimizador`, `us-east-1` | Almacenamiento de objetos: ver «Almacenamiento de objetos» |
+| `RUSTFS_RAIZ_CLAVE`, `RUSTFS_RAIZ_SECRETO` | Las de la aplicación | Cuenta raíz del RustFS del compose. Con ellas, la aplicación tiene su propia cuenta, limitada a su bucket |
 | `TOKEN_SUPERVISION` | | Token de `/salud/servicios/` y `/metricas/`. Sin él, no responden. `openssl rand -hex 32` |
 
 ### Red corporativa

@@ -67,6 +67,12 @@ services:
     ports: ["127.0.0.1:${PUERTO_RUSTFS:-9000}:9000"]
     networks: [datos, exterior]
 
+  rustfs-cuenta:
+    profiles: !reset []
+    environment:
+      ALMACEN_S3_CLAVE: ${ALMACEN_S3_CLAVE:-desarrollo}
+      ALMACEN_S3_SECRETO: ${ALMACEN_S3_SECRETO:-solo-desarrollo}
+
   ldap:
     build: docker/ldap
     image: anonimizador-web-ldap

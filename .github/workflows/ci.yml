@@ -78,7 +78,7 @@ jobs:
             --data "csrfmiddlewaretoken=$ficha&username=usuario&password=desarrollo" \
             http://localhost:8000/acceso/ | grep "Usuario de Prueba"
           docker compose down --volumes
-      - name: Servidor con proxy TLS y los secretos en ficheros
+      - name: Servidor con proxy TLS, almacenamiento de objetos y los secretos en ficheros
         run: |
           mkdir -m 700 secretos
           openssl rand -hex 32 > secretos/claves_cifrado
@@ -86,11 +86,16 @@ jobs:
           openssl rand -hex 24 > secretos/postgres_password
           openssl rand -hex 24 > secretos/postgres_clave_app
           openssl rand -hex 32 > secretos/token_supervision
-          touch secretos/ldap_clave secretos/litellm_api_key secretos/smtp_clave secretos/almacen_s3_secreto
+          openssl rand -hex 32 > secretos/almacen_s3_secreto
+          openssl rand -hex 32 > secretos/rustfs_raiz_secreto
+          touch secretos/ldap_clave secretos/litellm_api_key secretos/smtp_clave
           chmod 644 secretos/*
           {
             echo "HOSTS_PERMITIDOS=anonimizador.test"
-            echo "COMPOSE=docker compose -f compose.yaml -f compose.secretos.yaml --profile proxy"
+            echo "ALMACEN_S3_URL=http://rustfs:9000"
+            echo "ALMACEN_S3_CLAVE=anonimizador"
+            echo "RUSTFS_RAIZ_CLAVE=administracion"
+            echo "COMPOSE=docker compose -f compose.yaml -f compose.secretos.yaml --profile proxy --profile almacen"
           } >> "$GITHUB_ENV"
       - run: |
           mkdir certificados
@@ -105,6 +110,19 @@ jobs:
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1 https://anonimizador.test/metricas/)" = 404
           if curl --silent --tls-max 1.1 --cacert certificados/servidor.crt --resolve anonimizador.test:443:127.0.0.1 https://anonimizador.test/; then exit 1; fi
           curl --fail --silent --show-error -H "Authorization: Bearer $(cat secretos/token_supervision)" http://localhost:8000/metricas/ | grep anonimizador_componente_correcto
+          # La aplicación tiene su propia cuenta en RustFS y no puede activar el versionado.
+          $COMPOSE logs rustfs-cuenta | grep "permiso solo sobre el bucket"
+          # Responde 503 porque falta el modelo; aquí solo importa el almacén.
+          curl --silent --show-error -H "Authorization: Bearer $(cat secretos/token_supervision)" http://localhost:8000/salud/servicios/ | grep '"almacen": true'
+          $COMPOSE run --rm -T migrar python manage.py shell -c "
+          from trabajos import almacen
+          s = almacen.s3()
+          try:
+              s.cliente.put_bucket_versioning(Bucket=s.bucket, VersioningConfiguration={'Status': 'Enabled'})
+          except Exception as e:
+              assert e.response['Error']['Code'] == 'AccessDenied'
+          else:
+              raise SystemExit('la cuenta de la aplicación puede activar el versionado')"
       - name: Copia y restauración
         run: |
           $COMPOSE run --rm -T migrar python manage.py shell -c "
