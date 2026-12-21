@@ -1,3 +1,4 @@
+import json
 import logging
 import logging.config
 import runpy
@@ -83,3 +84,71 @@ def test_acceso_de_gunicorn(monkeypatch, capsys):
         "INFO gunicorn.access: GET /auditoria/ 200 5 7ms",
         "INFO gunicorn.access: GET /salud/ 503 5 7ms",
     ]
+
+
+def test_json(caplog):
+    formato = logs.Json()
+    logs.fijar(peticion="abc12345", documento="d1")
+    try:
+        try:
+            raise ValueError("ana.ruiz@ejemplo.es")
+        except ValueError:
+            record = registro("trabajos.tareas", "falla %s con ana.ruiz@ejemplo.es", ("d1",), logging.WARNING)
+            record.exc_info = __import__("sys").exc_info()
+        logs.Contexto().filter(record)
+    finally:
+        logs.fijar()
+    linea = json.loads(formato.format(record))
+    assert linea["nivel"] == "WARNING" and linea["origen"] == "trabajos.tareas"
+    assert linea["mensaje"] == "falla d1 con [dato oculto]"
+    assert linea["traza"].endswith("ValueError") and "ana.ruiz" not in linea["traza"]
+    assert (linea["peticion"], linea["documento"]) == ("abc12345", "d1")
+    assert "+" in linea["hora"] or "-" in linea["hora"][10:]  # con la zona
+
+
+def test_json_oculta_los_argumentos_de_celery():
+    record = registro("celery.app.trace", "Task %(name)s raised: %(exc)s", {"name": "t", "exc": "Ana"})
+    assert json.loads(logs.Json().format(record))["mensaje"] == "Task t raised: …"
+
+
+@pytest.mark.parametrize(
+    ("recibido", "igual"),
+    [("0123456789abcdef0123456789abcdef", True), ("corto", False), ("con espacios 12345", False)],
+)
+@pytest.mark.django_db
+def test_identificador_de_la_peticion(client, recibido, igual):
+    r = client.get("/acceso/", HTTP_X_REQUEST_ID=recibido)
+    assert (r["X-Request-ID"] == recibido) is igual and len(r["X-Request-ID"]) >= 8
+
+
+@pytest.mark.django_db
+def test_la_tarea_hereda_la_peticion(settings):
+    from celery import shared_task
+
+    from configuracion.celery import app
+
+    @shared_task(name="prueba.contexto")
+    def contexto(pk):
+        return logs.contexto()
+
+    app.conf.task_always_eager = True
+    try:
+        logs.fijar(peticion="abc12345")
+        # En modo «eager» no hay mensaje ni cabeceras: se comprueba la publicación y la ejecución por separado.
+        cabeceras = {}
+        from celery import signals
+
+        signals.before_task_publish.send(sender="prueba.contexto", headers=cabeceras)
+        assert cabeceras == {"peticion": "abc12345"}
+        r = contexto.apply(args=["d1"], headers={"peticion": "abc12345"}).get()
+    finally:
+        app.conf.task_always_eager = False
+        logs.fijar()
+    assert r["peticion"] == "abc12345" and r["tarea"] == "contexto"
+    assert logs.contexto() == {}
+
+
+def test_formato():
+    assert logs.formato("") == "texto" and logs.formato(" JSON ") == "json"
+    with pytest.raises(ValueError, match="FORMATO_LOGS"):
+        logs.formato("xml")

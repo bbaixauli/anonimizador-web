@@ -432,6 +432,8 @@ Cada línea empieza por la hora con su zona, el nivel y el componente. Lo que co
 | `WARNING trabajos.tareas: falla el documento …: <código>` | Un documento que no se ha podido tratar. Si el fallo es de la aplicación y no del documento, la línea anterior, `motor.aislado: falla <función> en el proceso aislado`, lleva la traza |
 | `WARNING django.security.DisallowedHost` | Una petición con un nombre de servidor que no está en `HOSTS_PERMITIDOS`. Suelen ser robots; si son personas, falta un nombre |
 
+Con `FORMATO_LOGS=json`, cada registro es una línea JSON con `hora`, `nivel`, `origen`, `mensaje`, `traza` (si hay una excepción) y el contexto: `peticion`, el identificador que pone el proxy (el último campo de su línea de acceso, y la cabecera `X-Request-ID` de la respuesta); `tarea` e `id_tarea` en el worker; y `documento`. Una tarea encolada por una petición lleva su `peticion`, así que se puede seguir un envío desde el proxy hasta el último documento. Es el formato para una plataforma de logs como Loki: `{servicio="worker"} | json | documento="…"`.
+
 Las peticiones se registran dos veces: el proxy anota la dirección IP de origen y `web` (`gunicorn.access`), el método, la ruta, la respuesta, el tamaño y la duración. Ninguno anota los parámetros de la dirección ni la página de procedencia, que pueden llevar el nombre de una persona. Tampoco se registran las comprobaciones de salud ni las tareas periódicas que terminan bien: solo cuando fallan.
 
 Cada contenedor guarda como mucho 50 MB de logs (5 ficheros de 10 MB) con el controlador `json-file` de Docker. Para conservarlos más tiempo o consultarlos en la plataforma de la organización, cambia el controlador en un fichero de Compose propio que se añada con `-f`, por ejemplo:
@@ -571,6 +573,7 @@ Ver «Capacidad».
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
 | `NIVEL_LOGS` | `INFO` | `DEBUG`, `INFO`, `WARNING` o `ERROR`. `DEBUG` incluye nombres de usuario y DN: solo para diagnosticar |
+| `FORMATO_LOGS` | `texto` | `texto` o `json`: ver «Logs» |
 | `ACCESO_LOCAL` | | `1` permite la cuenta de emergencia (ver el README). Vacíala al terminar |
 
 ### Solo desarrollo

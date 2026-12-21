@@ -86,6 +86,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024**2
 FILE_UPLOAD_TEMP_DIR = os.environ.get("CARPETA_TEMPORAL") or None
 
 MIDDLEWARE = [
+    "nucleo.logs.Peticion",  # primero: identifica en los logs todo lo que hace la petición
     "django.middleware.security.SecurityMiddleware",
     "nucleo.seguridad.politica_de_contenido",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -330,8 +331,12 @@ if not DEBUG:
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 # Nivel de los logs. DEBUG es para diagnosticar un rato: incluye nombres de usuario y DN del directorio.
+# En JSON, una línea por registro con su contexto (petición, tarea, documento): para Loki u otra plataforma.
 try:
     NIVEL_LOGS = logs.nivel(os.environ.get("NIVEL_LOGS"))
+    FORMATO_LOGS = logs.formato(os.environ.get("FORMATO_LOGS"))
 except ValueError as e:
     raise ImproperlyConfigured(str(e)) from None
-LOGGING = logs.configuracion(NIVEL_LOGS, periodicas={t["task"] for t in CELERY_BEAT_SCHEDULE.values()})
+LOGGING = logs.configuracion(
+    NIVEL_LOGS, periodicas={t["task"] for t in CELERY_BEAT_SCHEDULE.values()}, formato=FORMATO_LOGS
+)

@@ -1,8 +1,11 @@
 """Formato de los logs sin datos personales."""
 
+import json
 import logging
 import re
 import traceback
+import uuid
+from contextvars import ContextVar
 from datetime import datetime
 
 _DATOS = re.compile(
@@ -13,6 +16,14 @@ _DATOS = re.compile(
 )
 
 
+def _sin_argumentos(record):
+    """Celery incluye en el mensaje la excepción y los argumentos de la tarea: se ocultan."""
+    if record.name.startswith("celery") and isinstance(record.args, dict):
+        ocultos = {k: "…" for k in ("exc", "args", "kwargs", "return_value", "traceback") if k in record.args}
+        record = logging.makeLogRecord(record.__dict__ | {"args": record.args | ocultos})
+    return record
+
+
 class SinDatos(logging.Formatter):
     """No escribe el mensaje de las excepciones, que puede incluir el texto que se estaba procesando.
 
@@ -21,12 +32,7 @@ class SinDatos(logging.Formatter):
     """
 
     def format(self, record):
-        # Celery incluye en el mensaje la excepción y los argumentos de la tarea.
-        if record.name.startswith("celery") and isinstance(record.args, dict):
-            ocultos = {
-                k: "…" for k in ("exc", "args", "kwargs", "return_value", "traceback") if k in record.args
-            }
-            record = logging.makeLogRecord(record.__dict__ | {"args": record.args | ocultos})
+        record = _sin_argumentos(record)
         record.exc_text = None
         texto = super().format(record)
         record.exc_text = None
@@ -42,6 +48,91 @@ class SinDatos(logging.Formatter):
             lineas.append("".join(traceback.format_tb(e.__traceback__)) + type(e).__name__)
             e = e.__cause__ or (None if e.__suppress_context__ else e.__context__)
         return "\n".join(reversed(lineas))
+
+
+class Json(SinDatos):
+    """Una línea JSON por registro, con la traza en un campo y el contexto: para Loki u otra plataforma."""
+
+    def format(self, record):
+        record = _sin_argumentos(record)
+        linea = {
+            "hora": self.formatTime(record),
+            "nivel": record.levelname,
+            "origen": record.name,
+            "mensaje": _DATOS.sub("[dato oculto]", record.getMessage()),
+        }
+        if record.exc_info:
+            linea["traza"] = _DATOS.sub("[dato oculto]", self.formatException(record.exc_info))
+        linea.update(getattr(record, "contexto", None) or {})
+        return json.dumps(linea, ensure_ascii=False, default=str)
+
+
+# Lo que se está haciendo: la petición, la tarea y el documento. Lo añade a cada registro el filtro Contexto.
+_contexto: ContextVar[dict | None] = ContextVar("contexto_logs", default=None)
+
+
+def fijar(**campos) -> None:
+    """Sustituye el contexto de los registros siguientes. Sin campos, lo vacía."""
+    _contexto.set({k: str(v) for k, v in campos.items() if v})
+
+
+def contexto() -> dict:
+    return _contexto.get() or {}
+
+
+class Contexto(logging.Filter):
+    def filter(self, record):
+        record.contexto = contexto()
+        return True
+
+
+_ID_PETICION = re.compile(r"[A-Za-z0-9-]{8,64}")
+
+
+class Peticion:
+    """Identifica cada petición en los logs con el X-Request-ID del proxy, o uno nuevo, y lo devuelve en la
+    respuesta. Las tareas que encola lo heredan."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        recibido = request.headers.get("X-Request-ID", "")
+        peticion = recibido if _ID_PETICION.fullmatch(recibido) else uuid.uuid4().hex
+        # Sin vaciarlo al terminar: gunicorn registra el acceso después, en el mismo hilo.
+        fijar(peticion=peticion)
+        respuesta = self.get_response(request)
+        respuesta["X-Request-ID"] = peticion
+        return respuesta
+
+
+# Tareas cuyo primer argumento es el documento.
+_DE_DOCUMENTO = {"trabajos.tareas.validar", "trabajos.tareas.procesar"}
+
+
+def conectar_celery() -> None:
+    """Lleva la petición a las tareas que encola y fija el contexto mientras se ejecuta cada una."""
+    from celery import signals
+
+    @signals.before_task_publish.connect(weak=False)
+    def _publicar(headers=None, **_):
+        if headers is not None and (peticion := contexto().get("peticion")):
+            headers["peticion"] = peticion
+
+    @signals.task_prerun.connect(weak=False)
+    def _empezar(task_id=None, task=None, args=(), **_):
+        # El worker pone las cabeceras como atributos; `apply`, en `headers`.
+        peticion = getattr(task.request, "peticion", None) or (task.request.headers or {}).get("peticion")
+        fijar(
+            tarea=task.name.rsplit(".", 1)[-1],
+            id_tarea=task_id,
+            peticion=peticion,
+            documento=args[0] if task.name in _DE_DOCUMENTO and args else None,
+        )
+
+    @signals.task_postrun.connect(weak=False)
+    def _terminar(**_):
+        fijar()
 
 
 # Bibliotecas que con DEBUG solo añadirían ruido: se quedan en INFO.
@@ -84,8 +175,8 @@ class Aviso(logging.Filter):
         return True
 
 
-def configuracion(nivel: str, periodicas=()) -> dict:
-    """La configuración de logging de Django, Celery y gunicorn."""
+def configuracion(nivel: str, periodicas=(), formato: str = "texto") -> dict:
+    """La configuración de logging de Django, Celery y gunicorn. `formato`: texto o json."""
     diagnostico = nivel == "DEBUG"
     minimo = "INFO" if diagnostico else nivel  # el DEBUG de Django y gunicorn no sirve para diagnosticar
     return {
@@ -93,7 +184,7 @@ def configuracion(nivel: str, periodicas=()) -> dict:
         "disable_existing_loggers": False,
         "formatters": {
             "linea": {
-                "()": "nucleo.logs.SinDatos",
+                "()": "nucleo.logs.Json" if formato == "json" else "nucleo.logs.SinDatos",
                 "format": "{asctime} {levelname} {name}: {message}",
                 "style": "{",
             }
@@ -101,13 +192,14 @@ def configuracion(nivel: str, periodicas=()) -> dict:
         "filters": {
             "rutina": {"()": "nucleo.logs.SinRutina", "periodicas": list(periodicas)},
             "aviso": {"()": "nucleo.logs.Aviso"},
+            "contexto": {"()": "nucleo.logs.Contexto"},
         },
         "handlers": {
             "consola": {
                 "class": "logging.StreamHandler",
                 "formatter": "linea",
                 # Con DEBUG se ve todo.
-                "filters": [] if diagnostico else ["rutina"],
+                "filters": ["contexto"] if diagnostico else ["contexto", "rutina"],
             }
         },
         "root": {"handlers": ["consola"], "level": nivel},
@@ -132,3 +224,11 @@ def nivel(valor: str | None) -> str:
     if nivel not in ("DEBUG", "INFO", "WARNING", "ERROR"):
         raise ValueError("NIVEL_LOGS debe ser DEBUG, INFO, WARNING o ERROR")
     return nivel
+
+
+def formato(valor: str | None) -> str:
+    """El formato de FORMATO_LOGS, texto si está vacío. Lanza ValueError si no es válido."""
+    formato = (valor or "").strip().lower() or "texto"
+    if formato not in ("texto", "json"):
+        raise ValueError("FORMATO_LOGS debe ser texto o json")
+    return formato
