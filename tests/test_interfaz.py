@@ -88,6 +88,7 @@ def test_asistente_solo_con_teclado(dentro):
     tecla("ArrowDown")
     tecla("Enter")
     expect(titulo).to_have_text("Modo")
+    expect(titulo).to_be_focused()  # espera al anuncio: si no, el foco se mueve después
     assert p.get_by_label("Modo:").locator("option").all_text_contents() == ["Tokenizar"]
     revisar(p)
     tecla("Tab")
@@ -97,6 +98,7 @@ def test_asistente_solo_con_teclado(dentro):
     tecla("Tab")
     tecla("Enter")
     expect(titulo).to_have_text("Infotipos")
+    expect(titulo).to_be_focused()
     # Sin elegir ninguno: el foco va al resumen de errores.
     p.get_by_role("button", name="Procesar").focus()
     tecla("Enter")
@@ -106,6 +108,7 @@ def test_asistente_solo_con_teclado(dentro):
     p.get_by_role("button", name="Volver al paso anterior").focus()
     tecla("Enter")
     expect(titulo).to_have_text("Modo")
+    expect(titulo).to_be_focused()
     expect(p.get_by_label("Modo seguro")).to_be_checked()
     for esperado in ("Procedimiento", "Contenido"):
         p.get_by_role("button", name="Volver al paso anterior").click()
