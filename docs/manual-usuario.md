@@ -135,6 +135,8 @@ Cada descarga queda registrada.
 - **Listas de excepciones:** términos que no se deben ocultar nunca, como nombres de organismos o de cargos públicos.
 - **Tipos de dato propios:** por ejemplo, el número de expediente de tu unidad. Se definen con ejemplos, palabras o una expresión regular. Puedes probarlos antes de usarlos.
 
+Si la administración ha activado el modo oscuro, la aplicación se ve en colores oscuros cuando tu equipo o tu navegador están en modo oscuro.
+
 ## Consumo y límites
 
 En «Mis trabajos → Consulta tu consumo y tus límites» ves los documentos, las páginas y los tokens del modelo que has usado hoy y este mes, y los límites que se aplican. Un documento que falla no cuenta.

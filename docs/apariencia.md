@@ -15,6 +15,16 @@ La sección «Apariencia» de la configuración adapta la aplicación a la ident
 
 Los tipos de letra no se descargan: deben estar instalados en los equipos. Se escribe una lista, del preferido al de respaldo.
 
+## Modo oscuro
+
+Es opcional (manual de estilos, 3.1). Con «Modo oscuro: según la preferencia del equipo», quien tenga el sistema o el navegador en modo oscuro ve el segundo juego de colores de la sección. Los demás siguen viendo los claros. No hay un interruptor dentro de la aplicación: manda la preferencia del equipo.
+
+- El modo oscuro redefine todos los colores. Tiene además su propio «texto sobre la cabecera», separado del texto sobre la marca: en oscuro, la marca suele ser clara y su texto oscuro, mientras que la cabecera sigue siendo oscura para que se vea el logotipo en negativo.
+- `tema.css` añade un bloque `@media (prefers-color-scheme: dark)` con esos colores y `color-scheme: dark`, para que los controles del navegador (barras de desplazamiento, calendarios) también sean oscuros.
+- El rojo de los botones de peligro al pasar el ratón se aclara en vez de oscurecerse.
+- Los colores oscuros cumplen las mismas parejas de contraste que los claros, y se comprueban al guardar aunque el modo esté desactivado: así ya cumplen el día que se active. La página muestra una tabla de contrastes para cada modo.
+- Las zonas tachadas de la revisión siguen siendo negras en los dos modos, porque representan cómo quedará el documento.
+
 ## Logotipo y favicon
 
 En la misma página se suben el logotipo de la cabecera y el favicon de la pestaña del navegador: SVG, PNG o WebP, de hasta 200 KB.
@@ -63,3 +73,29 @@ Según el manual:
 - los colores del escudo no se usan en la interfaz;
 - la tipografía Shelley Allegro BT no se usa en aplicaciones;
 - no se usan los logotipos «en tu corazón» ni «VA!».
+
+### Modo oscuro
+
+El manual fija el fondo, el texto y la marca. El resto se ha elegido para que cumpla todos los contrastes (se comprueba en `tests/test_apariencia.py`, también con axe en el navegador).
+
+| Campo | Valor |
+| --- | --- |
+| Modo oscuro | Según la preferencia del equipo |
+| Cabecera | `#4e1036` (Pantone 511) |
+| Texto sobre la cabecera | `#ffffff` |
+| Marca | `#f08db8` (manual) |
+| Marca al pasar el ratón | `#f6b5d2` |
+| Texto sobre la marca | `#1a1416` |
+| Enlaces | `#f4a3c7` |
+| Marca suave | `#3a2330` |
+| Texto | `#ede6e9` (manual) |
+| Texto secundario | `#b9adb2` |
+| Borde de los controles | `#8f8489` |
+| Líneas separadoras | `#3a3135` |
+| Fondo | `#1a1416` (manual) |
+| Fondo alternativo | `#251d20` |
+| Foco | `#7fb6ff` |
+| Error | `#ff8a80` |
+| Éxito | `#6fd49a` |
+| Advertencia | `#f0b85a` |
+| Información | `#7cc4f0` |

@@ -480,6 +480,37 @@ class Apariencia(Seccion):
     exito = _color(_("Éxito"), "#17603a")
     aviso = _color(_("Advertencia"), "#7a4b00")
     info = _color(_("Información"), "#0b4f8a")
+    modo_oscuro = _opciones(
+        _("Modo oscuro"),
+        "no",
+        [("no", _("No: siempre los colores claros")), ("sistema", _("Según la preferencia del equipo"))],
+        _(
+            "Con la preferencia del equipo, quien tenga el sistema o el navegador en modo oscuro ve los colores "
+            "de abajo. También deben cumplir los contrastes."
+        ),
+    )
+    oscuro_cabecera = _color(_("Modo oscuro: cabecera"), "#0b2540")
+    oscuro_sobre_cabecera = _color(
+        _("Modo oscuro: texto sobre la cabecera"),
+        "#ffffff",
+        _("Aparte del texto sobre la marca, que suele ser oscuro: el logotipo es la versión en negativo."),
+    )
+    oscuro_marca = _color(_("Modo oscuro: marca"), "#7cb8f0")
+    oscuro_marca_oscuro = _color(_("Modo oscuro: marca al pasar el ratón"), "#a9d0f5")
+    oscuro_sobre_marca = _color(_("Modo oscuro: texto sobre la marca"), "#0b1623")
+    oscuro_enlace = _color(_("Modo oscuro: enlaces"), "#8cc4f5")
+    oscuro_marca_suave = _color(_("Modo oscuro: marca suave"), "#1d3550")
+    oscuro_texto = _color(_("Modo oscuro: texto"), "#e6ebf1")
+    oscuro_texto_secundario = _color(_("Modo oscuro: texto secundario"), "#a9b4c2")
+    oscuro_borde_control = _color(_("Modo oscuro: borde de los controles"), "#7f8b99")
+    oscuro_linea = _color(_("Modo oscuro: líneas separadoras"), "#2f3a47")
+    oscuro_fondo = _color(_("Modo oscuro: fondo"), "#121820")
+    oscuro_fondo_alt = _color(_("Modo oscuro: fondo alternativo"), "#1b2430")
+    oscuro_foco = _color(_("Modo oscuro: foco"), "#7fb6ff")
+    oscuro_error = _color(_("Modo oscuro: error"), "#ff8a80")
+    oscuro_exito = _color(_("Modo oscuro: éxito"), "#6fd49a")
+    oscuro_aviso = _color(_("Modo oscuro: advertencia"), "#f0b85a")
+    oscuro_info = _color(_("Modo oscuro: información"), "#7cc4f0")
     fuente = _pila(
         _("Tipo de letra"),
         'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif',
@@ -528,20 +559,29 @@ class Apariencia(Seccion):
     COLORES = ("cabecera", "marca", "marca_oscuro", "sobre_marca", "enlace", "marca_suave", "texto",
                "texto_secundario", "borde_control", "linea", "fondo", "fondo_alt", "foco", "error", "exito",
                "aviso", "info")  # fmt: skip
+    # Los del modo oscuro tienen además su propio texto sobre la cabecera.
+    COLORES_OSCUROS = tuple(f"oscuro_{c}" for c in (*COLORES, "sobre_cabecera"))
+
+    @classmethod
+    def oscuros(cls, valores: dict) -> dict:
+        """Los colores del modo oscuro, con los nombres de los del claro."""
+        return {c.removeprefix("oscuro_"): valores.get(c) for c in cls.COLORES_OSCUROS}
 
     def clean(self):
         datos = super().clean()
-        for campo in self.COLORES:
+        for campo in (*self.COLORES, *self.COLORES_OSCUROS):
             if datos.get(campo):
                 datos[campo] = datos[campo].lower()
+        mensaje = _("%(pareja)s: el contraste es %(contraste).2f:1 y debe ser al menos %(minimo).1f:1.")
         if all(datos.get(c) for c in self.COLORES):
             for p in parejas(datos):
                 if not p["cumple"]:
-                    self.add_error(
-                        None,
-                        _("%(pareja)s: el contraste es %(contraste).2f:1 y debe ser al menos %(minimo).1f:1.")
-                        % p,
-                    )
+                    self.add_error(None, mensaje % p)
+        # Se comprueban aunque no esté activado, para que al activarlo ya cumplan.
+        if all(datos.get(c) for c in self.COLORES_OSCUROS):
+            for p in parejas(self.oscuros(datos), oscuro=True):
+                if not p["cumple"]:
+                    self.add_error(None, _("Modo oscuro: %(error)s") % {"error": mensaje % p})
         return datos
 
 

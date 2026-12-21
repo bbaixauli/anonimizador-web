@@ -5,7 +5,8 @@
   --color-marca: #0b4f8a; /* botón primario y elementos activos */
   --color-marca-oscuro: #083a66; /* hover del primario */
   --color-cabecera: #083a66;
-  --color-sobre-marca: #ffffff; /* texto sobre la marca y la cabecera */
+  --color-sobre-marca: #ffffff; /* texto sobre la marca y, salvo en el modo oscuro, sobre la cabecera */
+  --color-sobre-cabecera: var(--color-sobre-marca);
   --color-enlace: #0b4f8a;
   --color-marca-suave: #eef5fb; /* solo fondo: menú activo, fila seleccionada */
   --color-texto: #1b2430;
@@ -27,7 +28,7 @@
   --color-exito-fondo: color-mix(in srgb, var(--color-exito) 7%, var(--color-fondo));
   --color-aviso-fondo: color-mix(in srgb, var(--color-aviso) 8%, var(--color-fondo));
   --color-info-fondo: color-mix(in srgb, var(--color-info) 7%, var(--color-fondo));
-  --color-peligro-oscuro: color-mix(in srgb, var(--color-error) 75%, #000000);
+  --color-peligro-oscuro: color-mix(in srgb, var(--color-error) 75%, #000000); /* en el modo oscuro, se aclara */
   --color-resaltado: color-mix(in srgb, var(--color-aviso) 18%, var(--color-fondo));
 
   --radio: 4px; /* controles */
@@ -67,10 +68,10 @@ h1:focus, [role="alert"]:focus { outline: none; }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Cabecera: entre 56 y 64 px, con la marca a la izquierda y la sesión a la derecha. */
-.cabecera { background: var(--color-cabecera); color: var(--color-sobre-marca); }
+.cabecera { background: var(--color-cabecera); color: var(--color-sobre-cabecera); }
 .cabecera .ancho { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; min-height: 3.5rem; padding-block: .5rem; }
-.cabecera a { color: var(--color-sobre-marca); }
-.cabecera :focus-visible { outline-color: var(--color-sobre-marca); }
+.cabecera a { color: var(--color-sobre-cabecera); }
+.cabecera :focus-visible { outline-color: var(--color-sobre-cabecera); }
 .marca { display: inline-flex; align-items: center; gap: .75rem; font-weight: 700; font-size: 1.125rem; text-decoration: none; }
 .marca img { display: block; height: 2.5rem; width: auto; }
 .marca img + .nombre { border-left: 1px solid; padding-left: .75rem; }
@@ -78,14 +79,14 @@ h1:focus, [role="alert"]:focus { outline: none; }
 .cabecera nav ul { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; list-style: none; margin: 0; padding: 0; max-width: none; }
 .cabecera nav a { display: inline-block; padding: .5rem 0; text-decoration: none; border-bottom: 4px solid transparent; }
 .cabecera nav a:hover { text-decoration: underline; }
-.cabecera nav a[aria-current] { border-bottom-color: var(--color-sobre-marca); }
+.cabecera nav a[aria-current] { border-bottom-color: var(--color-sobre-cabecera); }
 .sesion { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .sesion p { margin: 0; }
 .enlace-ayuda { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.5rem; font-weight: 700; }
 .enlace-ayuda::before { content: "?" / ""; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 2px solid currentColor; border-radius: 50%; font-size: .75rem; line-height: 1; }
 .enlace-ayuda[aria-current] { text-decoration-thickness: 3px; }
-.cabecera button { background: transparent; border-color: var(--color-sobre-marca); color: var(--color-sobre-marca); min-height: 2.5rem; padding: .25rem .75rem; }
-.cabecera button:hover { background: var(--color-sobre-marca); border-color: var(--color-sobre-marca); color: var(--color-cabecera); }
+.cabecera button { background: transparent; border-color: var(--color-sobre-cabecera); color: var(--color-sobre-cabecera); min-height: 2.5rem; padding: .25rem .75rem; }
+.cabecera button:hover { background: var(--color-sobre-cabecera); border-color: var(--color-sobre-cabecera); color: var(--color-cabecera); }
 .boton-menu::before { content: ""; display: inline-block; width: 1.25rem; height: 1.25rem; margin-right: .5rem; vertical-align: -.25rem; background: currentColor; mask: url("iconos/menu.svg") center / contain no-repeat; }
 
 /* Por debajo de 768 px, el menú se pliega en el botón «Menú» (app.js). Sin JavaScript se ve entero. */
@@ -93,7 +94,7 @@ h1:focus, [role="alert"]:focus { outline: none; }
   .cabecera[data-plegable] nav { flex-basis: 100%; order: 3; }
   .cabecera[data-plegable] nav:not(.abierto) { display: none; }
   .cabecera[data-plegable] nav ul { flex-direction: column; gap: 0; }
-  .cabecera nav a[aria-current] { border-bottom-color: transparent; border-left: 4px solid var(--color-sobre-marca); padding-left: .75rem; }
+  .cabecera nav a[aria-current] { border-bottom-color: transparent; border-left: 4px solid var(--color-sobre-cabecera); padding-left: .75rem; }
 }
 @media (min-width: 48rem) { .boton-menu { display: none; } }
 
@@ -314,7 +315,7 @@ details > summary { cursor: pointer; color: var(--color-enlace); text-decoration
 .insignia { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 1em; background: var(--color-marca); color: var(--color-sobre-marca); font-size: .875em; font-weight: 700; text-align: center; line-height: 1.5; }
 .filtros { display: flex; flex-wrap: wrap; gap: 0 1.5rem; align-items: end; }
 .filtros .acciones { margin: 0 0 1.5rem; }
-.cabecera .insignia { background: var(--color-sobre-marca); color: var(--color-cabecera); }
+.cabecera .insignia { background: var(--color-sobre-cabecera); color: var(--color-cabecera); }
 
 input.token { width: 100%; max-width: 40rem; font-family: var(--fuente-mono); }
 

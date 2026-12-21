@@ -94,7 +94,9 @@ def seccion(request, nombre="modelo"):
         "conexion": CONEXIONES.get(nombre),
     }
     if nombre == "apariencia":
-        contexto["contrastes"] = parejas(vars(leer(nombre)))
+        valores = vars(leer(nombre))
+        contexto["contrastes"] = parejas(valores)
+        contexto["contrastes_oscuro"] = parejas(SECCIONES[nombre].oscuros(valores), oscuro=True)
         versiones = vigente()["imagenes"]
         contexto["imagenes_apariencia"] = [
             (
