@@ -576,6 +576,15 @@ Ninguno se publica fuera salvo Grafana, a través del proxy, y Loki, Prometheus 
 
 En Grafana se entra con el directorio de la aplicación, con las mismas variables `LDAP_*`: los grupos de `LDAP_GRUPOS_ADMINISTRADOR` administran Grafana y los de `LDAP_GRUPOS_AUDITOR` solo consultan. Nadie más puede entrar y no hay cuenta local. Con `LDAP_GRUPOS_ANIDADOS=1` se usa la regla de Active Directory para los grupos anidados; con otro directorio, solo cuentan los miembros directos.
 
+**Con el proveedor OpenID Connect.** Si la aplicación entra con OpenID Connect, Grafana puede usar el mismo proveedor en lugar del directorio:
+
+1. registra en el proveedor un cliente confidencial para Grafana, con la dirección de vuelta `https://<servidor>/supervision/login/generic_oauth` y la de salida `https://<servidor>/supervision/login`. El Keycloak incluido ya lo tiene: `grafana`, con el secreto `GRAFANA_OIDC_SECRETO`;
+2. pon en `.env` `GRAFANA_OIDC_CLIENTE` y `GRAFANA_OIDC_SECRETO`.
+
+Usa `OIDC_EMISOR` y las reclamaciones de la aplicación (`OIDC_RECLAMACION_*`). Los grupos de `OIDC_GRUPOS_ADMINISTRADOR` administran Grafana y los de `OIDC_GRUPOS_AUDITOR` solo consultan, con los valores exactamente como llegan en la reclamación (aquí se distinguen mayúsculas y minúsculas). Nadie más puede entrar. Grafana lleva directamente al proveedor, y al salir cierra también allí la sesión. Las cuentas que ya había creado el directorio se enlazan por el correo; el papel se recalcula en cada entrada con los grupos, así que un correo no da más permisos que los de la propia cuenta. Si la organización usa su propia autoridad, Grafana confía en `CERTIFICADO_CA`. Si el proveedor no responde al arrancar, Grafana no arranca y lo vuelve a intentar.
+
+Grafana no puede pedir el segundo factor como la aplicación. En el Keycloak incluido, para exigirlo también aquí, pon `segundo-factor` en «Clients → grafana → Advanced → Minimum ACR value».
+
 En «Explore», con la fuente Loki:
 
 - `{servicio="worker", nivel=~"WARNING|ERROR"}`: avisos y errores del worker;
@@ -710,7 +719,7 @@ Ver «Proxy TLS».
 | `IDENTIDAD_TITULO` | `Anonimizador` | Perfil `identidad`: título de las páginas de acceso de Keycloak |
 | `URL_IDENTIDAD` | `URL_PUBLICA` + `/identidad` | Perfil `identidad`: dirección pública de Keycloak |
 | `RED_ADMINISTRACION_IDENTIDAD` | `all` | Perfil `identidad`: red desde la que se puede administrar Keycloak, como `10.1.2.0/24` |
-| `GRAFANA_OIDC_SECRETO` | | Perfil `identidad`: secreto del cliente `grafana` en Keycloak |
+| `GRAFANA_OIDC_CLIENTE`, `GRAFANA_OIDC_SECRETO` | | Perfil `supervision`: cliente de Grafana en el proveedor OpenID Connect (en el Keycloak incluido, `grafana`) y su secreto. Con ellos, se entra en Grafana con el proveedor en lugar del directorio |
 | `RETENCION_LOGS`, `RETENCION_METRICAS` | `30d` | Perfil `supervision`: cuánto se guardan los logs en Loki y las métricas en Prometheus |
 | `ALERTAS_CORREO`, `ALERTAS_REMITENTE` | | Perfil `supervision`: destinatarios de las alertas, separados por comas, y remitente. Usan `SMTP_*` |
 | `LOKI_URL` | `http://loki:3100/loki/api/v1/push` | Perfil `supervision`: a qué Loki envía Alloy los logs |
