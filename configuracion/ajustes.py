@@ -11,6 +11,39 @@ from usuarios.roles import DAN_ACCESO, Rol, normalizar_dn
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Los secretos se pueden dar también en un fichero, con la variable NOMBRE_FILE (secretos de Docker: ver
+# compose.secretos.yaml). Así no quedan en `.env` ni en la configuración de los contenedores. Un fichero vacío
+# equivale a no indicarlo; del contenido solo se quita el salto de línea final.
+SECRETOS = (
+    "CLAVE_SECRETA",
+    "CLAVES_CIFRADO",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_CLAVE_APP",
+    "LDAP_CLAVE",
+    "LITELLM_API_KEY",
+    "SMTP_CLAVE",
+    "TOKEN_SUPERVISION",
+    "ALMACEN_S3_SECRETO",
+)
+
+
+def _leer_secretos() -> None:
+    for nombre in SECRETOS:
+        ruta = os.environ.get(f"{nombre}_FILE", "").strip()
+        if not ruta:
+            continue
+        if os.environ.get(nombre, "").strip():
+            raise ImproperlyConfigured(f"{nombre} y {nombre}_FILE: indica solo uno de los dos")
+        try:
+            valor = Path(ruta).read_text().rstrip("\r\n")
+        except OSError as e:
+            raise ImproperlyConfigured(f"no se puede leer {nombre}_FILE: {e.strerror}") from None
+        if valor:
+            os.environ[nombre] = valor  # el resto de los ajustes y las órdenes de manage.py lo leen de aquí
+
+
+_leer_secretos()
+
 
 def lista(variable: str) -> list[str]:
     return [v.strip() for v in os.environ.get(variable, "").split(",") if v.strip()]

@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .env
+/secretos/
 /estaticos/
 
 # Corpus generado: se regenera con `uv run python -m evaluacion.corpus`
