@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -59,6 +60,7 @@ class Proveedor:
                     "token_endpoint": f"{EMISOR}/token",
                     "jwks_uri": f"{EMISOR}/certs",
                     "userinfo_endpoint": f"{EMISOR}/userinfo",
+                    "end_session_endpoint": f"{EMISOR}/logout",
                 },
             )
         if ruta.endswith("/certs"):
@@ -274,3 +276,126 @@ def test_comprobar_el_proveedor(proveedor, settings):
     assert not correcto and "no responde bien" in texto
     (oidc_,) = [s for s in servicios() if "OpenID" in str(s.nombre)]
     assert (oidc_.configurado, str(oidc_.estado), oidc_.seccion) == (True, "Conexión cifrada", "seguridad")
+
+
+def aviso_de_cierre(**cambios) -> str:
+    r = {
+        "iss": EMISOR,
+        "aud": "anonimizador",
+        "sub": "id-ana",
+        "iat": int(time.time()),
+        "jti": "uno",
+        "sid": "sesion",
+        "events": {oidc.EVENTO_CIERRE: {}},
+    } | cambios
+    return jwt.encode({"alg": "RS256", "kid": "uno"}, {k: v for k, v in r.items() if v is not None}, CLAVE)
+
+
+@pytest.mark.django_db
+def test_salir_cierra_tambien_la_sesion_en_el_proveedor(client, proveedor):
+    entrar(client, proveedor)
+    token = client.session["oidc_token_identidad"]
+    r = client.post("/salir/", REMOTE_ADDR="127.0.0.1")
+    destino = urlparse(r["Location"])
+    assert r.status_code == 302 and f"{destino.scheme}://{destino.netloc}{destino.path}" == f"{EMISOR}/logout"
+    assert parse_qs(destino.query) == {
+        "id_token_hint": [token],
+        "client_id": ["anonimizador"],
+        "post_logout_redirect_uri": ["http://testserver/acceso/"],
+    }
+    assert client.get("/").status_code == 302  # ya ha salido de la aplicación
+
+
+def test_la_politica_de_contenido_permite_ir_al_proveedor_al_salir(settings):
+    from nucleo.seguridad import _politica
+
+    settings.OIDC_EMISOR = EMISOR
+    assert "form-action 'self' https://identidad.ejemplo.es;" in _politica()
+    settings.OIDC_EMISOR = ""
+    assert "form-action 'self';" in _politica()
+
+
+@pytest.mark.django_db
+def test_el_proveedor_avisa_del_cierre_de_la_sesion(client, proveedor):
+    entrar(client, proveedor)
+    assert client.get("/").status_code == 200
+    otro = type(client)()
+    assert otro.post("/acceso/oidc/cierre/", {"logout_token": aviso_de_cierre()}).status_code == 200
+    aviso = Registro.objects.filter(operacion=Operacion.SALIR).latest("fecha")
+    assert (aviso.usuario, aviso.detalle) == ("ana", {"motivo": "aviso_del_proveedor", "canal": "oidc"})
+    r = client.get("/")
+    assert r.status_code == 302 and r["Location"].startswith("/acceso/")
+    salida = Registro.objects.filter(operacion=Operacion.SALIR).latest("fecha")
+    assert salida.detalle == {"motivo": "cierre_en_el_proveedor"}
+    # Una sesión nueva no se ve afectada por el aviso anterior.
+    time.sleep(0.01)
+    entrar(client, proveedor)
+    assert client.get("/").status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "cambios",
+    [
+        {"iss": "https://otro.example"},
+        {"aud": "otra-aplicacion"},
+        {"iat": int(time.time()) - 3600},
+        {"events": None},
+        {"nonce": "n"},
+        {"sub": None},
+    ],
+)
+def test_rechaza_avisos_de_cierre_no_validos(client, proveedor, cambios):
+    entrar(client, proveedor)
+    r = type(client)().post("/acceso/oidc/cierre/", {"logout_token": aviso_de_cierre(**cambios)})
+    assert r.status_code == 400
+    assert client.get("/").status_code == 200
+
+
+@pytest.mark.django_db
+def test_aviso_de_cierre_firmado_con_otra_clave(client, proveedor):
+    otra = RSAKey.generate_key(2048, parameters={"kid": "uno"})
+    token = jwt.encode({"alg": "RS256", "kid": "uno"}, {"iss": EMISOR}, otra)
+    assert client.post("/acceso/oidc/cierre/", {"logout_token": token}).status_code == 400
+    assert client.post("/acceso/oidc/cierre/", {}).status_code == 400
+
+
+@pytest.mark.django_db
+def test_los_tokens_de_la_api_exigen_entrar_de_vez_en_cuando(client, proveedor):
+    from datetime import timedelta
+
+    from django.test import Client
+    from django.utils import timezone
+
+    from parametros.valores import guardar
+    from usuarios.ldap import sigue_con_acceso
+    from usuarios.roles import Rol
+
+    guardar("api", {"activa": True, "renovacion": 30})
+    entrar(client, proveedor)
+    assert "30 días sin entrar" in client.get("/api/tokens/").content.decode()
+    datos = {
+        "nombre": "Registro",
+        "caduca": (timezone.localdate() + timedelta(days=60)).isoformat(),
+        "direcciones": "",
+        "documentos_dia": 0,
+        "documentos_mes": 0,
+        "modo-modo": "pseudonimizar:tokenizar",
+        "datos-infotipos": ["PERSONA"],
+        "datos-coherente": "on",
+    }
+    r = client.post("/api/tokens/nuevo/", datos)
+    valor = re.search(r'value="(anon_[^"]+)"', r.content.decode())[1]
+    api = Client(headers={"Authorization": f"Bearer {valor}"})
+    pk = "00000000-0000-0000-0000-000000000000"
+    assert api.get(f"/api/v1/lotes/{pk}/").status_code == 404  # el token funciona
+    ana = Usuario.objects.get(username="ana")
+    assert sigue_con_acceso(ana, Rol.USUARIO)
+    Usuario.objects.filter(pk=ana.pk).update(last_login=timezone.now() - timedelta(days=31))
+    cache.clear()
+    r = api.get(f"/api/v1/lotes/{pk}/")
+    assert r.status_code == 403 and r.json()["error"]["codigo"] == "acceso_por_renovar"
+    ana.groups.clear()
+    Usuario.objects.filter(pk=ana.pk).update(last_login=timezone.now())
+    cache.clear()
+    assert api.get(f"/api/v1/lotes/{pk}/").json()["error"]["codigo"] == "cuenta_sin_acceso"

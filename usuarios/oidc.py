@@ -126,8 +126,9 @@ def iniciar(request, vuelta: str, siguiente: str) -> str:
     return f"{configuracion()['authorization_endpoint']}?{urlencode(parametros)}"
 
 
-def completar(request, vuelta: str) -> tuple[dict, str]:
-    """Comprueba la vuelta del proveedor y devuelve las reclamaciones de la cuenta y la dirección a la que ir."""
+def completar(request, vuelta: str) -> tuple[dict, str, str]:
+    """Comprueba la vuelta del proveedor. Devuelve las reclamaciones de la cuenta, la dirección a la que ir y el
+    token de identidad, para cerrar después la sesión en el proveedor."""
     guardado = request.session.pop(SESION, None)
     if not guardado or not secrets.compare_digest(request.GET.get("state", ""), guardado["estado"]):
         raise ErrorOIDC("estado_no_valido")
@@ -160,7 +161,7 @@ def completar(request, vuelta: str) -> tuple[dict, str]:
         )
         if info.get("sub") == reclamaciones["sub"]:
             reclamaciones = info | reclamaciones
-    return reclamaciones, guardado.get("siguiente", "")
+    return reclamaciones, guardado.get("siguiente", ""), tokens["id_token"]
 
 
 def _validar(token: str, nonce: str) -> dict:
@@ -192,6 +193,71 @@ def _validar(token: str, nonce: str) -> dict:
     if not r.get("sub"):
         raise ErrorOIDC("token_no_valido", "sin sub")
     return r
+
+
+def salida(token: str, vuelta: str) -> str:
+    """Dirección del proveedor que cierra allí la sesión y vuelve a `vuelta`, o "" si no lo permite."""
+    fin = configuracion().get("end_session_endpoint")
+    if not fin:
+        return ""
+    datos = {"id_token_hint": token, "client_id": settings.OIDC_CLIENTE, "post_logout_redirect_uri": vuelta}
+    return f"{fin}{'&' if '?' in fin else '?'}{urlencode(datos)}"
+
+
+EVENTO_CIERRE = "http://schemas.openid.net/event/backchannel-logout"
+
+
+def cierre_del_proveedor(token: str) -> Usuario | None:
+    """Comprueba un aviso de cierre de sesión del proveedor («back-channel logout») y devuelve la cuenta cuyas
+    sesiones hay que cerrar. Lanza ErrorOIDC si no es válido."""
+    try:
+        try:
+            datos = jwt.decode(token, _claves(), algorithms=ALGORITMOS)
+        except (JoseError, ValueError):
+            datos = jwt.decode(token, _claves(renovar=True), algorithms=ALGORITMOS)
+    except (JoseError, ValueError) as e:
+        raise ErrorOIDC("token_no_valido", type(e).__name__) from e
+    r = datos.claims
+    audiencia = r.get("aud")
+    if str(r.get("iss", "")).rstrip("/") != settings.OIDC_EMISOR:
+        raise ErrorOIDC("token_no_valido", "emisor")
+    if settings.OIDC_CLIENTE not in (audiencia if isinstance(audiencia, list) else [audiencia]):
+        raise ErrorOIDC("token_no_valido", "audiencia")
+    if not isinstance(r.get("iat"), int | float) or abs(time.time() - r["iat"]) > 300:
+        raise ErrorOIDC("token_no_valido", "iat")
+    if EVENTO_CIERRE not in (r.get("events") or {}) or "nonce" in r:
+        raise ErrorOIDC("token_no_valido", "no es un aviso de cierre")
+    if not r.get("sub"):
+        raise ErrorOIDC("token_no_valido", "sin sub")  # solo con sid no se sabe de quién es
+    return Usuario.objects.filter(oidc_emisor=settings.OIDC_EMISOR, oidc_sujeto=str(r["sub"])).first()
+
+
+def _clave_cierre(usuario) -> str:
+    return f"oidc:cierre:{usuario.pk}"
+
+
+def cerrar_sesiones(usuario) -> None:
+    """Las sesiones de la cuenta empezadas hasta ahora dejan de valer (`usuarios.sesion` las cierra)."""
+    from parametros.valores import leer
+
+    # Basta con recordarlo mientras pueda durar una sesión.
+    cache.set(_clave_cierre(usuario), time.time(), int(leer("seguridad").duracion) * 3600 + 60)
+
+
+def cerrada_por_el_proveedor(usuario, inicio: float) -> bool:
+    cierre = cache.get(_clave_cierre(usuario))
+    return cierre is not None and inicio <= cierre
+
+
+def por_renovar(usuario) -> bool:
+    """Una cuenta del proveedor no se puede comprobar fuera de la entrada: sus tokens de la API solo funcionan si
+    ha entrado en los últimos días configurados («Configuración → API»)."""
+    from django.utils import timezone
+
+    from parametros.valores import leer
+
+    limite = timezone.now() - timezone.timedelta(days=int(leer("api").renovacion))
+    return usuario.last_login is None or usuario.last_login < limite
 
 
 def roles(reclamaciones: dict) -> list[Rol]:

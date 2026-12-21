@@ -141,7 +141,11 @@ def _respuesta(descripcion, esquema=None, tipo="application/json"):
 
 ERRORES = {
     "401": _respuesta("Falta el token, no existe, ha caducado o se ha revocado.", ERROR),
-    "403": _respuesta("Dirección no permitida o cuenta sin acceso a la aplicación.", ERROR),
+    "403": _respuesta(
+        "Dirección no permitida, cuenta sin acceso a la aplicación o que debe volver a entrar en ella"
+        " (`acceso_por_renovar`).",
+        ERROR,
+    ),
     "503": _respuesta(
         "La API no está activada (`api_desactivada`) o el almacenamiento de documentos no responde"
         " (`almacen_no_disponible`, con la cabecera `Retry-After`).",

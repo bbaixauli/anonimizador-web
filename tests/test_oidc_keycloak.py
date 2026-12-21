@@ -78,3 +78,14 @@ def test_entra_con_keycloak_y_los_grupos_del_directorio(client, keycloak):
 def test_keycloak_sin_grupo_de_la_aplicacion(client, keycloak):
     assert entrar(client, "ajeno")["Location"] == "/acceso/"
     assert not Usuario.objects.filter(username="ajeno").exists()
+
+
+@pytest.mark.django_db
+def test_salir_cierra_la_sesion_en_keycloak(client, keycloak):
+    entrar(client, "gestor")
+    r = client.post("/salir/")
+    assert r["Location"].startswith(f"{EMISOR}/protocol/openid-connect/logout?")
+    # Con id_token_hint, Keycloak cierra su sesión y vuelve a la aplicación sin preguntar.
+    respuesta = httpx.get(r["Location"], timeout=10)
+    assert respuesta.status_code == 302, respuesta.text[:500]
+    assert respuesta.headers["Location"] == "http://localhost:8000/acceso/"

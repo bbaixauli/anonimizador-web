@@ -146,6 +146,7 @@ Si la administración la ha activado, en «Mis trabajos → Tokens de la API» p
 - El token se muestra **una sola vez**: cópialo y guárdalo en un lugar seguro.
 - Puedes limitarlo a unas direcciones IP y a un número de documentos al día o al mes.
 - Revócalo en cuanto deje de hacer falta o si crees que alguien lo conoce.
+- Si entras con la cuenta de la organización, tus tokens dejan de funcionar si pasas un tiempo sin entrar en la aplicación (la página de tokens dice cuánto), y vuelven a funcionar en cuanto entras.
 - La documentación técnica está en la página «Cómo usar la API».
 
 ## Privacidad

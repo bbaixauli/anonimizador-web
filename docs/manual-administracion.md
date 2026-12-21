@@ -17,6 +17,7 @@ Los roles no se incluyen unos a otros. La administración no ve los trabajos de 
 
 - Para dar de alta a alguien, añádelo al grupo del directorio. Su cuenta se crea la primera vez que entra.
 - Para darlo de baja, quítalo del grupo. Ya no podrá volver a entrar, y en unos minutos dejan de funcionar sus tokens de la API. Si hay que cortar ya una sesión abierta, reduce temporalmente la duración de las sesiones o reinicia la aplicación.
+- Si se entra con el proveedor de identidad de la organización (OpenID Connect), la aplicación no puede consultar el directorio fuera de la entrada. Para cortar ya las sesiones de alguien, ciérralas en el proveedor: avisa a la aplicación y terminan en la siguiente petición. Sus tokens de la API funcionan mientras entre en la aplicación al menos una vez cada 30 días («Configuración → API»); al quitarlo del grupo, dejan de funcionar en cuanto vuelve a intentar entrar o, como tarde, pasado ese plazo.
 
 Si el directorio falla, la cuenta de emergencia permite entrar (ver el README). Su uso queda en la auditoría.
 
@@ -35,7 +36,7 @@ Las páginas de la administración están en «Administración», en el menú pr
 | Seguridad | Intentos de acceso fallidos por persona y por dirección, espera tras superarlos, inactividad y duración máxima de la sesión |
 | Avisos por correo | Si se avisa por correo al terminar un trabajo |
 | Límites de uso | Documentos, páginas y tokens del modelo al día y al mes, por persona y en total, y si se avisa o se impide procesar |
-| API | Si está activada y la validez máxima de los tokens |
+| API | Si está activada, la validez máxima de los tokens y cada cuántos días deben entrar las cuentas del proveedor de identidad para que sus tokens sigan funcionando |
 | Apariencia | Nombre de la aplicación y de la organización, colores, tipos de letra, unidad responsable, canal de soporte (aparece en el pie y en la página «Ayuda») y aviso de la página de acceso. Los colores deben cumplir los contrastes de WCAG 2.1 AA: ver [apariencia.md](apariencia.md) |
 
 ### Entorno del servidor
