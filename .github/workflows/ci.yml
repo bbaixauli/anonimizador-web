@@ -146,6 +146,12 @@ jobs:
           consultar 'http://loki:3100/loki/api/v1/label/nivel/values' | grep '"INFO"'
           consultar 'http://localhost:9090/api/v1/query?query=up' | grep '"1"\]'
           consultar 'http://localhost:9090/api/v1/rules' | grep '"health":"ok"'
+          # Loki evalúa las reglas de los logs (una vez por minuto).
+          for _ in $(seq 24); do
+            test "$(consultar 'http://loki:3100/prometheus/api/v1/rules' | grep -o '"health":"ok"' | wc -l)" = 7 && break
+            sleep 5
+          done
+          test "$(consultar 'http://loki:3100/prometheus/api/v1/rules' | grep -o '"health":"ok"' | wc -l)" = 7
       - name: Copia y restauración
         run: |
           $COMPOSE run --rm -T migrar python manage.py shell -c "

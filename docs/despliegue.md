@@ -478,6 +478,19 @@ En «Explore», con la fuente Loki:
 - `{servicio=~"web|worker|validador"} | json | peticion="…"`: todo lo que hizo una petición, con el identificador del final de su línea en el proxy;
 - `{servicio="web"} |= "auditoria.registro"`: operaciones rechazadas.
 
+El panel «Anonimizador» (carpeta Anonimizador) reúne el estado de los servicios, los documentos terminados y fallidos por motivo, las peticiones al modelo, las colas, los avisos y errores por servicio, las operaciones rechazadas de la auditoría y las últimas líneas de aviso o error. No se puede cambiar desde Grafana: para adaptarlo, guarda una copia con otro nombre.
+
+Además de las reglas de las métricas («Alertas»), Loki evalúa las de los logs ([reglas-loki/alertas.yml](../docker/supervision/reglas-loki/alertas.yml)) y avisa de:
+
+- una línea `ALERTA` (un borrado que ha fallado);
+- errores en los logs de un servicio;
+- un fichero rechazado por el antivirus;
+- más de 20 entradas rechazadas o más de 20 accesos denegados en 10 minutos;
+- el directorio no disponible al entrar;
+- un proceso del worker o del validador terminado a la fuerza, normalmente por falta de memoria.
+
+Las alertas de las dos fuentes se ven en Grafana («Alerting», con la fuente Alertmanager) y llegan por correo si está configurado.
+
 Con Podman, indica su socket en `SOCKET_DOCKER`, por ejemplo `/run/user/1000/podman/podman.sock`.
 
 **Con la plataforma de la organización.** Si ya hay un Loki, arranca solo `socket-docker` y `alloy`, y pon en `LOKI_URL` su dirección de envío (`https://loki.ejemplo.es/loki/api/v1/push`): `docker compose -f compose.yaml --profile supervision up --detach socket-docker alloy`. Si necesita autenticación, monta tu propia versión de `docker/supervision/config.alloy`. Si hay un Prometheus, añade la aplicación como en «Métricas».

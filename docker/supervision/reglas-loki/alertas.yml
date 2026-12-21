@@ -1,0 +1,51 @@
+# Reglas de alerta sobre los logs, que evalúa Loki (perfil supervision) y envía a Alertmanager. Complementan las
+# de las métricas (docs/alertas.yml). Ver «Supervisión con Grafana y Loki» en docs/despliegue.md.
+groups:
+  - name: anonimizador-logs
+    interval: 1m
+    rules:
+      - alert: AnonimizadorBorradoFallido
+        # Un borrado que ha fallado: hay que intervenir (ver el README).
+        expr: sum(count_over_time({servicio=~"web|worker|validador|planificador|migrar"} |= "ALERTA" [5m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "Un borrado ha fallado: busca «ALERTA» en los logs"
+
+      - alert: AnonimizadorErrores
+        # Un servicio no disponible o un fallo inesperado de la aplicación.
+        expr: sum by (servicio) (count_over_time({nivel=~"ERROR|CRITICAL"} [5m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Errores en los logs de {{ $labels.servicio }}"
+
+      - alert: AnonimizadorVirus
+        expr: sum(count_over_time({servicio=~"web|validador"} |= "rechazar_fichero rechazado" |= "motivo=virus" [5m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "El antivirus ha rechazado un fichero subido: el registro de la auditoría dice quién lo subió"
+
+      - alert: AnonimizadorEntradasRechazadas
+        # Muchas contraseñas incorrectas: puede ser un intento de adivinarlas.
+        expr: sum(count_over_time({servicio="web"} |= "entrar rechazado" [10m])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: "Más de 20 entradas rechazadas en 10 minutos"
+
+      - alert: AnonimizadorAccesosDenegados
+        expr: sum(count_over_time({servicio="web"} |= "acceso_denegado rechazado" [10m])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: "Más de 20 accesos denegados en 10 minutos"
+
+      - alert: AnonimizadorDirectorioNoDisponible
+        expr: sum(count_over_time({servicio="web"} |= "entrar error" |= "motivo=no_disponible" [5m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "No se puede entrar: el directorio no responde"
+
+      - alert: AnonimizadorProcesoTerminado
+        # Un proceso del worker terminado a la fuerza, normalmente por falta de memoria.
+        expr: sum by (servicio) (count_over_time({servicio=~"worker|validador"} |~ "WorkerLostError|exited with 'signal 9" [10m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Un proceso de {{ $labels.servicio }} ha terminado a la fuerza: revisa la memoria"

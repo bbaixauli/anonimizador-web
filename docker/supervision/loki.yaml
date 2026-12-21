@@ -38,5 +38,19 @@ compactor:
   retention_enabled: true
   delete_request_store: filesystem
 
+# Reglas de alerta sobre los logs (reglas-loki/), enviadas a Alertmanager.
+ruler:
+  storage:
+    type: local
+    local:
+      directory: /etc/loki/reglas
+  rule_path: /tmp/reglas
+  alertmanager_url: http://alertmanager:9093
+  enable_api: true
+  enable_alertmanager_v2: true
+  ring:
+    kvstore:
+      store: inmemory
+
 analytics:
   reporting_enabled: false

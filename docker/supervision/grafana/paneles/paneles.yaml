@@ -1,0 +1,12 @@
+# Paneles de Grafana que vienen con la aplicación. No se pueden cambiar desde Grafana: para uno propio, guarda
+# una copia con otro nombre.
+apiVersion: 1
+providers:
+  - name: anonimizador
+    folder: Anonimizador
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false
