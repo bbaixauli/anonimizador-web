@@ -33,13 +33,17 @@ def mezclar(a: str, b: str, parte: float) -> str:
 TEXTO, CONTROL = 4.5, 3.0  # WCAG 1.4.3 y 1.4.11
 
 
-def parejas(c: dict) -> list[dict]:
+def parejas(c: dict, oscuro: bool = False) -> list[dict]:
     """Los colores que se ven uno sobre otro en la aplicación, con su contraste y el mínimo exigido.
 
-    `c` tiene los colores de la sección «Apariencia». Los fondos de los estados y el resaltado se calculan
-    como en `estilo.css`.
+    `c` tiene los colores de la sección «Apariencia» (los del modo claro o los del oscuro, sin el prefijo).
+    Los fondos de los estados, el resaltado y el rojo de peligro al pasar se calculan como en `estilo.css` y
+    `nucleo.apariencia`: en el modo oscuro, ese rojo se aclara en vez de oscurecerse.
     """
     from django.utils.translation import gettext as _
+
+    peligro_oscuro = mezclar(c["error"], "#ffffff" if oscuro else "#000000", 0.75)
+    sobre_cabecera = c.get("sobre_cabecera") or c["sobre_marca"]
 
     fondo_de = {
         "error": mezclar(c["error"], c["fondo"], 0.07),
@@ -59,8 +63,10 @@ def parejas(c: dict) -> list[dict]:
         (_("Marca oscura sobre la marca suave (botón secundario al pasar)"), c["marca_oscuro"], c["marca_suave"], TEXTO),
         (_("Texto sobre la marca (botón primario)"), c["sobre_marca"], c["marca"], TEXTO),
         (_("Texto sobre la marca oscura (botón primario al pasar)"), c["sobre_marca"], c["marca_oscuro"], TEXTO),
-        (_("Texto sobre la cabecera"), c["sobre_marca"], c["cabecera"], TEXTO),
+        (_("Texto sobre la cabecera"), sobre_cabecera, c["cabecera"], TEXTO),
         (_("Texto sobre el error (botón de peligro)"), c["sobre_marca"], c["error"], TEXTO),
+        (_("Texto sobre el botón de peligro al pasar"), c["sobre_marca"], peligro_oscuro, TEXTO),
+        (_("Botón de peligro secundario al pasar"), peligro_oscuro, fondo_de["error"], TEXTO),
         (_("Error sobre el fondo"), c["error"], c["fondo"], TEXTO),
         (_("Error sobre su aviso"), c["error"], fondo_de["error"], TEXTO),
         (_("Éxito sobre su aviso"), c["exito"], fondo_de["exito"], TEXTO),

@@ -28,6 +28,7 @@ VARIABLES = {
     "fuente": "--fuente",
     "fuente_mono": "--fuente-mono",
 }
+OSCURAS = {c: "--color-" + c.removeprefix("oscuro_").replace("_", "-") for c in Apariencia.COLORES_OSCUROS}
 
 
 def _version(datos: bytes) -> str:
@@ -64,11 +65,24 @@ def olvidar() -> None:
 
 def css(valores: dict) -> str:
     defectos = {k: c.initial for k, c in Apariencia.base_fields.items()}
-    lineas = []
-    for campo, variable in VARIABLES.items():
-        valor = valores.get(campo, "")
-        patron = PILA if campo.startswith("fuente") else HEX
-        if not patron.match(valor or ""):  # no debería pasar: el formulario ya lo valida
-            valor = defectos[campo]
-        lineas.append(f"  {variable}: {valor};")
-    return ":root {\n" + "\n".join(lineas) + "\n}\n"
+
+    def declaraciones(variables: dict, sangria: str) -> list[str]:
+        lineas = []
+        for campo, variable in variables.items():
+            valor = valores.get(campo, "")
+            patron = PILA if campo.startswith("fuente") else HEX
+            if not patron.match(valor or ""):  # no debería pasar: el formulario ya lo valida
+                valor = defectos[campo]
+            lineas.append(f"{sangria}{variable}: {valor};")
+        return lineas
+
+    hoja = ":root {\n  color-scheme: light;\n" + "\n".join(declaraciones(VARIABLES, "  ")) + "\n}\n"
+    if valores.get("modo_oscuro") == "sistema":
+        # Los controles del navegador también en oscuro, y el rojo de peligro al pasar se aclara.
+        oscuras = [
+            "    color-scheme: dark;",
+            *declaraciones(OSCURAS, "    "),
+            "    --color-peligro-oscuro: color-mix(in srgb, var(--color-error) 75%, #ffffff);",
+        ]
+        hoja += "@media (prefers-color-scheme: dark) {\n  :root {\n" + "\n".join(oscuras) + "\n  }\n}\n"
+    return hoja

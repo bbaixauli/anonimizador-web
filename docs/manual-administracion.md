@@ -39,7 +39,7 @@ Las páginas de la administración están en «Administración», en el menú pr
 | Avisos por correo | Si se avisa por correo al terminar un trabajo |
 | Límites de uso | Documentos, páginas y tokens del modelo al día y al mes, por persona y en total, y si se avisa o se impide procesar |
 | API | Si está activada, la validez máxima de los tokens y cada cuántos días deben entrar las cuentas del proveedor de identidad para que sus tokens sigan funcionando |
-| Apariencia | Nombre de la aplicación y de la organización, colores, tipos de letra, unidad responsable, canal de soporte (aparece en el pie y en la página «Ayuda») y aviso de la página de acceso. Los colores deben cumplir los contrastes de WCAG 2.1 AA: ver [apariencia.md](apariencia.md) |
+| Apariencia | Nombre de la aplicación y de la organización, colores (también los del modo oscuro opcional, que sigue la preferencia del equipo), tipos de letra, unidad responsable, canal de soporte (aparece en el pie y en la página «Ayuda») y aviso de la página de acceso. Los colores deben cumplir los contrastes de WCAG 2.1 AA: ver [apariencia.md](apariencia.md) |
 
 ### Entorno del servidor
 
