@@ -265,7 +265,12 @@ def vision(monkeypatch, settings):
             return httpx.Response(400)
         if cuerpo["messages"][0]["content"][0]["text"] == LOCALIZAR:
             respuestas.append("pagina")
-            contenido = json.dumps({"elementos": [{"clase": "firma", "caja": RUBRICA_ESCANEADA}]})
+            clase, caja = (
+                ("firma", RUBRICA_ESCANEADA)
+                if LOCALIZADA["toda"] is None
+                else (clase_de(cuerpo), [20, 20, 980, 980])
+            )
+            contenido = json.dumps({"elementos": [{"clase": clase, "caja": caja}]})
         else:
             clase = clase_de(cuerpo)
             respuestas.append(clase)
@@ -327,6 +332,15 @@ def test_si_el_modelo_falla_se_avisa_y_se_entrega(client, cola, vision):
     t, _texto, imagen = procesado(client, cola, anonimizar_logos=True)
     assert not negro(imagen, LOGO)
     assert "graficos_fallo" in t.documentos.get().avisos
+
+
+# En las imágenes de Office, el modelo responde con la imagen entera y su clase.
+LOCALIZADA = {"toda": None}
+
+
+@pytest.fixture
+def imagenes_enteras(monkeypatch):
+    monkeypatch.setitem(LOCALIZADA, "toda", True)
 
 
 # La rúbrica de la página escaneada, en puntos, y lo que responde el modelo: solo su centro, en milésimas.
@@ -460,3 +474,76 @@ def test_logos_permitidos_con_navegador(web, tmp_path):
     revisar(p)
     p.get_by_role("button", name="Quitar Ayuntamiento").click()
     expect(p.get_by_text("No hay ningún logo permitido")).to_be_visible()
+
+
+# --- Documentos de Office (fase 4)
+
+
+def oscura(datos: bytes) -> bool:
+    """La imagen está casi toda en negro."""
+    img = Image.open(io.BytesIO(datos)).convert("L")
+    return sum(img.getdata()) / (img.width * img.height) < 40
+
+
+def docx_con_imagenes() -> bytes:
+    from ayuda_ooxml import docx, imagen, p, r
+
+    return docx(
+        p(r("Contrato de arrendamiento."))
+        + p(imagen("rIdLogo", nombre="Logo"))
+        + p(imagen("rIdFirma", nombre="Firma")),
+        partes={"word/media/logo.png": png(imagen_logo()), "word/media/firma.png": png(imagen_rubrica())},
+        relaciones=[("rIdLogo", "image", "media/logo.png"), ("rIdFirma", "image", "media/firma.png")],
+    )
+
+
+def enviar_docx(client, **opciones) -> Trabajo:
+    r = client.post("/documento/", {"ficheros": SimpleUploadedFile("c.docx", docx_con_imagenes())})
+    base = r["Location"].removesuffix("modo/")
+    client.post(f"{base}modo/", {"modo": "anonimizar:enmascarar:barra"})
+    r = client.post(f"{base}datos/", {"infotipos": ["LUGAR"]} | {k: "on" for k, v in opciones.items() if v})
+    return Trabajo.objects.get(pk=r["Location"].split("/")[2])
+
+
+@con_tesseract
+@pytest.mark.usefixtures("imagenes_enteras")
+def test_en_word_se_tapan_las_imagenes_elegidas(client, cola, vision):
+    from ayuda_ooxml import partes_de
+
+    guardar("lectura", {"vision": "desactivado"})
+    entrar(client, "usuario")
+    t = enviar_docx(client, anonimizar_logos=True)
+    procesar(cola.pop())
+    t.refresh_from_db()
+    d = t.documentos.get()
+    assert t.estado == "terminado", d.error
+    partes = partes_de(d.abrir(Contenido.Tipo.RESULTADO))
+    assert oscura(partes["word/media/logo.png"]) and not oscura(partes["word/media/firma.png"])
+    assert "graficos_ocultos" in d.avisos and sorted(vision) == ["pagina", "pagina"]
+
+
+@con_tesseract
+@pytest.mark.usefixtures("imagenes_enteras")
+def test_en_word_al_revisar(client, cola, vision):
+    from ayuda_ooxml import partes_de
+
+    guardar("lectura", {"vision": "desactivado"})
+    entrar(client, "usuario")
+    t = enviar_docx(client, anonimizar_logos=True, anonimizar_firmas=True, revisar=True)
+    procesar(cola.pop())
+    t.refresh_from_db()
+    assert t.estado == "revision"
+    html = client.get(f"/trabajos/{t.pk}/revisar/").content.decode()
+    # En el orden del paquete: firma.png, logo.png.
+    assert "Firma en la imagen 1" in html and "Logo en la imagen 2" in html
+    # Se deja el logo y se oculta la firma.
+    client.post(
+        f"/trabajos/{t.pk}/revisar/",
+        {"accion": "confirmar", "grafico-presente-0": "1", "grafico-presente-1": "1", "grafico-0": "1"},
+    )
+    procesar(cola.pop())
+    d = t.documentos.get()
+    assert d.estado == "terminado", d.error
+    partes = partes_de(d.abrir(Contenido.Tipo.RESULTADO))
+    assert not oscura(partes["word/media/logo.png"]) and oscura(partes["word/media/firma.png"])
+    assert len(vision) == 2  # no se vuelve a preguntar al modelo
