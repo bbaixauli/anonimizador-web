@@ -3,7 +3,7 @@
 {% block contenido %}
 <h1>{% translate "Revisar lo detectado" %}</h1>
 <p>{% translate "Decide qué datos se ocultan y de qué tipo son, y añade lo que falte. El resultado no se genera hasta que confirmes la revisión." %} {% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}Si no la confirmas antes del {{ fecha }}, el trabajo se borrará con el original.{% endblocktranslate %}</p>
-{% if previa %}<div class="aviso aviso-info" role="status"><p>{% translate "Vista previa actualizada. Todavía no se ha guardado nada." %}</p></div>{% endif %}
+{% if previa %}<div class="aviso aviso-info" role="status"{% if anuncio %} data-anuncio="{{ anuncio }}"{% endif %}><p>{% translate "Vista previa actualizada. Todavía no se ha guardado nada." %}</p></div>{% endif %}
 <form method="post" class="revision" id="revision" data-trabajo="{{ trabajo.pk }}">{% csrf_token %}
 <input type="hidden" name="anadidos" value="{{ anadidos_json }}">
 <input type="hidden" name="deshechos" value="{{ deshechos_json }}">
@@ -21,14 +21,15 @@
   <fieldset class="herramientas" hidden>
     <legend>{% translate "Herramienta" %}</legend>
     <div><input type="radio" name="herramienta" id="herramienta-seleccionar" value="seleccionar" checked> <label for="herramienta-seleccionar">{% translate "Seleccionar" %}</label></div>
+    <div><input type="radio" name="herramienta" id="herramienta-texto" value="texto"> <label for="herramienta-texto">{% translate "Seleccionar texto" %}</label></div>
     <div><input type="radio" name="herramienta" id="herramienta-zona" value="zona"> <label for="herramienta-zona">{% translate "Zona en negro" %}</label></div>
   </fieldset>
-  <p class="ayuda">{% translate "Lo que se oculta aparece sombreado; lo que se deja, con un recuadro discontinuo, y las zonas añadidas, en negro. Pincha en un recuadro para ver su dato y decidir. Con «Zona en negro», arrastra para dibujar una zona que hay que eliminar." %}</p>
+  <p class="ayuda">{% translate "Lo que se oculta aparece sombreado; lo que se deja, con un recuadro discontinuo, y las zonas añadidas, en negro. Pincha en un recuadro para ver su dato y decidir. Con «Seleccionar texto», arrastra sobre un texto que no se ha detectado para añadirlo; con «Zona en negro», para dibujar una zona que hay que eliminar." %}</p>
   {% localize off %}{% for p in paginas %}
   <figure class="pagina-revision" id="pagina-{{ p.numero|add:1 }}">
     <div class="lienzo">
-      <img src="{% url 'pagina_revision' trabajo.pk p.numero %}" alt="{% blocktranslate with n=p.numero|add:1 %}Página {{ n }} del documento{% endblocktranslate %}" loading="lazy">
-      <svg viewBox="0 0 {{ p.ancho }} {{ p.alto }}" preserveAspectRatio="none" aria-hidden="true" focusable="false" data-pagina="{{ p.numero|add:1 }}">{% for z in p.zonas %}<rect x="{{ z.x }}" y="{{ z.y }}" width="{{ z.ancho }}" height="{{ z.alto }}" class="zona-{{ z.estado }}"{% if z.clave %} data-clave="{{ z.clave }}" data-aparicion="{{ z.aparicion }}"{% elif z.grafico is not None %} data-grafico="{{ z.grafico }}"{% endif %}>{% if z.nombre %}<title>{{ z.nombre }}</title>{% endif %}</rect>{% endfor %}</svg>
+      <img id="imagen-pagina-{{ p.numero|add:1 }}" hx-preserve="true" src="{% url 'pagina_revision' trabajo.pk p.numero %}" alt="{% blocktranslate with n=p.numero|add:1 %}Página {{ n }} del documento{% endblocktranslate %}" loading="lazy">
+      <svg viewBox="0 0 {{ p.ancho }} {{ p.alto }}" preserveAspectRatio="none" aria-hidden="true" focusable="false" data-pagina="{{ p.numero|add:1 }}" data-palabras="{% url 'palabras_revision' trabajo.pk p.numero %}">{% for z in p.zonas %}<rect x="{{ z.x }}" y="{{ z.y }}" width="{{ z.ancho }}" height="{{ z.alto }}" class="zona-{{ z.estado }}"{% if z.clave %} data-clave="{{ z.clave }}" data-aparicion="{{ z.aparicion }}"{% elif z.grafico is not None %} data-grafico="{{ z.grafico }}"{% endif %}>{% if z.nombre %}<title>{{ z.nombre }}</title>{% endif %}</rect>{% endfor %}</svg>
     </div>
     <figcaption>{% blocktranslate with n=p.numero|add:1 count z=p.zonas|length %}Página {{ n }}: {{ z }} zona marcada{% plural %}Página {{ n }}: {{ z }} zonas marcadas{% endblocktranslate %}</figcaption>
   </figure>
@@ -47,7 +48,11 @@
     data-oculta="{% translate 'Esta aparición se oculta.' %}" data-queda="{% translate 'Esta aparición se deja a la vista.' %}"
     data-esta-no="{% translate 'No ocultar esta aparición' %}" data-esta-si="{% translate 'Ocultar esta aparición' %}"
     data-ninguna="{% translate 'No ocultarlo en ninguna' %}" data-todas="{% translate 'Ocultarlo en todas' %}"
-    data-no="{% translate 'No ocultarlo' %}" data-si="{% translate 'Ocultarlo' %}" data-lista="{% translate 'Ver en la lista' %}">
+    data-no="{% translate 'No ocultarlo' %}" data-si="{% translate 'Ocultarlo' %}" data-lista="{% translate 'Ver en la lista' %}"
+    data-aparece="{% translate 'Aparece %s veces en el documento como palabras completas.' %}" data-aparece-una="{% translate 'Aparece solo aquí.' %}"
+    data-largo="{% translate 'Lo seleccionado es demasiado largo: 200 caracteres como mucho.' %}"
+    data-anadir-esta="{% translate 'Añadir solo esta aparición' %}" data-anadir-todas="{% translate 'Añadir en todas (%s)' %}"
+    data-anadir="{% translate 'Añadir el dato' %}" data-cancelar="{% translate 'Cancelar' %}">
     <div class="ventana-cabecera">
       <h3 id="ventana-titulo"></h3>
       <button type="button" class="secundario cerrar" data-cerrar aria-label="{% translate 'Cerrar' %}">×</button>
@@ -136,7 +141,9 @@
       <label for="nuevo-infotipo">{% translate "Tipo de dato" %}</label>
       <select id="nuevo-infotipo" name="nuevo-infotipo">{% for codigo, nombre in nombres %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}</select>
     </div>
-    <button name="accion" value="anadir_termino" class="secundario" id="anadir-termino">{% translate "Añadir el dato" %}</button>
+    <button name="accion" value="anadir_termino" class="secundario" id="anadir-termino" hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML">{% translate "Añadir el dato" %}</button>
+    <input type="hidden" name="nuevo-inicio" id="nuevo-inicio"><input type="hidden" name="nuevo-fin" id="nuevo-fin">
+    <button name="accion" value="anadir_aparicion" id="anadir-aparicion" hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML" hidden>{% translate "Añadir solo lo seleccionado" %}</button>
   </details>
 
   {% if paginas %}
@@ -150,17 +157,17 @@
       <div class="campo"><label for="zona-ancho">{% translate "Ancho (%)" %}</label><input type="number" id="zona-ancho" name="zona-ancho" min="0" max="100" step="any"></div>
       <div class="campo"><label for="zona-alto">{% translate "Alto (%)" %}</label><input type="number" id="zona-alto" name="zona-alto" min="0" max="100" step="any"></div>
     </div>
-    <button name="accion" value="anadir_zona" class="secundario" id="anadir-zona">{% translate "Añadir la zona" %}</button>
+    <button name="accion" value="anadir_zona" class="secundario" id="anadir-zona" hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML">{% translate "Añadir la zona" %}</button>
   </details>
   {% endif %}
 
   {% if anadidos or deshechos %}
   <div class="bloque-revision">
   <h3 id="titulo-anadidos">{% translate "Lo añadido" %}</h3>
-  {% if anadidos %}<ol aria-labelledby="titulo-anadidos">{% for e, nombre in anadidos %}<li>{% if e.tipo == "termino" %}{% blocktranslate with texto=e.texto %}Dato «{{ texto }}»: {{ nombre }}{% endblocktranslate %}{% else %}{% blocktranslate with n=e.pagina|add:1 %}Zona en la página {{ n }}{% endblocktranslate %}{% endif %}</li>{% endfor %}</ol>{% else %}<p>{% translate "Nada: lo has deshecho todo." %}</p>{% endif %}
+  {% if anadidos %}<ol aria-labelledby="titulo-anadidos">{% for e, nombre in anadidos %}<li>{% if e.tipo == "termino" %}{% blocktranslate with texto=e.texto %}Dato «{{ texto }}»: {{ nombre }}{% endblocktranslate %}{% elif e.tipo == "aparicion" %}{% blocktranslate with texto=e.texto %}Dato «{{ texto }}», solo donde se seleccionó: {{ nombre }}{% endblocktranslate %}{% else %}{% blocktranslate with n=e.pagina|add:1 %}Zona en la página {{ n }}{% endblocktranslate %}{% endif %}</li>{% endfor %}</ol>{% else %}<p>{% translate "Nada: lo has deshecho todo." %}</p>{% endif %}
   <div class="acciones">
-    <button name="accion" value="deshacer" class="secundario"{% if not anadidos %} disabled{% endif %}>{% translate "Deshacer lo último" %}</button>
-    <button name="accion" value="rehacer" class="secundario"{% if not deshechos %} disabled{% endif %}>{% translate "Rehacer" %}</button>
+    <button name="accion" value="deshacer" class="secundario" id="boton-deshacer" hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML"{% if not anadidos %} disabled{% endif %}>{% translate "Deshacer lo último" %}</button>
+    <button name="accion" value="rehacer" class="secundario" id="boton-rehacer" hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML"{% if not deshechos %} disabled{% endif %}>{% translate "Rehacer" %}</button>
   </div>
   </div>
   {% endif %}
@@ -168,7 +175,7 @@
 </div>
 
 <div class="acciones barra-revision">
-  <button name="accion" value="previa" class="secundario">{% translate "Vista previa" %}</button>
+  <button name="accion" value="previa" class="secundario" id="boton-previa" hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML">{% translate "Vista previa" %}</button>
   <button name="accion" value="confirmar">{% translate "Confirmar y generar el resultado" %}</button>
 </div>
 </form>

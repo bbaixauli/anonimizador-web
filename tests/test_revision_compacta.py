@@ -1,6 +1,7 @@
 """Pantalla de revisión compacta (#171): resultado y texto en pestañas, y la lista de datos al lado, con
 buscador, filtro por tipo, orden, «Mostrar más» y marcas que siguen a las decisiones al momento."""
 
+import json
 import re
 
 import pymupdf
@@ -13,6 +14,7 @@ from playwright.sync_api import expect
 from motor.deteccion import Deteccion
 from motor.llm import Uso
 from trabajos import modelo, revision
+from trabajos.models import Trabajo
 from trabajos.tareas import procesar
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("ldap_de_prueba")]
@@ -303,3 +305,158 @@ def test_ventana_de_una_marca(web, cola, tmp_path, ancho):
     expect(p.locator(f"#infotipo-{clave}")).to_have_value("PERSONA")
     expect(p.get_by_label("Zona en negro")).to_be_checked()  # se recuerda la herramienta
     revisar(p)
+
+
+# --- Fase 2b: seleccionar texto y añadirlo solo ahí o en todas, sin recargar la página
+
+
+def test_una_aparicion_anadida():
+    texto = "Firma: Expediente Azul. Expediente Azul otra vez."
+    d = {"texto": texto, "hallazgos": [], "extra": {}}
+    assert revision.aparicion_valida(texto, 6, 22) == (7, 22)  # sin los espacios de los extremos
+    assert revision.aparicion_valida(texto, 7, 7) is None
+    assert revision.aparicion_valida(texto, 7, len(texto) + 1) is None
+    assert revision.aparicion_valida(texto, True, 9) is None
+    assert revision.aparicion_valida("x" * 300, 0, 201) is None
+    valido = {"tipo": "aparicion", "inicio": 7, "fin": 22, "infotipo": "PERSONA"}
+    basura = [valido | {"infotipo": "OTRO"}, valido | {"fin": "22"}, valido | {"inicio": 30, "fin": 10}]
+    assert revision.leer_anadidos(json.dumps([valido, *basura]), d, {"PERSONA": "Persona"}) == [valido]
+    (h,) = revision.con_anadidos(d, [valido])["hallazgos"]
+    assert (texto[h["inicio"] : h["fin"]], h["origen"], h["entidad"]) == (
+        "Expediente Azul",
+        "manual",
+        "manual:expediente azul",
+    )
+    (g,) = revision.grupos(revision.con_anadidos(d, [valido]))
+    assert len(g.apariciones) == 1  # solo esa, no la segunda
+
+
+def test_las_palabras_de_una_pagina(client, cola):
+    entrar(client, "usuario")
+    pk = en_revision(client, cola)
+    r = client.get(f"/trabajos/{pk}/revisar/1.json")
+    assert r.status_code == 200 and r["Cache-Control"] == "private, no-store"
+    palabras = r.json()["palabras"]
+    d = revision.detecciones(Trabajo.objects.get(pk=pk).documentos.get())
+    textos = [d["texto"][a:b] for a, b, *_caja in palabras]
+    assert textos[:4] == [
+        "Comparece",
+        "Persona",
+        "Be",
+        "Comparece",
+    ]  # la segunda página empieza en la 31.ª línea
+    assert all(w > 0 and h > 0 for *_tramo, x, y, w, h in palabras)
+    assert client.get(f"/trabajos/{pk}/revisar/2.json").status_code == 404
+    client.post("/salir/")
+    entrar(client, "gestor")  # otra persona
+    assert client.get(f"/trabajos/{pk}/revisar/0.json").status_code == 404
+
+
+def test_anadir_una_aparicion(client, cola):
+    entrar(client, "usuario")
+    pk = en_revision(client, cola)
+    d = revision.detecciones(Trabajo.objects.get(pk=pk).documentos.get())
+    inicio = d["texto"].index("Comparece")
+    url = f"/trabajos/{pk}/revisar/"
+    datos = {
+        "accion": "anadir_aparicion",
+        "nuevo-inicio": inicio,
+        "nuevo-fin": inicio + 9,
+        "nuevo-infotipo": "PERSONA",
+    }
+    html = client.post(url, datos).content.decode()
+    assert "Dato «Comparece», solo donde se seleccionó: Nombres y apellidos" in html
+    assert 'data-anuncio="Dato añadido."' in html
+    assert html.count("<mark") == 0 and html.count('class="oculta" data-clave') == 64
+    html = client.post(url, datos | {"nuevo-fin": "x"}).content.decode()
+    assert "Selecciona el dato" in html
+
+
+def test_seleccionar_texto_sin_recargar(web, cola, tmp_path):
+    p = web
+    abrir_revision(p, cola, tmp_path, 1280)
+    ventana = p.get_by_role("dialog")
+    imagenes = []
+    p.on("request", lambda r: imagenes.append(r.url) if r.url.endswith(".png") else None)
+    p.evaluate("window.sinRecargar = true")
+
+    # Sobre la página: arrastrar de un extremo al otro de «Comparece», en la segunda línea.
+    p.get_by_label("Seleccionar texto").check()
+    svg = p.locator("svg[data-pagina]").first
+    svg.scroll_into_view_if_needed()
+    palabras = p.evaluate("u => fetch(u).then(r => r.json())", svg.get_attribute("data-palabras"))["palabras"]
+    _a, _b, x, y, ancho, alto = palabras[6]  # tras «Persona Aa vive en Ciudad Zz»
+    caja = svg.bounding_box()
+    escala = caja["width"] / p.evaluate("s => s.viewBox.baseVal.width", svg.element_handle())
+    fila = caja["y"] + (y + alto / 2) * escala
+    p.mouse.move(caja["x"] + (x + 1) * escala, fila)
+    p.mouse.down()
+    p.mouse.move(caja["x"] + (x + ancho - 1) * escala, fila, steps=4)
+    p.mouse.up()
+    expect(ventana.get_by_role("heading")).to_have_text("«Comparece»")
+    expect(ventana.get_by_role("status")).to_have_text(
+        "Aparece 57 veces en el documento como palabras completas."
+    )
+    expect(ventana.locator(".ventana-contexto strong")).to_have_text("Comparece")
+    expect(p.locator(".seleccion-texto rect")).to_have_count(1)
+    revisar(p)
+    ventana.get_by_label("Tipo de dato").select_option(label="Nombres y apellidos")
+    ventana.get_by_role("button", name="Añadir solo esta aparición").click()
+    expect(p.get_by_text("Dato «Comparece», solo donde se seleccionó: Nombres y apellidos")).to_be_visible()
+    expect(p.get_by_role("heading", name="62 datos")).to_be_visible()
+    comparece = p.locator("#lista-datos > li").filter(
+        has=p.locator(".valor", has_text=re.compile("^Comparece$"))
+    )
+    expect(comparece.locator(".resumen-dato")).to_contain_text("1 vez")
+    expect(p.locator("#titulo-anadidos")).to_be_focused()
+    expect(p.get_by_label("Seleccionar texto")).to_be_checked()  # la herramienta sigue elegida
+    assert (
+        p.evaluate("window.sinRecargar") and not imagenes
+    )  # ni la página ni sus imágenes se han vuelto a pedir
+
+    # En el texto: seleccionar «vive en» y añadirlo en todas.
+    p.get_by_role("tab", name="Texto").click()
+    p.locator("#previa").evaluate(
+        """e => {
+        const nodo = [...e.childNodes].find(n => n.nodeType === 3 && n.textContent.includes("vive en"));
+        const i = nodo.textContent.indexOf("vive en");
+        const r = document.createRange();
+        r.setStart(nodo, i + 1);  // a media palabra: se amplía a palabras completas
+        r.setEnd(nodo, i + 6);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+    }"""
+    )
+    p.locator("#previa").dispatch_event("mouseup")
+    expect(ventana.get_by_role("heading")).to_have_text("«vive en»")
+    expect(ventana.get_by_role("status")).to_have_text(
+        "Aparece 3 veces en el documento como palabras completas."
+    )
+    ventana.get_by_role("button", name="Añadir en todas (3)").click()
+    expect(p.get_by_text("Dato «vive en»: Nombres y apellidos")).to_be_visible()
+    expect(p.get_by_role("tab", name="Texto")).to_have_attribute("aria-selected", "true")
+    expect(p.locator("#previa .oculta").filter(has_text="vive en")).to_have_count(3)
+
+    # Deshacer, también sin recargar, y el foco sigue en el botón.
+    p.get_by_role("button", name="Deshacer lo último").click()
+    expect(p.get_by_text("Dato «vive en»")).to_have_count(0)
+    expect(p.get_by_role("button", name="Deshacer lo último")).to_be_focused()
+    # Cancelar cierra la ventana sin añadir nada.
+    p.locator("#previa").evaluate(
+        """e => {
+        const nodo = [...e.childNodes].find(n => n.nodeType === 3 && n.textContent.includes("vive en"));
+        const r = document.createRange();
+        r.selectNodeContents(nodo);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+    }"""
+    )
+    p.locator("#previa").dispatch_event("mouseup")
+    ventana.get_by_role("button", name="Cancelar").click()
+    expect(ventana).to_be_hidden()
+    assert p.evaluate("window.sinRecargar") and not imagenes
+    revisar(p)
+
+    # Lo añadido se envía al confirmar.
+    p.get_by_role("button", name="Confirmar y generar el resultado").click()
+    expect(p.get_by_role("progressbar")).to_be_visible()

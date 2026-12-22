@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% if form.errors %}{% translate "Error" %}: {% endif %}{% block titulo %}{% endblock %} – {{ apariencia.nombre }}{% if apariencia.organizacion %} – {{ apariencia.organizacion }}{% endif %}</title>
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "historyCacheSize": 0}'>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "historyCacheSize": 0, "attributesToSettle": ["class", "width", "height"]}'>
   <link rel="icon" href="{{ imagenes.favicon|default:'data:,' }}">
   <link rel="stylesheet" href="{% static 'nucleo/estilo.css' %}">
   <link rel="stylesheet" href="{% url 'tema' %}?v={{ tema }}">

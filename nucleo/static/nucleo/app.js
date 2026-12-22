@@ -285,9 +285,7 @@
       var v = valores[k];
       document.getElementById("zona-" + k).value = k === "pagina" ? v : (100 * v).toFixed(2);
     });
-    var boton = document.getElementById("anadir-zona");
-    boton.form.action = "#pagina-" + d.svg.dataset.pagina;
-    boton.click();
+    document.getElementById("anadir-zona").click(); // sin recargar: la vista se queda donde está
   });
 
   // Revisión compacta (#171): pestañas para el resultado y el texto, la lista de datos con buscador, filtro,
@@ -687,8 +685,64 @@
       return marca.classList.contains("zona-oculta") || marca.classList.contains("oculta");
     }
 
+    // Lo seleccionado, en la página o en el texto, que no se ha detectado: cuántas veces aparece y añadirlo
+    // solo ahí o en todas. Se añade con los campos de «Añadir un dato».
+    function pintarSeleccion() {
+      var sel = actual.seleccion;
+      var completo = textoCompleto();
+      var n = contar(completo, sel.texto);
+      titulo.textContent = "«" + sel.texto + "»";
+      var largo = sel.texto.length > 200;
+      estado.textContent = largo ? textos.largo : n > 1 ? formato(textos.aparece, {s: n}) : textos.apareceUna;
+      var nuevo = document.getElementById("nuevo-infotipo");
+      selTipo.replaceChildren.apply(selTipo, copia(nuevo));
+      selTipo.value = revision.estado.tipoAnadido || nuevo.value;
+      if (selTipo.selectedIndex < 0) {
+        selTipo.value = nuevo.value;
+      }
+      delete selTipo.dataset.clave;
+      campoTipo.hidden = largo;
+      var negrita = document.createElement("strong");
+      negrita.textContent = completo.slice(sel.inicio, sel.fin);
+      contexto.replaceChildren(
+        "…" + completo.slice(Math.max(0, sel.inicio - 40), sel.inicio), negrita,
+        completo.slice(sel.fin, sel.fin + 40) + "…"
+      );
+      contexto.hidden = false;
+      function anadir(boton, campos) {
+        Object.keys(campos).forEach(function (id) {
+          document.getElementById(id).value = campos[id];
+        });
+        document.getElementById("nuevo-infotipo").value = selTipo.value;
+        revision.estado.tipoAnadido = selTipo.value;
+        revision.guardar();
+        cerrar(false);
+        document.getElementById(boton).click();
+      }
+      if (!largo) {
+        if (n > 1) {
+          boton(textos.anadirEsta, function () {
+            anadir("anadir-aparicion", {"nuevo-inicio": sel.inicio, "nuevo-fin": sel.fin});
+          }, false);
+          boton(formato(textos.anadirTodas, {s: n}), function () {
+            anadir("anadir-termino", {"nuevo-texto": sel.texto});
+          }, false);
+        } else {
+          // Si aparece una vez, o no aparece como palabras completas, se añade justo lo seleccionado.
+          boton(textos.anadir, function () {
+            anadir("anadir-aparicion", {"nuevo-inicio": sel.inicio, "nuevo-fin": sel.fin});
+          }, false);
+        }
+      }
+      boton(textos.cancelar, function () { cerrar(true); }, false);
+    }
+
     function pintar() {
       acciones.textContent = "";
+      if (actual.seleccion) {
+        pintarSeleccion();
+        return;
+      }
       if (actual.dataset.grafico !== undefined) {
         var casilla = document.getElementById("grafico-" + actual.dataset.grafico);
         titulo.textContent = document.querySelector('label[for="' + casilla.id + '"]').textContent;
@@ -745,7 +799,7 @@
       }, false);
     }
     function colocar() {
-      var r = actual.getBoundingClientRect();
+      var r = (actual.ancla || actual).getBoundingClientRect();
       var base = vista.getBoundingClientRect();
       // Debajo de la marca; encima si debajo no cabe y encima sí (abajo puede estar la barra de botones).
       var barra = document.querySelector(".barra-revision");
@@ -762,12 +816,21 @@
         window.scrollBy(0, Math.min(sobra, caja.top - 8));
       }
     }
-    function abrir(marca) {
-      if (actual) {
+    function soltar() {
+      if (actual && actual.seleccion) {
+        if (actual.limpiar) {
+          actual.limpiar();
+        }
+      } else if (actual) {
         actual.classList.remove("elegida");
       }
+    }
+    function abrir(marca) {
+      soltar();
       actual = marca;
-      marca.classList.add("elegida");
+      if (!marca.seleccion) {
+        marca.classList.add("elegida");
+      }
       pintar();
       v.hidden = false;
       colocar();
@@ -779,18 +842,20 @@
       }
       v.hidden = true;
       var marca = actual;
+      soltar();
       actual = null;
-      if (marca) {
-        marca.classList.remove("elegida");
-      }
       if (volver) {
-        var foco = vista.querySelector(".herramientas:not([hidden]) input:checked") ||
-          (marca && marca.closest("#previa")) || vista;
+        var enTexto = marca && (marca.seleccion ? marca.enTexto : marca.closest("#previa"));
+        var foco = enTexto ? document.getElementById("previa") :
+          vista.querySelector(".herramientas:not([hidden]) input:checked") || vista;
         foco.focus({preventScroll: true});
       }
     }
 
     selTipo.addEventListener("change", function () {
+      if (!selTipo.dataset.clave) {
+        return; // una selección: el tipo se usa al añadirla
+      }
       var select = document.getElementById("infotipo-" + selTipo.dataset.clave);
       select.value = selTipo.value;
       avisar(select);
@@ -806,26 +871,237 @@
         cerrar(true);
       }
     });
-    document.addEventListener("click", function (e) {
+    function clic(e) {
       // Por la ruta del evento: un botón de la ventana ya se ha redibujado cuando llega aquí.
       if (!e.target.closest || e.composedPath().indexOf(v) >= 0) {
         return;
       }
+      var previa = document.getElementById("previa");
+      var enTexto = previa && previa.contains(e.target);
+      var enPagina = e.target.closest("svg[data-pagina]");
+      if (enTexto && !window.getSelection().isCollapsed) {
+        return; // se está seleccionando texto (ver `seleccionEnTexto`)
+      }
+      if (enPagina && herramienta() !== "seleccionar") {
+        return; // la selección o la zona ya se ha tratado al soltar
+      }
       var marca = e.target.closest("svg [data-clave], svg [data-grafico], #previa [data-clave]");
-      var enTexto = marca && marca.closest("#previa");
-      if (marca && (enTexto || herramienta() === "seleccionar") && window.getSelection().isCollapsed) {
+      if (marca) {
         abrir(marca);
       } else {
         cerrar(false);
       }
+    }
+    revision.ventana = {
+      cerrar: cerrar,
+      clic: clic,
+      seleccion: abrir,
+      recolocar: function () {
+        if (actual) {
+          colocar();
+        }
+      }
+    };
+  }
+
+  // Una sola vez: la ventana cambia cuando la página se actualiza sin recargarse.
+  document.addEventListener("click", function (e) {
+    if (revision && revision.ventana) {
+      revision.ventana.clic(e);
+    }
+  });
+  window.addEventListener("resize", function () {
+    if (revision && revision.ventana) {
+      revision.ventana.recolocar();
+    }
+  });
+
+  // El texto completo, como lo tiene el servidor: el de la vista previa sin las etiquetas de los datos.
+  function textoHasta(contenedor, desplazamiento) {
+    var previa = document.getElementById("previa");
+    var r = document.createRange();
+    r.setStart(previa, 0);
+    if (contenedor === undefined) {
+      r.setEnd(previa, previa.childNodes.length);
+    } else {
+      r.setEnd(contenedor, desplazamiento);
+    }
+    var copia = r.cloneContents();
+    Array.prototype.forEach.call(copia.querySelectorAll(".etiqueta"), function (e) {
+      e.remove();
     });
-    window.addEventListener("resize", function () {
-      if (actual) {
-        colocar();
+    return copia.textContent;
+  }
+  function textoCompleto() {
+    return textoHasta();
+  }
+  // Las veces que aparece como palabras completas, sin distinguir mayúsculas: como `revision.buscar`.
+  function contar(texto, termino) {
+    var palabras = termino.split(/\s+/).filter(Boolean).map(function (p) {
+      return p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    });
+    if (!palabras.length) {
+      return 0;
+    }
+    var patron = new RegExp(
+      "(?<![\\p{L}\\p{N}_])" + palabras.join("\\s+") + "(?![\\p{L}\\p{N}_])", "giu"
+    );
+    return (texto.match(patron) || []).length;
+  }
+  // Un tramo del texto ampliado a palabras completas y sin espacios en los extremos.
+  function ajustarTramo(texto, a, b) {
+    var letra = /[\p{L}\p{N}_]/u;
+    while (a > 0 && letra.test(texto[a - 1]) && letra.test(texto[a])) {
+      a--;
+    }
+    while (b < texto.length && letra.test(texto[b]) && letra.test(texto[b - 1])) {
+      b++;
+    }
+    while (a < b && /\s/.test(texto[a])) {
+      a++;
+    }
+    while (b > a && /\s/.test(texto[b - 1])) {
+      b--;
+    }
+    return {inicio: a, fin: b, texto: texto.slice(a, b).replace(/\s+/g, " ")};
+  }
+
+  // Seleccionar en el texto: al soltar, la ventana ofrece añadir lo seleccionado.
+  function seleccionEnTexto() {
+    var previa = document.getElementById("previa");
+    var s = window.getSelection();
+    if (!revision || !revision.ventana || !previa || s.isCollapsed || !s.rangeCount) {
+      return;
+    }
+    var r = s.getRangeAt(0);
+    if (!previa.contains(r.startContainer) || !previa.contains(r.endContainer)) {
+      return;
+    }
+    var tramo = ajustarTramo(
+      textoCompleto(), textoHasta(r.startContainer, r.startOffset).length,
+      textoHasta(r.endContainer, r.endOffset).length
+    );
+    if (tramo.fin > tramo.inicio) {
+      revision.ventana.seleccion({seleccion: tramo, ancla: r, enTexto: true});
+    }
+  }
+  document.addEventListener("mouseup", function (e) {
+    var previa = document.getElementById("previa");
+    if (previa && previa.contains(e.target)) {
+      setTimeout(seleccionEnTexto); // cuando la selección ya está hecha
+    }
+  });
+
+  // Seleccionar texto sobre la página: se arrastra de una palabra a otra. Las palabras y dónde están se piden
+  // al servidor la primera vez, por página.
+  var arrastre = null;
+  function palabrasDe(svg) {
+    if (!svg.palabras) {
+      svg.palabras = fetch(svg.dataset.palabras, {credentials: "same-origin"})
+        .then(function (r) { return r.ok ? r.json() : {palabras: []}; })
+        .then(function (d) { return d.palabras; }, function () { return []; });
+    }
+    return svg.palabras;
+  }
+  function puntoEn(svg, e) {
+    var f = fraccion(svg, e);
+    var vista = svg.viewBox.baseVal;
+    return {x: f.x * vista.width, y: f.y * vista.height};
+  }
+  function masCercana(palabras, punto) {
+    var mejor = null;
+    var distancia = Infinity;
+    palabras.forEach(function (p) {
+      var dx = Math.max(p[2] - punto.x, 0, punto.x - (p[2] + p[4]));
+      var dy = Math.max(p[3] - punto.y, 0, punto.y - (p[3] + p[5]));
+      var d = dx * dx + dy * dy;
+      if (d < distancia) {
+        distancia = d;
+        mejor = p;
       }
     });
-    revision.ventana = {cerrar: cerrar};
+    return mejor;
   }
+  function pintarArrastre(a) {
+    a.grupo.textContent = "";
+    if (!a.primera || !a.ultima) {
+      return;
+    }
+    a.inicio = Math.min(a.primera[0], a.ultima[0]);
+    a.fin = Math.max(a.primera[1], a.ultima[1]);
+    a.palabras.forEach(function (p) {
+      if (p[0] >= a.inicio && p[1] <= a.fin) {
+        var r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        r.setAttribute("x", p[2]);
+        r.setAttribute("y", p[3]);
+        r.setAttribute("width", p[4]);
+        r.setAttribute("height", p[5]);
+        a.grupo.appendChild(r);
+      }
+    });
+  }
+  document.addEventListener("pointerdown", function (e) {
+    var svg = e.target.closest && e.target.closest("svg[data-palabras]");
+    if (!svg || e.button !== 0 || herramienta() !== "texto" || !revision || !revision.ventana) {
+      return;
+    }
+    e.preventDefault();
+    svg.setPointerCapture(e.pointerId);
+    revision.ventana.cerrar(false);
+    var grupo = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    grupo.setAttribute("class", "seleccion-texto");
+    svg.appendChild(grupo);
+    var a = arrastre = {svg: svg, grupo: grupo, palabras: [], inicial: puntoEn(svg, e), punto: puntoEn(svg, e)};
+    palabrasDe(svg).then(function (palabras) {
+      a.palabras = palabras;
+      a.primera = masCercana(palabras, a.inicial);
+      a.ultima = masCercana(palabras, a.punto);
+      if (arrastre === a) {
+        pintarArrastre(a);
+      } else {
+        terminarArrastre(a); // se soltó antes de tener las palabras
+      }
+    });
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!arrastre) {
+      return;
+    }
+    arrastre.punto = puntoEn(arrastre.svg, e);
+    if (arrastre.palabras.length) {
+      arrastre.ultima = masCercana(arrastre.palabras, arrastre.punto);
+      pintarArrastre(arrastre);
+    }
+  });
+  function terminarArrastre(a) {
+    if (!a.palabras.length) {
+      return; // aún no han llegado: se termina al llegar
+    }
+    pintarArrastre(a);
+    var ancla = a.grupo.lastChild;
+    if (!ancla) {
+      a.grupo.remove();
+      return;
+    }
+    var tramo = ajustarTramo(textoCompleto(), a.inicio, a.fin);
+    revision.ventana.seleccion({
+      seleccion: tramo,
+      ancla: ancla,
+      limpiar: function () { a.grupo.remove(); }
+    });
+  }
+  document.addEventListener("pointerup", function (e) {
+    if (!arrastre) {
+      return;
+    }
+    var a = arrastre;
+    arrastre = null;
+    a.punto = puntoEn(a.svg, e);
+    if (a.palabras.length) {
+      a.ultima = masCercana(a.palabras, a.punto);
+    }
+    terminarArrastre(a);
+  });
 
   function prepararRevision() {
     var form = document.getElementById("revision");
@@ -862,11 +1138,52 @@
     });
   }
 
+  // La revisión cambia sin recargarse al añadir, deshacer, rehacer o pedir la vista previa (#171): las
+  // imágenes de las páginas se conservan (`hx-preserve`), y también la posición, la lista y el foco.
+  var antesDeRevisar = null;
+  document.addEventListener("htmx:beforeRequest", function (e) {
+    var form = e.detail.elt.closest && e.detail.elt.closest("#revision");
+    if (!form) {
+      antesDeRevisar = null;
+      return;
+    }
+    var datos = document.querySelector(".revision-datos");
+    antesDeRevisar = {
+      foco: document.activeElement && document.activeElement.id,
+      lista: datos ? datos.scrollTop : 0,
+      ventana: window.scrollY
+    };
+  });
+
   document.addEventListener("htmx:afterSettle", function (e) {
     preparar();
     var anuncio = document.querySelector("[data-anuncio]");
     if (anuncio) {
       anunciar(anuncio.dataset.anuncio);
+    }
+    if (e.target.id === "contenido" && antesDeRevisar && document.getElementById("revision")) {
+      var antes = antesDeRevisar;
+      antesDeRevisar = null;
+      prepararRevision();
+      var datos = document.querySelector(".revision-datos");
+      if (datos) {
+        datos.scrollTop = antes.lista;
+      }
+      window.scrollTo(0, antes.ventana);
+      var error = e.target.querySelector(".aviso-error[role=alert]:not([hidden])");
+      var foco = document.getElementById(antes.foco);
+      if (error) {
+        error.setAttribute("tabindex", "-1");
+        error.focus({preventScroll: true});
+        error.scrollIntoView({block: "nearest"});
+      } else if (foco && !foco.disabled && foco.offsetParent !== null) {
+        foco.focus({preventScroll: true});
+      } else {
+        var titulo = document.getElementById("titulo-anadidos") || document.getElementById("titulo-datos");
+        titulo.setAttribute("tabindex", "-1");
+        titulo.focus({preventScroll: true});
+      }
+      return;
     }
     if (e.target.id === "contenido") {
       window.scrollTo(0, 0);
