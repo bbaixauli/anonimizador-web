@@ -115,6 +115,12 @@ class Grupo:
         return self.decision == TODAS or (self.decision == ELEGIR and a.id in self.elegidas)
 
     @property
+    def estado(self) -> str:
+        """«oculta» si se oculta en todas sus apariciones, «queda» si en ninguna y, si no, «parte»."""
+        ocultas = sum(map(self.aplica, self.apariciones))
+        return "oculta" if ocultas == len(self.apariciones) else "queda" if not ocultas else "parte"
+
+    @property
     def manual(self) -> bool:
         return all(a.h.get("origen") == "manual" for a in self.apariciones)
 
@@ -346,8 +352,20 @@ def excepciones(lista: list[Grupo]) -> list[str]:
     return list(dict.fromkeys(g.valor for g in lista if g.excepcion))
 
 
-def partes(d: dict, lista: list[Grupo], nombres: dict[str, str]) -> list[tuple[str, str, str]]:
-    """El texto en trozos `(texto, estado, etiqueta)`: estado «» si no es un dato, «oculta» o «queda»."""
+@dataclass
+class Parte:
+    """Un trozo del texto de la vista previa. Si es un dato, `estado` es «oculta» o «queda» y lleva su grupo y
+    su aparición, para enlazarlo con la lista de datos."""
+
+    texto: str
+    estado: str = ""
+    nombre: str = ""
+    clave: str = ""
+    aparicion: str = ""
+
+
+def partes(d: dict, lista: list[Grupo], nombres: dict[str, str]) -> list[Parte]:
+    """El texto en trozos, los datos aparte."""
     marcas = sorted(
         ((a.h["inicio"], a.h["fin"], g, a) for g in lista for a in g.apariciones), key=lambda m: m[:2]
     )
@@ -355,12 +373,13 @@ def partes(d: dict, lista: list[Grupo], nombres: dict[str, str]) -> list[tuple[s
     for inicio, final, g, a in marcas:
         if inicio < fin:  # solapada con la anterior: se muestra la primera
             continue
-        trozos.append((texto[fin:inicio], "", ""))
+        trozos.append(Parte(texto[fin:inicio]))
         nombre = nombres.get(g.nuevo_infotipo, g.nuevo_infotipo)
-        trozos.append((texto[inicio:final], "oculta" if g.aplica(a) else "queda", nombre))
+        estado = "oculta" if g.aplica(a) else "queda"
+        trozos.append(Parte(texto[inicio:final], estado, nombre, g.clave, a.id))
         fin = final
-    trozos.append((texto[fin:], "", ""))
-    return [t for t in trozos if t[0]]
+    trozos.append(Parte(texto[fin:]))
+    return [t for t in trozos if t.texto]
 
 
 def girar(caja, pagina: dict) -> tuple[float, float, float, float]:
@@ -416,6 +435,8 @@ def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str], anadidos=(), gra
                         girar(z.caja, paginas[z.pagina]),
                         estado="oculta" if g.aplica(a) else "queda",
                         nombre=nombres.get(g.nuevo_infotipo, g.nuevo_infotipo),
+                        clave=g.clave,
+                        aparicion=a.id,
                     )
                 )
     for e in anadidos:
@@ -425,7 +446,9 @@ def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str], anadidos=(), gra
         p = paginas[g.pagina]
         estado = "oculta" if g.oculta else "queda"
         p["zonas"].append(
-            _rectangulo(girar(g.caja, p), estado=estado, nombre=str(NOMBRES.get(g.clase, g.clase)))
+            _rectangulo(
+                girar(g.caja, p), estado=estado, nombre=str(NOMBRES.get(g.clase, g.clase)), grafico=g.indice
+            )
         )
     return paginas
 

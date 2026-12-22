@@ -235,7 +235,8 @@ def test_documento_con_paginas(client, cola, detector):
     html = client.get(f"/trabajos/{t.pk}/revisar/").content.decode()
     assert f'src="/trabajos/{t.pk}/revisar/0.png"' in html
     assert re.search(
-        r'<rect x="\d+(\.\d+)?" y="\d+(\.\d+)?" width="[\d.]+" height="[\d.]+" class="zona-oculta">', html
+        r'<rect x="\d+(\.\d+)?" y="\d+(\.\d+)?" width="[\d.]+" height="[\d.]+" class="zona-oculta" data-clave="\w+" data-aparicion="\d+-\d+">',
+        html,
     )
     r = client.get(f"/trabajos/{t.pk}/revisar/0.png")
     assert r.status_code == 200 and r["Content-Type"] == "image/png" and r.content.startswith(b"\x89PNG")
@@ -283,9 +284,12 @@ def test_con_navegador(web, cola, ancho, tmp_path):
     expect(p.locator(".pagina-revision img")).to_have_js_property("complete", True)
     comprobar()
     # Con el teclado: «No ocultarlo» en el dato «Ana Ruiz» y vista previa.
+    p.locator("#lista-datos summary").filter(has_text=re.compile("^Ana Ruiz")).focus()
+    p.keyboard.press("Enter")
     ana = p.get_by_role("group", name=re.compile("^Ana Ruiz"))
     ana.get_by_label("No ocultarlo", exact=False).focus()
     p.keyboard.press("Space")
+    expect(p.locator(".previa .queda")).to_have_text("Ana Ruiz[se deja]")  # sin pedir la página
     p.get_by_role("button", name="Vista previa", exact=True).focus()
     p.keyboard.press("Enter")
     expect(p.locator(".previa .queda")).to_have_text("Ana Ruiz[se deja]")

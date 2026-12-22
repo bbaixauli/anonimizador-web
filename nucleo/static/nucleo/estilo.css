@@ -397,6 +397,49 @@ table.barras svg { display: block; width: 100%; height: .75rem; }
 .pagina-revision svg[data-pagina] { cursor: crosshair; touch-action: none; }
 .campos-zona { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; }
 .campos-zona input { width: 100%; }
+/* En dos columnas (#171): el resultado y el texto, y al lado la lista de datos, que se desplaza sola. */
+.revision-columnas { display: grid; gap: 1.5rem 2rem; }
+.revision-columnas h2 { margin-top: 0; }
+@media (min-width: 64rem) {
+  .revision-columnas { grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); align-items: start; }
+  .revision-datos { position: sticky; top: 1rem; max-height: calc(100vh - 7rem); overflow-y: auto; padding-right: .25rem; }
+}
+.panel-vista + .panel-vista { margin-top: 1.5rem; }
+.panel-vista[role="tabpanel"] { margin-top: 0; }
+.panel-vista:focus-visible { outline: 3px solid var(--color-foco); outline-offset: 2px; }
+.pestanas { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--color-borde-control); }
+.pestanas [role="tab"] { background: none; color: var(--color-enlace); border: 0; border-bottom: 3px solid transparent; border-radius: 0; margin-bottom: -1px; padding: .5rem 1rem; font-weight: 400; min-height: 0; }
+.pestanas [role="tab"]:hover { background: var(--color-marca-suave); color: var(--color-enlace); }
+.pestanas [role="tab"][aria-selected="true"] { color: var(--color-texto); border-bottom-color: var(--color-marca); font-weight: 700; }
+.filtros-datos { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .75rem; margin-bottom: .75rem; }
+.filtros-datos .campo { margin: 0; }
+.filtros-datos .campo:first-child { grid-column: 1 / -1; }
+.filtros-datos input, .filtros-datos select { width: 100%; max-width: none; }
+.lista-datos { list-style: none; padding: 0; margin: 0 0 .75rem; max-width: none; border-top: 1px solid var(--color-linea); }
+.lista-datos > li { border-bottom: 1px solid var(--color-linea); }
+.lista-datos summary { padding: .5rem .25rem; color: var(--color-texto); text-decoration: none; overflow-wrap: anywhere; }
+.lista-datos summary:hover .valor { text-decoration: underline; }
+.lista-datos .valor { font-weight: 700; color: var(--color-enlace); }
+.resumen-dato { display: block; padding-left: 1.1rem; font-size: .875rem; color: var(--color-texto-secundario); }
+.estado-dato[data-estado="oculta"] { color: var(--color-marca); font-weight: 700; }
+.estado-dato[data-estado="queda"] { color: var(--color-error); font-weight: 700; }
+.estado-dato[data-estado="parte"] { color: var(--color-aviso); font-weight: 700; }
+.lista-datos .dato-revision { border: 0; border-radius: 0; padding: 0 .25rem 1rem; margin: 0; }
+.lista-datos .dato-revision .grupo { margin: 0; }
+.cuantos-datos { font-size: .875rem; color: var(--color-texto-secundario); margin-bottom: .5rem; }
+.bloque-revision { border-top: 1px solid var(--color-linea); padding: .75rem .25rem; display: grid; gap: .75rem; }
+.bloque-revision > summary { font-weight: 700; }
+.bloque-revision:not([open]) { display: block; }
+.bloque-revision h3 { margin: 0; }
+.bloque-revision .acciones { margin-top: 0; }
+.revision [hidden] { display: none; }
+.barra-revision { margin-top: 1.5rem; padding: .75rem 0; background: var(--color-fondo); border-top: 1px solid var(--color-linea); }
+@media (min-width: 64rem) { .barra-revision { position: sticky; bottom: 0; z-index: 1; } }
+.previa .oculta { background: var(--color-resaltado); border-bottom: 2px solid var(--color-aviso); }
+.previa [data-clave] { cursor: pointer; }
+.previa .resaltada { outline: 2px solid var(--color-foco); outline-offset: 1px; }
+.pagina-revision rect[data-clave], .pagina-revision rect[data-grafico] { pointer-events: all; cursor: pointer; }
+.pagina-revision rect.resaltada { stroke: var(--color-foco); stroke-width: 3; }
 
 /* Modo de alto contraste de Windows: los iconos, los gráficos y las zonas siguen visibles. */
 @media (forced-colors: active) {
@@ -406,6 +449,8 @@ table.barras svg { display: block; width: 100%; height: .75rem; }
   .zona-oculta { fill: Highlight; }
   .zona-queda { stroke: CanvasText; }
   .zona-dibujada, .zona-nueva { fill: CanvasText; }
+  .pagina-revision rect.resaltada { stroke: Highlight; }
+  .pestanas [role="tab"][aria-selected="true"] { border-bottom-color: Highlight; }
 }
 
 /* Apariencia */

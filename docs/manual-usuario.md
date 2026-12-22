@@ -71,22 +71,26 @@ Las páginas escaneadas se leen con reconocimiento de texto. Si alguna se lee co
 En un texto o en un documento puedes marcar «Revisar lo detectado antes de generar el resultado». La administración puede haberlo hecho obligatorio o no ofrecerlo. No está disponible en los lotes.
 
 1. Cuando termina la detección, el trabajo queda «Pendiente de revisión» y aparece entre tus novedades. Aún no hay resultado.
-2. En el trabajo, elige «Revisar lo detectado». Cada dato aparece una vez, con las veces que se repite y el texto que lo rodea.
+2. En el trabajo, elige «Revisar lo detectado». La pantalla tiene dos partes, una al lado de la otra en una pantalla ancha y una debajo de la otra en una estrecha:
+   - **la vista previa**, con dos pestañas: «Resultado», la que se ve primero, muestra cada página con lo que se oculta sombreado y lo que se deja con un recuadro discontinuo; «Texto» muestra el texto con cada dato seguido de su tipo y de si se oculta o se deja. Los documentos de Office y los textos solo tienen «Texto»;
+   - **la lista de datos**. Cada dato aparece una vez, con su tipo, las veces que se repite y si se oculta. Se ven los 50 primeros; «Mostrar más» enseña los siguientes. Puedes buscar un dato escribiendo parte de él, mostrar solo los de un tipo y cambiar el orden: por aparición en el documento, que es el orden por defecto, por tipo, los más repetidos primero o alfabético. El orden que elijas se recuerda para las próximas revisiones.
+
+   Pincha en un dato de la lista para ver sus opciones: sus apariciones se resaltan en la vista previa. Al revés, pincha en un recuadro de la página o en un dato del texto para abrirlo en la lista.
 3. Para cada dato decide:
    - **Ocultarlo siempre**, la opción por defecto;
    - **Elegir dónde se oculta**, marcando cada aparición;
    - **No ocultarlo**, si no es un dato que deba ocultarse.
 
-   También puedes cambiar su tipo, por ejemplo de «Lugar» a «Nombres y apellidos».
+   También puedes cambiar su tipo, por ejemplo de «Lugar» a «Nombres y apellidos». La vista previa cambia al momento.
 
-   Si elegiste anonimizar firmas, logos o sellos, los encontrados aparecen en «Firmas, logos y sellos», marcados: desmarca los que deban quedar a la vista.
-4. En «Añadir lo que falta» puedes:
-   - **añadir un dato** que no se ha detectado: escríbelo, o selecciónalo en la vista previa del texto y pulsa «Usar lo seleccionado», y elige su tipo. Se oculta en todas sus apariciones como palabras completas, sin distinguir mayúsculas, y después puedes decidir sobre él como sobre los demás;
-   - en un documento, **añadir una zona** para eliminar una firma manuscrita, un sello, una fotografía o texto ilegible. Dibújala con el ratón sobre la página o, con el teclado, indica la página y la zona en porcentajes del ancho y del alto, desde la esquina superior izquierda. Se elimina todo lo que toca la zona, no solo se tapa: el texto, los trazos y los píxeles de las imágenes. Una línea que la atraviesa, como el borde de una tabla, desaparece entera.
+   Si elegiste anonimizar firmas, logos o sellos, los encontrados aparecen en el apartado plegado «Firmas, logos y sellos», marcados: desmarca los que deban quedar a la vista.
+4. Debajo de la lista puedes:
+   - **añadir un dato** que no se ha detectado, en «Añadir un dato que no se ha detectado»: escríbelo, o selecciónalo en la pestaña «Texto» y pulsa «Usar lo seleccionado en el texto», y elige su tipo. Se oculta en todas sus apariciones como palabras completas, sin distinguir mayúsculas, y después puedes decidir sobre él como sobre los demás;
+   - en un documento, **añadir una zona** para eliminar una firma manuscrita, un sello, una fotografía o texto ilegible. Arrastra con el ratón sobre la página o, con el teclado, indica en «Añadir una zona que hay que eliminar» la página y la zona en porcentajes del ancho y del alto, desde la esquina superior izquierda. Se elimina todo lo que toca la zona, no solo se tapa: el texto, los trazos y los píxeles de las imágenes. Una línea que la atraviesa, como el borde de una tabla, desaparece entera.
 
    «Deshacer lo último» y «Rehacer» deshacen y rehacen lo añadido.
 5. Si decides no ocultar un dato, puedes guardarlo en tu lista de excepciones «Descartados al revisar», para que no se oculte en los próximos trabajos que la usen.
-6. «Vista previa» muestra el efecto sin guardar nada: en el texto, cada dato lleva detrás su tipo y si se oculta o se deja; en un documento, además, cada página aparece con lo que se oculta sombreado y lo que se deja con un recuadro discontinuo.
+6. «Vista previa» vuelve a mostrar la página con tus decisiones, sin guardar nada. Sin JavaScript es la forma de ver su efecto; con él, la pantalla ya está al día y se conservan la pestaña, la búsqueda y los datos abiertos.
 7. «Confirmar y generar el resultado» guarda las decisiones y genera el resultado. No se vuelve a detectar nada.
 
 Lo que decides dejar a la vista no se busca al verificar el resultado: es tu decisión. Todo lo demás, también lo añadido, se trata y se verifica igual que lo detectado.

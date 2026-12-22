@@ -1,0 +1,220 @@
+"""Pantalla de revisión compacta (#171): resultado y texto en pestañas, y la lista de datos al lado, con
+buscador, filtro por tipo, orden, «Mostrar más» y marcas que siguen a las decisiones al momento."""
+
+import re
+
+import pymupdf
+import pytest
+from ayuda_ldap import entrar
+from ayuda_web import entrar_en, revisar
+from django.core.files.uploadedfile import SimpleUploadedFile
+from playwright.sync_api import expect
+
+from motor.deteccion import Deteccion
+from motor.llm import Uso
+from trabajos import modelo, revision
+from trabajos.tareas import procesar
+
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("ldap_de_prueba")]
+
+# 60 personas distintas y una ciudad que se repite: más de los 50 datos que se ven al principio.
+NOMBRES = [f"Persona {chr(65 + i // 26)}{chr(97 + i % 26)}" for i in range(60)]
+LINEAS = [f"{n} vive en Ciudad Zz." if i % 20 == 0 else f"Comparece {n}." for i, n in enumerate(NOMBRES)]
+
+
+@pytest.fixture
+def cola(monkeypatch):
+    enviados = []
+    monkeypatch.setattr(procesar, "apply_async", lambda args, countdown: enviados.append(args[0]))
+    return enviados
+
+
+@pytest.fixture(autouse=True)
+def detector(monkeypatch):
+    def detectar(texto, configuracion, infotipos, avanzar):
+        patrones = {"PERSONA": r"Persona [A-Z][a-z]", "LUGAR": r"Ciudad Zz"}
+        return [
+            Deteccion(m.start(), m.end(), i, origen="llm")
+            for i, patron in patrones.items()
+            if i in infotipos
+            for m in re.finditer(patron, texto)
+        ], Uso()
+
+    monkeypatch.setattr(modelo, "detectar", detectar)
+
+
+def pdf() -> bytes:
+    doc = pymupdf.open()
+    for inicio in range(0, len(LINEAS), 30):
+        p = doc.new_page()
+        for i, linea in enumerate(LINEAS[inicio : inicio + 30]):
+            p.insert_text((72, 60 + 22 * i), linea, fontsize=11)
+    return doc.tobytes()
+
+
+def en_revision(client, cola):
+    r = client.post("/documento/", {"ficheros": SimpleUploadedFile("e.pdf", pdf(), "application/pdf")})
+    base = r["Location"].removesuffix("modo/")
+    client.post(f"{base}modo/", {"modo": "anonimizar:tokenizar"})
+    r = client.post(f"{base}datos/", {"infotipos": ["PERSONA", "LUGAR"], "revisar": "on"})
+    procesar(cola.pop())
+    return r["Location"].split("/")[2]
+
+
+# --- Sin navegador
+
+
+def test_las_marcas_llevan_su_dato():
+    texto = "Ana y Luis. Ana."
+    d = {
+        "texto": texto,
+        "hallazgos": [
+            {"inicio": a, "fin": b, "infotipo": "PERSONA", "entidad": "e", "confianza": 1, "origen": "llm"}
+            for a, b in [(0, 3), (6, 10), (12, 15)]
+        ],
+        "extra": {},
+    }
+    ana, luis = revision.grupos(d)
+    assert ana.estado == "oculta"
+    ana.decision, ana.elegidas = revision.ELEGIR, {"0-3"}
+    luis.decision = revision.NINGUNA
+    assert (ana.estado, luis.estado) == ("parte", "queda")
+    datos = [p for p in revision.partes(d, [ana, luis], {"PERSONA": "Persona"}) if p.estado]
+    assert [(p.texto, p.estado, p.clave, p.aparicion) for p in datos] == [
+        ("Ana", "oculta", ana.clave, "0-3"),
+        ("Luis", "queda", luis.clave, "6-10"),
+        ("Ana", "queda", ana.clave, "12-15"),
+    ]
+
+
+def test_sin_javascript_esta_todo(client, cola):
+    entrar(client, "usuario")
+    pk = en_revision(client, cola)
+    html = client.get(f"/trabajos/{pk}/revisar/").content.decode()
+    # Los 61 datos están en el formulario, cada uno en su apartado plegado, por orden de aparición.
+    assert html.count('<details class="dato"') == 61
+    valores = re.findall(r'<summary><span class="valor">([^<]+)</span>', html)
+    assert valores[:3] == ["Persona Aa", "Ciudad Zz", "Persona Ab"]
+    # Los controles que necesitan JavaScript no se ven sin él.
+    assert re.search(r'<div class="filtros-datos" hidden>', html)
+    assert re.search(r'<div class="pestanas" role="tablist"[^>]*hidden>', html)
+    # El resultado y el texto se ven los dos, cada uno con su título.
+    assert '<h2 id="titulo-paginas">Resultado</h2>' in html and '<h2 id="titulo-previa">Texto</h2>' in html
+    assert re.search(r'<span class="oculta" data-clave="\w+" data-aparicion="\d+-\d+">Persona Aa', html)
+    # Lo que se acaba de usar sigue abierto.
+    html = client.post(
+        f"/trabajos/{pk}/revisar/",
+        {"accion": "anadir_termino", "nuevo-texto": "", "nuevo-infotipo": "PERSONA"},
+    ).content.decode()
+    assert '<details class="bloque-revision" id="bloque-anadir" open>' in html
+
+
+@pytest.mark.parametrize("ancho", [1280, 320])
+def test_con_navegador(web, cola, tmp_path, ancho):
+    p = web
+    p.set_viewport_size({"width": ancho, "height": 800})
+    fichero = tmp_path / "expediente.pdf"
+    fichero.write_bytes(pdf())
+    entrar_en(p, "usuario")
+    p.ir("/documento/")
+    p.get_by_label(re.compile(r"^Documento:?$")).set_input_files(fichero)
+    p.get_by_role("button", name="Continuar").click()
+    p.get_by_label("Indicar el tipo de dato", exact=False).first.check()
+    p.get_by_role("button", name="Continuar").click()
+    p.get_by_label("Revisar lo detectado antes de generar el resultado").check()
+    p.get_by_role("button", name="Procesar").click()
+    expect(p.get_by_role("progressbar")).to_be_visible()
+    procesar(cola.pop())
+    p.get_by_role("link", name="Revisar lo detectado").click()
+    expect(p.locator(".pagina-revision img").first).to_have_js_property("complete", True)
+    revisar(p)
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    datos = p.locator("#lista-datos > li:not([hidden])")
+    estado = p.locator("#cuantos-datos")
+
+    # Primero se ve el resultado. Las pestañas se cambian con las flechas.
+    resultado, texto = p.get_by_role("tab", name="Resultado"), p.get_by_role("tab", name="Texto")
+    expect(resultado).to_have_attribute("aria-selected", "true")
+    expect(p.locator("#previa")).to_be_hidden()
+    resultado.focus()
+    p.keyboard.press("ArrowRight")
+    expect(texto).to_be_focused()
+    expect(p.locator("#previa")).to_be_visible()
+    expect(p.locator(".pagina-revision").first).to_be_hidden()
+    p.keyboard.press("ArrowLeft")
+    expect(resultado).to_have_attribute("aria-selected", "true")
+
+    # Se ven 50 datos y, con «Mostrar más», el resto.
+    expect(datos).to_have_count(50)
+    expect(estado).to_have_text("Se muestran 50 de 61.")
+    p.get_by_role("button", name="Mostrar más").click()
+    expect(datos).to_have_count(61)
+    expect(p.get_by_role("button", name="Mostrar más")).to_be_hidden()
+    expect(datos.nth(50).locator("summary")).to_be_focused()
+
+    # Buscar, sin distinguir mayúsculas ni tildes, y filtrar por tipo.
+    p.get_by_label("Buscar").fill("persona b")
+    expect(datos).to_have_count(26)
+    expect(estado).to_have_text("Se muestran 26 de 26.")
+    p.get_by_label("Buscar").press("Enter")  # no envía el formulario
+    p.get_by_label("Buscar").fill("nadie")
+    expect(estado).to_have_text("Ningún dato coincide con la búsqueda.")
+    p.get_by_label("Buscar").fill("")
+    p.get_by_label("Tipo", exact=True).select_option(label="Municipios y otros lugares (1)")
+    expect(datos).to_have_count(1)
+    expect(datos.first.locator(".valor")).to_have_text("Ciudad Zz")
+
+    # Ordenar: los más repetidos primero. Se recuerda en el navegador.
+    p.get_by_label("Tipo", exact=True).select_option(label="Todos")
+    p.get_by_label("Orden").select_option(label="Más repetidos primero")
+    expect(datos.first.locator(".valor")).to_have_text("Ciudad Zz")
+    expect(datos.first.locator(".resumen-dato")).to_contain_text("3 veces")
+
+    # Al no ocultar un dato, sus marcas cambian al momento y se resaltan.
+    ciudad = datos.first
+    ciudad.locator("summary").click()
+    ciudad.get_by_label("No ocultarlo", exact=False).check()
+    expect(ciudad.locator(".estado-dato")).to_have_text("se deja")
+    clave = ciudad.get_attribute("data-clave")
+    marcas = p.locator(f'svg rect[data-clave="{clave}"]')
+    expect(marcas).to_have_count(3)
+    for i in range(3):
+        expect(marcas.nth(i)).to_have_class(re.compile(r"\bzona-queda\b"))
+        expect(marcas.nth(i)).to_have_class(re.compile(r"\bresaltada\b"))
+    expect(p.locator("#previa .queda")).to_have_count(3)
+    expect(p.locator("#previa .queda").first).to_have_text("Ciudad Zz[se deja]")
+    # Y si cambia de tipo, también.
+    ciudad.get_by_label("Ocultarlo siempre").check()
+    ciudad.get_by_label("Tipo de dato").select_option(label="Nombres y apellidos")
+    expect(p.locator("#previa .oculta").filter(has_text="Ciudad Zz").first).to_have_text(
+        "Ciudad Zz[se oculta: Nombres y apellidos]"
+    )
+    expect(ciudad.locator(".estado-dato")).to_have_text("se oculta")
+    expect(p.get_by_label("Tipo", exact=True).locator("option", has_text="Nombres y apellidos")).to_have_text(
+        "Nombres y apellidos (61)"
+    )
+    revisar(p)
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # Un clic en una marca de la página abre su dato en la lista, aunque el filtro lo esconda.
+    p.get_by_label("Buscar").fill("persona aa")
+    marca = p.locator("svg rect[data-aparicion]").nth(5)
+    clave = marca.get_attribute("data-clave")
+    marca.scroll_into_view_if_needed()
+    marca.click()
+    elegido = p.locator(f'#lista-datos > li[data-clave="{clave}"]')
+    expect(elegido.locator("details")).to_have_attribute("open", "")
+    expect(elegido.locator("summary")).to_be_focused()
+    expect(p.get_by_label("Buscar")).to_have_value("")
+    expect(p.locator(".zona-nueva")).to_have_count(0)  # no ha dibujado una zona
+
+    # Tras la vista previa sigue todo como estaba: pestaña, orden y datos abiertos.
+    texto.click()
+    p.get_by_role("button", name="Vista previa", exact=True).click()
+    expect(p.get_by_role("tab", name="Texto")).to_have_attribute("aria-selected", "true")
+    expect(p.get_by_label("Orden")).to_have_value("veces")
+    expect(p.locator(f'#lista-datos > li[data-clave="{clave}"] details')).to_have_attribute("open", "")
+    expect(p.locator("#previa .oculta").filter(has_text="Ciudad Zz").first).to_have_text(
+        "Ciudad Zz[se oculta: Nombres y apellidos]"
+    )
+    revisar(p)

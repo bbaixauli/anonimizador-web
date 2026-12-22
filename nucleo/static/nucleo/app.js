@@ -251,7 +251,7 @@
     var rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     rect.setAttribute("class", "zona-nueva");
     svg.appendChild(rect);
-    dibujo = {svg: svg, rect: rect, inicio: fraccion(svg, e)};
+    dibujo = {svg: svg, rect: rect, inicio: fraccion(svg, e), objetivo: e.target};
   });
   document.addEventListener("pointermove", function (e) {
     if (!dibujo) {
@@ -273,6 +273,7 @@
     var c = caja(d.inicio, fraccion(d.svg, e));
     if (c.w < 0.005 || c.h < 0.005) {
       d.rect.remove();
+      mostrarMarca(d.objetivo); // un clic, no una zona
       return;
     }
     var valores = {pagina: d.svg.dataset.pagina, x: c.x, y: c.y, ancho: c.w, alto: c.h};
@@ -284,6 +285,362 @@
     boton.form.action = "#pagina-" + d.svg.dataset.pagina;
     boton.click();
   });
+
+  // Revisión compacta (#171): pestañas para el resultado y el texto, la lista de datos con buscador, filtro,
+  // orden y «Mostrar más», y las marcas, que siguen a las decisiones sin volver a pedir la página.
+  // Lo que se ve (pestaña, filtros, datos abiertos) se recuerda en la sesión para la siguiente vista previa.
+  var revision = null;
+
+  function guardado(almacen, clave) {
+    try {
+      return JSON.parse(almacen.getItem(clave));
+    } catch (e) {
+      return null;
+    }
+  }
+  function guardar(almacen, clave, valor) {
+    try {
+      almacen.setItem(clave, JSON.stringify(valor));
+    } catch (e) {
+      // sin almacenamiento, se pierde al recargar
+    }
+  }
+  function formato(texto, valores) {
+    return texto.replace(/%\((\w+)\)s|%s/g, function (todo, nombre) {
+      return nombre ? valores[nombre] : valores.s;
+    });
+  }
+  function marcas(clave) {
+    return document.querySelectorAll(
+      '#previa [data-clave="' + clave + '"], svg [data-clave="' + clave + '"]'
+    );
+  }
+
+  function prepararPestanas() {
+    var lista = document.querySelector(".pestanas");
+    if (!lista) {
+      return;
+    }
+    var pestanas = Array.prototype.slice.call(lista.querySelectorAll("[role=tab]"));
+    lista.hidden = false;
+    pestanas.forEach(function (p) {
+      var panel = document.getElementById(p.getAttribute("aria-controls"));
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", p.id);
+      panel.tabIndex = 0;
+      panel.querySelector("h2").classList.add("oculto");
+    });
+    function elegir(pestana, enfocar) {
+      pestanas.forEach(function (p) {
+        var elegida = p === pestana;
+        p.setAttribute("aria-selected", elegida ? "true" : "false");
+        p.tabIndex = elegida ? 0 : -1;
+        document.getElementById(p.getAttribute("aria-controls")).hidden = !elegida;
+      });
+      if (enfocar) {
+        pestana.focus();
+      }
+      revision.estado.pestana = pestana.id;
+      revision.guardar();
+    }
+    revision.pestana = function (id) {
+      elegir(document.getElementById(id));
+    };
+    lista.addEventListener("click", function (e) {
+      var p = e.target.closest("[role=tab]");
+      if (p) {
+        elegir(p);
+      }
+    });
+    lista.addEventListener("keydown", function (e) {
+      var i = pestanas.indexOf(document.activeElement);
+      var destino = {ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: pestanas.length - 1}[e.key];
+      if (i < 0 || destino === undefined) {
+        return;
+      }
+      e.preventDefault();
+      elegir(pestanas[(destino + pestanas.length) % pestanas.length], true);
+    });
+    elegir(document.getElementById(revision.estado.pestana) || pestanas[0]);
+  }
+
+  function prepararLista() {
+    var ul = document.getElementById("lista-datos");
+    if (!ul) {
+      return;
+    }
+    var form = ul.form || ul.closest("form");
+    var elementos = Array.prototype.slice.call(ul.children);
+    var buscar = document.getElementById("buscar-dato");
+    var tipo = document.getElementById("tipo-dato");
+    var orden = document.getElementById("orden-datos");
+    var mas = document.getElementById("mas-datos");
+    var cuantos = document.getElementById("cuantos-datos");
+    var maximo = Number(ul.dataset.maximo);
+    var visibles = maximo;
+    var estado = revision.estado;
+
+    function normalizar(texto) {
+      return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    }
+    elementos.forEach(function (li) {
+      li.valor = li.querySelector(".valor").textContent;
+    });
+
+    function aplicar() {
+      var texto = normalizar(buscar.value);
+      var n = 0;
+      elementos.forEach(function (li) {
+        var coincide = (!tipo.value || li.dataset.tipo === tipo.value) &&
+          (!texto || normalizar(li.valor).indexOf(texto) >= 0);
+        n += coincide;
+        li.hidden = !coincide || n > visibles;
+      });
+      mas.hidden = n <= visibles;
+      // Solo si no se ven todos.
+      cuantos.hidden = n === elementos.length && n <= visibles;
+      cuantos.textContent = n === 0 ? cuantos.dataset.ninguno :
+        formato(cuantos.dataset.texto, {n: Math.min(n, visibles), total: n});
+    }
+    function ordenar() {
+      var o = orden.value;
+      function porAparicion(a, b) {
+        return a.dataset.orden - b.dataset.orden;
+      }
+      function textoDe(li) {
+        return o === "tipo" ? li.querySelector(".tipo").textContent : li.valor;
+      }
+      elementos.sort(function (a, b) {
+        if (o === "veces") {
+          return b.dataset.veces - a.dataset.veces || porAparicion(a, b);
+        }
+        if (o === "tipo" || o === "valor") {
+          return textoDe(a).localeCompare(textoDe(b), "es", {sensitivity: "base"}) || porAparicion(a, b);
+        }
+        return porAparicion(a, b);
+      });
+      elementos.forEach(function (li) {
+        ul.appendChild(li);
+      });
+    }
+    function recontar() {
+      // Los recuentos del filtro por tipo, que cambian al cambiar el tipo de un dato.
+      var cuentas = {};
+      elementos.forEach(function (li) {
+        cuentas[li.dataset.tipo] = (cuentas[li.dataset.tipo] || 0) + 1;
+      });
+      Array.prototype.slice.call(tipo.options, 1).forEach(function (o) {
+        o.textContent = o.dataset.nombre + " (" + (cuentas[o.value] || 0) + ")";
+        delete cuentas[o.value];
+      });
+      Object.keys(cuentas).forEach(function (codigo) {
+        var li = ul.querySelector('[data-tipo="' + codigo + '"]');
+        var o = new Option("", codigo);
+        o.dataset.nombre = li.querySelector(".tipo").textContent;
+        o.textContent = o.dataset.nombre + " (" + cuentas[codigo] + ")";
+        tipo.add(o);
+      });
+    }
+    function recordar() {
+      estado.buscar = buscar.value;
+      estado.tipo = tipo.value;
+      revision.guardar();
+    }
+
+    Array.prototype.slice.call(tipo.options, 1).forEach(function (o) {
+      o.dataset.nombre = o.textContent.replace(/ \(\d+\)$/, "");
+    });
+    document.querySelector(".filtros-datos").hidden = false;
+    buscar.value = estado.buscar || "";
+    tipo.value = estado.tipo || "";
+    if (tipo.selectedIndex < 0) {
+      tipo.value = "";
+    }
+    orden.value = guardado(localStorage, "anonimizador.revision.orden") || "aparicion";
+    if (orden.selectedIndex < 0) {
+      orden.value = "aparicion";
+    }
+    ordenar();
+    aplicar();
+
+    buscar.addEventListener("input", function () {
+      visibles = maximo;
+      aplicar();
+      recordar();
+    });
+    buscar.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault(); // no envía el formulario
+      }
+    });
+    tipo.addEventListener("change", function () {
+      visibles = maximo;
+      aplicar();
+      recordar();
+    });
+    orden.addEventListener("change", function () {
+      guardar(localStorage, "anonimizador.revision.orden", orden.value);
+      ordenar();
+      aplicar();
+    });
+    mas.addEventListener("click", function () {
+      var antes = elementos.filter(function (li) { return !li.hidden; }).length;
+      visibles += maximo;
+      aplicar();
+      var siguiente = elementos.filter(function (li) { return !li.hidden; })[antes];
+      if (siguiente) {
+        siguiente.querySelector("summary").focus();
+      }
+    });
+
+    // Las decisiones se ven al momento en las marcas y en el resumen del dato.
+    var textos = ul.dataset;
+    var previa = document.getElementById("previa");
+    function actualizar(li) {
+      var clave = li.dataset.clave;
+      var marcada = form.querySelector('input[name="grupo-' + clave + '"]:checked');
+      var decision = marcada ? marcada.value : "todas";
+      var select = document.getElementById("infotipo-" + clave);
+      var nombre = select.options[select.selectedIndex].text;
+      var cambia = li.dataset.tipo !== select.value;
+      li.dataset.tipo = select.value;
+      li.querySelector(".tipo").textContent = nombre;
+      var ocultas = 0;
+      var total = 0;
+      Array.prototype.forEach.call(marcas(clave), function (m) {
+        var casilla = document.getElementById("aparicion-" + m.dataset.aparicion);
+        var oculta = decision === "todas" || (decision === "elegir" && (!casilla || casilla.checked));
+        if (m.tagName.toLowerCase() === "rect") {
+          m.classList.remove("zona-oculta", "zona-queda");
+          m.classList.add(oculta ? "zona-oculta" : "zona-queda");
+          var titulo = m.querySelector("title");
+          if (titulo) {
+            titulo.textContent = nombre;
+          }
+          return;
+        }
+        m.classList.remove("oculta", "queda");
+        m.classList.add(oculta ? "oculta" : "queda");
+        m.querySelector(".etiqueta").textContent =
+          "[" + (oculta ? formato(previa.dataset.oculta, {s: nombre}) : previa.dataset.queda) + "]";
+        total += 1;
+        ocultas += oculta;
+      });
+      var e = li.querySelector(".estado-dato");
+      e.dataset.estado = ocultas === total ? "oculta" : ocultas === 0 ? "queda" : "parte";
+      e.textContent = textos[e.dataset.estado];
+      if (cambia) {
+        recontar();
+      }
+    }
+    form.addEventListener("change", function (e) {
+      var li = e.target.closest("#lista-datos > li");
+      if (li) {
+        actualizar(li);
+      }
+      var grafico = /^grafico-(\d+)$/.exec(e.target.id);
+      if (grafico) {
+        Array.prototype.forEach.call(
+          document.querySelectorAll('svg [data-grafico="' + grafico[1] + '"]'),
+          function (r) {
+            r.classList.remove("zona-oculta", "zona-queda");
+            r.classList.add(e.target.checked ? "zona-oculta" : "zona-queda");
+          }
+        );
+      }
+    });
+
+    // Al abrir un dato se resaltan sus marcas y se lleva la vista a la primera.
+    ul.addEventListener("toggle", function (e) {
+      var li = e.target.closest("li");
+      Array.prototype.forEach.call(marcas(li.dataset.clave), function (m) {
+        m.classList.toggle("resaltada", e.target.open);
+      });
+      if (e.target.open && revision.listo) {
+        var primera = Array.prototype.filter.call(marcas(li.dataset.clave), function (m) {
+          return m.closest("[hidden]") === null;
+        })[0];
+        if (primera) {
+          primera.scrollIntoView({block: "nearest"});
+        }
+      }
+    }, true);
+
+    revision.abrir = function (clave) {
+      var li = ul.querySelector('li[data-clave="' + clave + '"]');
+      if (!li) {
+        return;
+      }
+      if (li.hidden) {
+        buscar.value = "";
+        tipo.value = "";
+        visibles = Math.max(maximo, Math.ceil((elementos.indexOf(li) + 1) / maximo) * maximo);
+        aplicar();
+        recordar();
+      }
+      var detalles = li.querySelector("details");
+      detalles.open = true;
+      var resumen = detalles.querySelector("summary");
+      resumen.focus({preventScroll: true});
+      resumen.scrollIntoView({block: "nearest"});
+    };
+  }
+
+  // Un clic en una marca, en la página o en el texto, abre su dato en la lista.
+  function mostrarMarca(objetivo) {
+    if (!revision || !objetivo || !objetivo.closest) {
+      return;
+    }
+    var marca = objetivo.closest("[data-clave], [data-grafico]");
+    if (!marca || marca.tagName.toLowerCase() === "li") {
+      return;
+    }
+    if (marca.dataset.clave && revision.abrir) {
+      revision.abrir(marca.dataset.clave);
+    } else if (marca.dataset.grafico !== undefined) {
+      document.getElementById("bloque-graficos").open = true;
+      document.getElementById("grafico-" + marca.dataset.grafico).focus();
+    }
+  }
+  document.addEventListener("click", function (e) {
+    var previa = document.getElementById("previa");
+    if (previa && previa.contains(e.target) && window.getSelection().isCollapsed) {
+      mostrarMarca(e.target);
+    }
+  });
+
+  function prepararRevision() {
+    var form = document.getElementById("revision");
+    if (!form || !form.dataset.trabajo) {
+      return;
+    }
+    var clave = "anonimizador.revision." + form.dataset.trabajo;
+    revision = {
+      estado: guardado(sessionStorage, clave) || {},
+      guardar: function () {
+        guardar(sessionStorage, clave, revision.estado);
+      }
+    };
+    prepararPestanas();
+    prepararLista();
+    // Los apartados que estaban abiertos lo siguen estando. Los que abre la propia página no se cierran.
+    (revision.estado.abiertos || []).forEach(function (id) {
+      var d = document.getElementById(id);
+      if (d && form.contains(d)) {
+        d.open = true;
+      }
+    });
+    form.addEventListener("toggle", function () {
+      revision.estado.abiertos = Array.prototype.map.call(form.querySelectorAll("details[open]"), function (d) {
+        return d.id;
+      });
+      revision.guardar();
+    }, true);
+    // Tras restaurar lo anterior, para no mover la vista al cargar.
+    setTimeout(function () {
+      revision.listo = true;
+    });
+  }
 
   document.addEventListener("htmx:afterSettle", function (e) {
     preparar();
@@ -344,6 +701,7 @@
   document.addEventListener("DOMContentLoaded", function () {
     prepararMenu();
     preparar();
+    prepararRevision();
     var errores = document.querySelector("[data-errores]");
     if (errores) {
       enfocar(document);

@@ -170,7 +170,7 @@ def test_al_revisar_se_decide_si_se_oculta(client, cola, firmante, ocultar):
     # Vista previa con la casilla desmarcada: la zona pasa a «se deja».
     previa = client.post(f"/trabajos/{t.pk}/revisar/", {"accion": "previa", "grafico-presente-0": "1"})
     assert 'id="grafico-0" name="grafico-0" value="1">' in previa.content.decode()
-    assert 'class="zona-queda"><title>Firma</title>' in previa.content.decode()
+    assert 'class="zona-queda" data-grafico="0"><title>Firma</title>' in previa.content.decode()
     datos = {"accion": "confirmar", "grafico-presente-0": "1"} | ({"grafico-0": "1"} if ocultar else {})
     client.post(f"/trabajos/{t.pk}/revisar/", datos)
     registro = Registro.objects.get(operacion="revisar_trabajo")
@@ -204,7 +204,9 @@ def test_revision_con_navegador(web, cola, firmante, tmp_path):
     casilla = p.get_by_label("Firma en la página 1")
     expect(casilla).to_be_checked()
     revisar(p)
+    p.get_by_text("Firmas, logos y sellos (1)").click()
     casilla.uncheck()
+    expect(p.locator('svg [data-grafico="0"]')).to_have_class("zona-queda")  # al momento
     p.get_by_role("button", name="Vista previa", exact=True).click()
     expect(p.get_by_label("Firma en la página 1")).not_to_be_checked()
     revisar(p)

@@ -307,9 +307,13 @@ def revisar(request, pk):
     paginas = (
         revision.zonas(completo, lista, nombres, anadidos, graficos) if "extraido" in d["extra"] else None
     )
+    tipos = Counter(g.nuevo_infotipo for g in lista)
     contexto = {
         "trabajo": t,
         "grupos": lista,
+        "tipos": sorted(((c, nombres.get(c, c), n) for c, n in tipos.items()), key=lambda t: t[1]),
+        # Lo que se acaba de usar sigue a la vista, también sin JavaScript.
+        "abierta": {"anadir_termino": "anadir", "anadir_zona": "zona"}.get(accion, ""),
         "graficos": [(g, NOMBRES_GRAFICOS.get(g.clase, g.clase)) for g in graficos],
         "nombres": sorted(nombres.items(), key=lambda n: n[1]),
         "partes": revision.partes(completo, lista, nombres),
