@@ -75,6 +75,7 @@ AVISOS = {
         "usarlo. En lo leído con OCR puede ser un falso aviso, por un texto parecido."
     ),
     "firmado": _("El documento original estaba firmado electrónicamente. El resultado ya no lleva la firma."),
+    "graficos_ocultos": _("Se han ocultado firmas del documento como zonas en negro."),
     "sustituto_pequeno": _(
         "Algún dato ocupaba tan poco espacio que su sustituto se ha escrito con una letra muy pequeña."
     ),

@@ -13,9 +13,10 @@ from motor.extraccion import Extraido, tachaduras
 from motor.formatos import FORMATOS
 from motor.redaccion import ZONA
 
-from . import consumo, tiempos
+from . import consumo, graficos, tiempos
 from .errores import ErrorProceso
 from .ficheros import procesar_fichero_texto
+from .formularios import OPCIONES_DE_SALIDA
 from .lectura import leer_escaneadas
 from .models import Contenido, Documento
 from .ofimatica import procesar_ofimatica
@@ -29,9 +30,7 @@ log = logging.getLogger(__name__)
 
 def opciones_de_salida(configuracion: dict) -> dict:
     """Las opciones elegidas, con el modo seguro forzado si la administración lo exige."""
-    salida = {"modo_seguro": False, "capa_texto": False, "conservar_codigos": False} | configuracion.get(
-        "salida", {}
-    )
+    salida = OPCIONES_DE_SALIDA | configuracion.get("salida", {})
     if configuracion["proceso"].get("modo_seguro") == "obligatorio":
         salida["modo_seguro"] = True
     return salida
@@ -71,6 +70,7 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
         # Ya revisado: se aplica lo decidido sin volver a leer ni a detectar. `preparar` da el mismo documento.
         extraido, hallazgos = Extraido(rev.extra["extraido"]), rev.hallazgos
         avisos, uso, descartados, dibujadas = list(rev.avisos), rev.uso, rev.descartados, rev.zonas
+        ocultos = rev.graficos
     else:
         extraido = Extraido(aislado("motor.extraccion:extraer", preparado, "documento_no_valido"))
         avanzar(10)
@@ -81,7 +81,8 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
             extraido.texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
         )
         avisos += avisos_deteccion
-        uso, descartados, dibujadas = consumo.de_uso(uso_deteccion, uso_vision), [], []
+        uso, descartados = consumo.de_uso(uso_deteccion, uso_vision), []
+        detectados = graficos.detectar(info, salida)
         if pide_revision(documento):
             return pendiente(
                 documento,
@@ -90,13 +91,16 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
                 avisos=avisos,
                 uso=uso,
                 extraido=vars(extraido),
+                graficos=detectados,
             )
+        dibujadas, ocultos = graficos.zonas(detectados), len(detectados)
     transformado = transformar(extraido.texto, hallazgos, trabajo, documento)
     try:
         lista = tachaduras(extraido, hallazgos, transformado.sustitutos)
     except ValueError:
         raise ErrorProceso("dato_sin_situar") from None
-    # Las zonas dibujadas al revisar: se elimina todo lo que hay debajo (`motor.redaccion.tachar`).
+    # Las zonas dibujadas al revisar y los gráficos que se ocultan: se elimina todo lo que hay debajo
+    # (`motor.redaccion.tachar`).
     lista += [{"zonas": [[*z, ZONA]], "sustituto": ""} for z in dibujadas]
     informe, resultado = aislado("motor.redaccion:tachar", preparado, "redaccion_fallo", tachaduras=lista)
     avisos += informe["avisos"]
@@ -141,6 +145,8 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
         verificar_pdf(comprobado, valores, sustitutos, trabajo, descartados, tipos)
     if info.get("firmado"):
         avisos.append("firmado")
+    if ocultos:
+        avisos.append("graficos_ocultos")
     return Salida(
         {Contenido.Tipo.RESULTADO: resultado},
         dict(Counter(h.infotipo for h in hallazgos)),
