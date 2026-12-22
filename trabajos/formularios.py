@@ -88,6 +88,8 @@ OPCIONES_DE_SALIDA = {
     "capa_texto": False,
     "conservar_codigos": False,
     "anonimizar_firmas": False,
+    "anonimizar_logos": False,
+    "anonimizar_sellos": False,
 }
 
 
@@ -116,12 +118,34 @@ class Salida(forms.Form):
     anonimizar_firmas = forms.BooleanField(
         label=_("Anonimizar las firmas"),
         required=False,
-        help_text=_("Tapa los recuadros visibles de las firmas electrónicas del documento."),
+        help_text=_(
+            "Tapa en negro los recuadros de las firmas electrónicas y las imágenes de firmas manuscritas."
+        ),
+    )
+    anonimizar_logos = forms.BooleanField(
+        label=_("Anonimizar los logos"),
+        required=False,
+        help_text=_("Tapa en negro los logotipos y escudos, salvo los permitidos por la administración."),
+    )
+    anonimizar_sellos = forms.BooleanField(
+        label=_("Anonimizar los sellos"),
+        required=False,
+        help_text=_("Tapa en negro los sellos de registro, de entrada o de empresa."),
     )
 
-    def __init__(self, *args, obligatorio: bool = False, **kw):
+    def __init__(self, *args, obligatorio: bool = False, vision: bool = True, **kw):
+        """`vision`: hay un modelo con visión para reconocer las imágenes de firmas, logos y sellos."""
         super().__init__(*args, **kw)
         self.obligatorio = obligatorio
+        if not vision:
+            sin_modelo = _("No disponible: la aplicación no tiene configurado el modelo con visión.")
+            for campo in ("anonimizar_logos", "anonimizar_sellos"):
+                self.fields[campo].disabled = True
+                self.fields[campo].help_text = sin_modelo
+            self.fields["anonimizar_firmas"].help_text = _(
+                "Tapa en negro los recuadros de las firmas electrónicas. Las imágenes de firmas manuscritas "
+                "no se reconocen: la aplicación no tiene configurado el modelo con visión."
+            )
         if obligatorio:
             campo = self.fields["modo_seguro"]
             campo.initial, campo.disabled = True, True
@@ -323,6 +347,8 @@ class ConfiguracionDocumento(ConRevision, QueOcultar, Salida):
         "capa_texto",
         "conservar_codigos",
         "anonimizar_firmas",
+        "anonimizar_logos",
+        "anonimizar_sellos",
         "revisar",
     )
 

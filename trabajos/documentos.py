@@ -81,8 +81,11 @@ def procesar_documento(documento: Documento, avanzar: Callable[[int], None]) -> 
             extraido.texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
         )
         avisos += avisos_deteccion
-        uso, descartados = consumo.de_uso(uso_deteccion, uso_vision), []
-        detectados = graficos.detectar(info, salida)
+        detectados, avisos_graficos, uso_graficos = graficos.detectar(
+            preparado, info, salida, configuracion, aislado
+        )
+        avisos += avisos_graficos
+        uso, descartados = consumo.de_uso(uso_deteccion, uso_vision, uso_graficos), []
         if pide_revision(documento):
             return pendiente(
                 documento,

@@ -1,10 +1,13 @@
 """Firmas, logos y sellos que se ocultan (#170)."""
 
+import base64
 import io
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pymupdf
 import pytest
 from ayuda_ldap import entrar
@@ -14,6 +17,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 from pyhanko.pdf_utils.generic import NumberObject
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
@@ -21,10 +25,13 @@ from pyhanko.sign import fields, signers
 
 from auditoria.models import Registro
 from motor.deteccion import Deteccion
+from motor.graficos import huella
 from motor.llm import Uso
 from motor.redaccion import preparar
+from parametros.models import LogoPermitido
+from parametros.valores import guardar
 from trabajos import modelo
-from trabajos.models import Contenido, Trabajo
+from trabajos.models import Consumo, Contenido, Trabajo
 from trabajos.tareas import procesar
 
 CAJA = (300, 100, 500, 160)  # del campo de firma, en puntos PDF: origen abajo a la izquierda
@@ -133,7 +140,7 @@ def test_con_la_opcion_se_tapa_la_firma(client, cola, firmante, giro):
     assert tapada(imagen)
     assert "graficos_ocultos" in d.avisos and "firmado" in d.avisos
     html = client.get(f"/trabajos/{t.pk}/").content.decode()
-    assert "Se han ocultado firmas del documento" in html
+    assert "Se han ocultado firmas, logos o sellos" in html
 
 
 def test_sin_la_opcion_queda_a_la_vista(client, cola, firmante):
@@ -199,3 +206,210 @@ def test_revision_con_navegador(web, cola, firmante, tmp_path):
     p.get_by_role("button", name="Vista previa", exact=True).click()
     expect(p.get_by_label("Firma en la página 1")).not_to_be_checked()
     revisar(p)
+
+
+# --- Imágenes clasificadas con el modelo con visión (fase 2)
+
+LOGO = (60, 60, 210, 135)  # cajas de las imágenes en la página, en puntos con origen arriba a la izquierda
+RUBRICA = (320, 600, 500, 680)
+
+
+def imagen_logo() -> Image.Image:
+    img = Image.new("RGB", (300, 150), "white")
+    d = ImageDraw.Draw(img)
+    d.ellipse((15, 15, 135, 135), fill="navy")
+    d.rectangle((165, 45, 285, 105), fill="orange")
+    return img
+
+
+def imagen_rubrica() -> Image.Image:
+    img = Image.new("RGB", (360, 160), "white")
+    ImageDraw.Draw(img).line([(20, 120), (90, 30), (150, 130), (230, 40), (340, 110)], fill="black", width=6)
+    return img
+
+
+def png(img: Image.Image) -> bytes:
+    b = io.BytesIO()
+    img.save(b, "PNG")
+    return b.getvalue()
+
+
+def con_imagenes() -> bytes:
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_image(pymupdf.Rect(LOGO), stream=png(imagen_logo()))
+    p.insert_text((72, 300), "Contrato de arrendamiento.", fontsize=11)
+    p.insert_image(pymupdf.Rect(RUBRICA), stream=png(imagen_rubrica()))
+    return doc.tobytes()
+
+
+def clase_de(cuerpo: dict) -> str:
+    """Lo que respondería el modelo: logo si hay naranja, firma si no."""
+    url = cuerpo["messages"][0]["content"][1]["image_url"]["url"]
+    img = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGB")
+    return "logo" if any(r > 200 and 100 < g < 200 and b < 80 for r, g, b in img.getdata()) else "firma"
+
+
+@pytest.fixture
+def vision(monkeypatch, settings):
+    """Un modelo con visión simulado. Devuelve las clases que ha respondido, en orden."""
+    settings.LITELLM_BASE_URL = "http://litellm.test/v1"
+    guardar("modelo", {"vision": "vision-1", "intentos": 1})
+    respuestas = []
+
+    def transporte(peticion):
+        cuerpo = json.loads(peticion.content)
+        if respuestas == ["fallo"]:
+            return httpx.Response(400)
+        clase = clase_de(cuerpo)
+        respuestas.append(clase)
+        contenido = json.dumps({"clase": clase})
+        uso = {"prompt_tokens": 500, "completion_tokens": 5}
+        return httpx.Response(200, json={"choices": [{"message": {"content": contenido}}], "usage": uso})
+
+    monkeypatch.setattr(
+        modelo,
+        "cliente",
+        lambda espera: httpx.Client(
+            base_url="http://litellm.test/v1/", transport=httpx.MockTransport(transporte)
+        ),
+    )
+    return respuestas
+
+
+def negro(imagen: pymupdf.Pixmap, caja) -> bool:
+    return imagen.pixel(int((caja[0] + caja[2]) / 2), int((caja[1] + caja[3]) / 2)) == (0, 0, 0)
+
+
+def procesado(client, cola, **opciones) -> tuple[Trabajo, str, pymupdf.Pixmap]:
+    t = enviar(client, con_imagenes(), **opciones)
+    procesar(cola.pop())
+    t.refresh_from_db()
+    assert t.estado == "terminado", t.documentos.get().error
+    return t, *resultado(t)
+
+
+def test_se_tapan_los_logos_y_las_firmas_de_imagen(client, cola, vision):
+    entrar(client, "usuario")
+    t, texto, imagen = procesado(client, cola, anonimizar_firmas=True, anonimizar_logos=True)
+    assert sorted(vision) == ["firma", "logo"]
+    assert negro(imagen, LOGO) and negro(imagen, RUBRICA)
+    assert "Contrato de" in texto
+    d = t.documentos.get()
+    assert "graficos_ocultos" in d.avisos and "graficos_sin_vision" not in d.avisos
+    assert Consumo.objects.get(documento=d.pk).llamadas == 2
+
+
+def test_solo_se_tapa_lo_elegido(client, cola, vision):
+    entrar(client, "usuario")
+    _t, _texto, imagen = procesado(client, cola, anonimizar_logos=True)
+    assert negro(imagen, LOGO) and not negro(imagen, RUBRICA)
+    _t, _texto, imagen = procesado(client, cola, anonimizar_sellos=True)
+    assert not negro(imagen, LOGO) and not negro(imagen, RUBRICA)
+
+
+def test_un_logo_permitido_no_se_tapa(client, cola, vision):
+    LogoPermitido.objects.create(nombre="Propio", huella=huella(imagen_logo()), miniatura=b"")
+    entrar(client, "usuario")
+    _t, _texto, imagen = procesado(client, cola, anonimizar_firmas=True, anonimizar_logos=True)
+    assert not negro(imagen, LOGO) and negro(imagen, RUBRICA)
+
+
+def test_si_el_modelo_falla_se_avisa_y_se_entrega(client, cola, vision):
+    vision.append("fallo")
+    entrar(client, "usuario")
+    t, _texto, imagen = procesado(client, cola, anonimizar_logos=True)
+    assert not negro(imagen, LOGO)
+    assert "graficos_fallo" in t.documentos.get().avisos
+
+
+def test_al_revisar_se_proponen_los_de_imagen(client, cola, vision):
+    entrar(client, "usuario")
+    t = enviar(client, con_imagenes(), anonimizar_firmas=True, anonimizar_logos=True, revisar=True)
+    procesar(cola.pop())
+    html = client.get(f"/trabajos/{t.pk}/revisar/").content.decode()
+    assert "Logo en la página 1" in html and "Firma en la página 1" in html
+    assert "Firmas, logos y sellos" in html
+
+
+def test_sin_modelo_con_vision_no_se_pueden_elegir_logos_ni_sellos(client, settings):
+    settings.LITELLM_BASE_URL = "http://litellm.test/v1"
+    guardar("modelo", {"vision": ""})
+    entrar(client, "usuario")
+    r = client.post(
+        "/documento/", {"ficheros": SimpleUploadedFile("f.pdf", con_imagenes(), "application/pdf")}
+    )
+    base = r["Location"].removesuffix("modo/")
+    client.post(f"{base}modo/", {"modo": "anonimizar:enmascarar:barra"})
+    html = client.get(f"{base}datos/").content.decode()
+    assert re.search(r'name="anonimizar_logos"[^>]*disabled', html)
+    assert re.search(r'name="anonimizar_sellos"[^>]*disabled', html)
+    assert not re.search(r'name="anonimizar_firmas"[^>]*disabled', html)
+    assert "no tiene configurado el modelo con visión" in html
+
+
+def test_sin_modelo_con_vision_las_firmas_electronicas_si(client, cola, firmante):
+    entrar(client, "usuario")
+    t = enviar(client, firmado(firmante), anonimizar_firmas=True)
+    procesar(cola.pop())
+    t.refresh_from_db()
+    assert {"graficos_ocultos", "graficos_sin_vision"} <= set(t.documentos.get().avisos)
+
+
+# --- Logos permitidos
+
+
+def test_logos_permitidos(client):
+    entrar(client, "admin")
+    assert client.get("/administracion/logos-permitidos/").status_code == 200
+    fichero = SimpleUploadedFile("logo.png", png(imagen_logo()), "image/png")
+    r = client.post("/administracion/logos-permitidos/", {"nombre": "  Ayuntamiento  ", "imagen": fichero})
+    assert r.status_code == 302
+    logo = LogoPermitido.objects.get()
+    assert logo.nombre == "Ayuntamiento" and logo.huella == huella(imagen_logo())
+    assert bytes(logo.miniatura).startswith(b"\x89PNG")
+    html = client.get("/administracion/logos-permitidos/").content.decode()
+    assert "Ayuntamiento" in html and 'src="data:image/png;base64,' in html
+    assert Registro.objects.filter(
+        operacion="cambiar_configuracion", detalle__parametros=["logos_permitidos"]
+    )
+    client.post("/administracion/logos-permitidos/", {"quitar": str(logo.pk)})
+    assert not LogoPermitido.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("datos", "mensaje"),
+    [
+        ({"nombre": "", "imagen": ("a.png", b"")}, "Escribe un nombre"),
+        ({"nombre": "Uno"}, "Elige una imagen"),
+        ({"nombre": "Uno", "imagen": ("a.gif", b"GIF89a....")}, "No se puede leer la imagen"),
+    ],
+)
+def test_logo_permitido_no_valido(client, datos, mensaje):
+    entrar(client, "admin")
+    if "imagen" in datos:
+        nombre, contenido = datos["imagen"]
+        datos = datos | {"imagen": SimpleUploadedFile(nombre, contenido or png(imagen_logo()), "image/png")}
+    r = client.post("/administracion/logos-permitidos/", datos, follow=True)
+    assert mensaje in r.content.decode() and not LogoPermitido.objects.exists()
+
+
+def test_logos_permitidos_solo_administracion(client):
+    entrar(client, "usuario")
+    assert client.get("/administracion/logos-permitidos/").status_code == 403
+
+
+def test_logos_permitidos_con_navegador(web, tmp_path):
+    p = web
+    fichero = tmp_path / "logo.png"
+    fichero.write_bytes(png(imagen_logo()))
+    entrar_en(p, "admin")
+    p.ir("/administracion/logos-permitidos/")
+    revisar(p)
+    p.get_by_label("Nombre").fill("Ayuntamiento")
+    p.get_by_label("Imagen").set_input_files(fichero)
+    p.get_by_role("button", name="Añadir el logo").click()
+    expect(p.get_by_text("Se ha añadido el logo.")).to_be_visible()
+    revisar(p)
+    p.get_by_role("button", name="Quitar Ayuntamiento").click()
+    expect(p.get_by_text("No hay ningún logo permitido")).to_be_visible()

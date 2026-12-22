@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% load i18n %}
+{% block titulo %}{% translate "Logos permitidos" %} · {% translate "Configuración" %}{% endblock %}
+{% block contenido %}
+<div class="dos-columnas">
+  {% include "lateral.html" %}
+  <div>
+    <h1>{% translate "Logos permitidos" %}</h1>
+    <p>{% translate "Los logos que no se ocultan aunque se elija «Anonimizar los logos», como el de tu organización. Cada logo detectado en un documento se compara con estos por su aspecto: se reconoce aunque cambie de tamaño o de calidad, pero no si cambia de color o de forma. Sube cada versión que uses." %}</p>
+    <h2 id="titulo-lista">{% translate "Lista" %}</h2>
+    {% if logos %}
+    <ul class="logos-permitidos" aria-labelledby="titulo-lista">{% for logo, url in logos %}
+      <li>
+        <img src="{{ url }}" alt="">
+        <span>{{ logo.nombre }}</span>
+        <form method="post">{% csrf_token %}<button class="peligro" name="quitar" value="{{ logo.pk }}">{% translate "Quitar" %}<span class="oculto"> {{ logo.nombre }}</span></button></form>
+      </li>
+    {% endfor %}</ul>
+    {% else %}
+    <p>{% translate "No hay ningún logo permitido: se ocultan todos los logos." %}</p>
+    {% endif %}
+    <h2>{% translate "Añadir un logo" %}</h2>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <div class="campo">
+        <label for="nombre">{% translate "Nombre" %}</label>
+        <input type="text" id="nombre" name="nombre" maxlength="100" required>
+      </div>
+      <div class="campo">
+        <label for="imagen">{% translate "Imagen" %}</label>
+        <p class="ayuda" id="ayuda-imagen">{% translate "PNG, JPEG o WebP, de hasta 2 MB, recortada al logo, sin márgenes." %}</p>
+        <input type="file" id="imagen" name="imagen" accept="image/png,image/jpeg,image/webp" aria-describedby="ayuda-imagen" required>
+      </div>
+      <div class="acciones"><button>{% translate "Añadir el logo" %}</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

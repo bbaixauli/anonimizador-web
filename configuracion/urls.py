@@ -26,6 +26,7 @@ urlpatterns = [
     path("acceso/oidc/vuelta/", usuarios.vuelta_oidc, name="acceso_oidc_vuelta"),
     path("acceso/oidc/cierre/", usuarios.cierre_oidc, name="acceso_oidc_cierre"),
     path("administracion/configuracion/", parametros.seccion, name="configuracion"),
+    path("administracion/logos-permitidos/", parametros.logos_permitidos, name="logos_permitidos"),
     path("administracion/configuracion/<str:nombre>/", parametros.seccion, name="configuracion"),
     path("administracion/conexion/<str:servicio>/", parametros.conexion, name="conexion"),
     path("administracion/entorno/", parametros.entorno, name="entorno"),
