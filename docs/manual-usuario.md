@@ -46,7 +46,7 @@ Formas de ocultar los datos:
      - los logos: logotipos y escudos, salvo los que la administración haya permitido, como el de tu organización;
      - los sellos: de registro, de entrada o de empresa.
 
-     Las imágenes las reconoce el modelo con visión: si la aplicación no lo tiene, solo se tapan las firmas electrónicas. Comprueba el resultado, porque el modelo puede equivocarse.
+     Las imágenes las reconoce el modelo con visión: si la aplicación no lo tiene, solo se tapan las firmas electrónicas. En una página escaneada, el modelo indica dónde están de forma aproximada: el recuadro se ajusta a los trazos y se amplía con un margen, así que puede tapar algo de lo que hay alrededor. Comprueba el resultado, porque el modelo puede equivocarse; si pides revisar lo detectado, podrás desmarcar los que no deban ocultarse.
 5. Cuando termine, descarga el resultado: `documento-001-anonimizado.pdf` (o `-pseudonimizado`).
 
 Las páginas escaneadas se leen con reconocimiento de texto. Si alguna se lee con poca confianza, el resultado lo avisa: revísala con especial cuidado.

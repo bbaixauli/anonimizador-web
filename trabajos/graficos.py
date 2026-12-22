@@ -6,7 +6,11 @@ se tapa con negro. Si el trabajo pide revisión, se proponen marcados y su propi
 - Las firmas electrónicas visibles se conocen sin modelo: son los recuadros de los campos de firma
   (`motor.redaccion.preparar`).
 - Las imágenes incrustadas se clasifican con el modelo con visión (`motor.graficos`), una vez cada imagen
-  distinta. Un logo parecido a uno de los permitidos (`parametros.models.LogoPermitido`) no se oculta.
+  distinta.
+- En las páginas escaneadas, el modelo da cajas aproximadas, que se ajustan a la tinta y se amplían con un
+  margen: es preferible tapar algo de más.
+
+Un logo parecido a uno de los permitidos (`parametros.models.LogoPermitido`) no se oculta.
 
 Cada gráfico es `{"clase": ..., "pagina": n, "caja": [x0, y0, x1, y1]}`, con la caja en la página sin girar, como
 las coordenadas de `motor.extraccion`.
@@ -69,27 +73,48 @@ def detectar(
         avisos.append("graficos_omitidos")
     # Lo que ya está dentro de un recuadro de firma se oculta con él.
     imagenes = [i for i in imagenes if not all(_dentro(c, firmas) for c in i["cajas"])]
-    if not imagenes:
-        return graficos, avisos, uso
+    escaneadas = resumen["escaneadas"]
+    if len(escaneadas) > motor.MAXIMO_PAGINAS:
+        avisos.append("graficos_omitidos")
+        escaneadas = escaneadas[: motor.MAXIMO_PAGINAS]
+    if not imagenes and not escaneadas:
+        return graficos, list(dict.fromkeys(avisos)), uso
     permitidos = permitidas() if LOGO in clases else []
     p = configuracion["modelo"]
     cliente = modelo.cliente(p["espera"])
     try:
         lector = modelo.modelo(cliente, "vision", p["vision"], p, p.get("adicionales_vision"))
         for imagen in imagenes:
-            try:
-                clase = motor.clasificar(lector, imagen["imagen"], uso)
-            except ErrorLLM as e:
-                log.warning("falla el modelo con visión al clasificar una imagen: %s", e)
-                avisos.append("graficos_fallo")
-                break
+            clase = motor.clasificar(lector, imagen["imagen"], uso)
             if clase == LOGO and motor.parecida(imagen["huella"], permitidos):
                 continue
             if clase in clases:
                 graficos += [{"clase": clase, "pagina": c[0], "caja": c[1:]} for c in imagen["cajas"]]
+        for n in escaneadas:
+            graficos += _en_escaneada(datos, n, clases, permitidos, lector, uso, aislado)
+    except ErrorLLM as e:
+        # Lo encontrado hasta el fallo se oculta; el resto queda para quien revisa el resultado.
+        log.warning("falla el modelo con visión al buscar firmas, logos o sellos: %s", e)
+        avisos.append("graficos_fallo")
     finally:
         cliente.close()
-    return graficos, avisos, uso
+    return graficos, list(dict.fromkeys(avisos)), uso
+
+
+def _en_escaneada(datos, n, clases, permitidos, lector, uso, aislado) -> list[dict]:
+    """En una página escaneada, el modelo da cajas aproximadas, que se ajustan a la tinta con margen."""
+    imagen = aislado("motor.graficos:pagina", datos, "documento_no_valido", pagina=n)["imagen"]
+    elegidos = [(clase, caja) for clase, caja in motor.localizar(lector, imagen, uso) if clase in clases]
+    if not elegidos:
+        return []
+    cajas = [caja for _clase, caja in elegidos]
+    ajustadas = aislado("motor.graficos:ajustar", datos, "documento_no_valido", pagina=n, cajas=cajas)
+    salida = []
+    for (clase, _caja), a in zip(elegidos, ajustadas, strict=True):
+        if a is None or (clase == LOGO and motor.parecida(a["huella"], permitidos)):
+            continue
+        salida.append({"clase": clase, "pagina": n, "caja": a["caja"]})
+    return salida
 
 
 def permitidas() -> list[str]:
