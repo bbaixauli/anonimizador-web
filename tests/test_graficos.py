@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import re
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
@@ -25,7 +26,7 @@ from pyhanko.sign import fields, signers
 
 from auditoria.models import Registro
 from motor.deteccion import Deteccion
-from motor.graficos import huella
+from motor.graficos import LOCALIZAR, huella
 from motor.llm import Uso
 from motor.redaccion import preparar
 from parametros.models import LogoPermitido
@@ -36,6 +37,7 @@ from trabajos.tareas import procesar
 
 CAJA = (300, 100, 500, 160)  # del campo de firma, en puntos PDF: origen abajo a la izquierda
 FIRMANTE = "Ana Pérez - 12345678Z"
+con_tesseract = pytest.mark.skipif(not shutil.which("tesseract"), reason="sin Tesseract")
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("ldap_de_prueba")]
 
 
@@ -261,9 +263,13 @@ def vision(monkeypatch, settings):
         cuerpo = json.loads(peticion.content)
         if respuestas == ["fallo"]:
             return httpx.Response(400)
-        clase = clase_de(cuerpo)
-        respuestas.append(clase)
-        contenido = json.dumps({"clase": clase})
+        if cuerpo["messages"][0]["content"][0]["text"] == LOCALIZAR:
+            respuestas.append("pagina")
+            contenido = json.dumps({"elementos": [{"clase": "firma", "caja": RUBRICA_ESCANEADA}]})
+        else:
+            clase = clase_de(cuerpo)
+            respuestas.append(clase)
+            contenido = json.dumps({"clase": clase})
         uso = {"prompt_tokens": 500, "completion_tokens": 5}
         return httpx.Response(200, json={"choices": [{"message": {"content": contenido}}], "usage": uso})
 
@@ -321,6 +327,47 @@ def test_si_el_modelo_falla_se_avisa_y_se_entrega(client, cola, vision):
     t, _texto, imagen = procesado(client, cola, anonimizar_logos=True)
     assert not negro(imagen, LOGO)
     assert "graficos_fallo" in t.documentos.get().avisos
+
+
+# La rúbrica de la página escaneada, en puntos, y lo que responde el modelo: solo su centro, en milésimas.
+TRAZO = (300, 620, 480, 700)
+RUBRICA_ESCANEADA = [
+    (300 + 40) / 595 * 1000,
+    (620 + 15) / 842 * 1000,
+    (480 - 40) / 595 * 1000,
+    (700 - 15) / 842 * 1000,
+]
+
+
+def escaneado() -> bytes:
+    escala = 150 / 72
+    img = Image.new("RGB", (int(595 * escala), int(842 * escala)), "white")
+    d = ImageDraw.Draw(img)
+    d.text((72 * escala, 100 * escala), "Contrato de arrendamiento", fill="black", font_size=int(14 * escala))
+    x0, y0, x1, y1 = (v * escala for v in TRAZO)
+    d.line([(x0, y1 - 10), ((x0 + x1) / 2, y0), (x1, y1 - 20), (x1, y0 + 10)], fill="black", width=6)
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_image(p.rect, stream=png(img))
+    return doc.tobytes()
+
+
+@con_tesseract
+def test_en_una_pagina_escaneada_se_tapa_con_margen(client, cola, vision):
+    guardar("lectura", {"vision": "desactivado"})
+    entrar(client, "usuario")
+    t = enviar(client, escaneado(), anonimizar_firmas=True)
+    procesar(cola.pop())
+    t.refresh_from_db()
+    d = t.documentos.get()
+    assert t.estado == "terminado", d.error
+    assert vision == ["pagina"]
+    _texto, imagen = resultado(t)
+    x0, y0, x1, y1 = TRAZO
+    # Toda la rúbrica, aunque el modelo solo diera su centro.
+    for x, y in [(x0 + 2, y1 - 6), ((x0 + x1) / 2, y0 + 2), (x1 - 2, y0 + 6), (x1 - 2, y1 - 10)]:
+        assert imagen.pixel(int(x), int(y)) == (0, 0, 0), (x, y)
+    assert "graficos_ocultos" in d.avisos
 
 
 def test_al_revisar_se_proponen_los_de_imagen(client, cola, vision):
