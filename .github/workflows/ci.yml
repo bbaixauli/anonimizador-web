@@ -61,7 +61,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv export --locked --all-groups --no-emit-project --output-file requisitos.txt --quiet
-      - run: uvx pip-audit --requirement requisitos.txt --require-hashes --disable-pip
+      # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow ImageMath, que la aplicación no usa, y sin versión
+      # corregida todavía. Quitar la excepción cuando la haya (#176).
+      - run: uvx pip-audit --requirement requisitos.txt --require-hashes --disable-pip --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   contenedores:
     name: Arranque con Docker Compose
