@@ -30,7 +30,7 @@ Las páginas de la administración están en «Administración», en el menú pr
 | Sección | Qué se decide |
 | --- | --- |
 | Modelo de lenguaje | El modelo de detección y, si lo hay, el modelo con visión, elegidos de la lista que ofrece LiteLLM. Parámetros adicionales de cada uno, en JSON, por ejemplo para quitar el razonamiento (ver «Elección del modelo» en `despliegue.md`). Tiempo de espera, reintentos, peticiones simultáneas por documento y en toda la instalación (ver «Capacidad» en `despliegue.md`), y tamaño de los fragmentos. «Comprobar la conexión» avisa si el modelo razona y propone cómo quitarlo |
-| Lectura de escaneados | Si se usa el modelo con visión para leer las páginas escaneadas |
+| Lectura de escaneados | Si se usa el modelo con visión para leer las páginas escaneadas. El modelo con visión también reconoce firmas manuscritas, logos y sellos en las imágenes, si quien envía el trabajo lo pide: sin él, «Anonimizar los logos» y «Anonimizar los sellos» no se pueden elegir |
 | Documentos | Tamaño, páginas y caracteres máximos, y documentos por lote. «Probar el antivirus» comprueba que responde y que detecta el fichero de prueba estándar (EICAR). Si se suben los límites, quien administra el servidor debe subir también `PETICION_MAXIMA` (ver `despliegue.md`) |
 | Proceso | Confianza mínima de las reglas, memoria y tiempo máximos para leer cada documento, documentos de lote de cada persona en la cola a la vez, si el modo seguro es opcional u obligatorio, qué se hace si la verificación vuelve a encontrar datos detectados (entregar el resultado con un aviso y la lista de esos datos, la opción por defecto, o no entregarlo), y si la revisión de lo detectado está desactivada, es opcional o es obligatoria |
 | Retención | Cuánto se conservan los resultados, los trabajos sin enviar, los pendientes de revisión, las tablas de correspondencias y la auditoría. «Probar el almacenamiento» comprueba el almacenamiento de objetos, si se usa: que no conserva lo borrado y que se puede guardar, leer y borrar |
@@ -58,6 +58,7 @@ Lo que se crea en «Configuración» está disponible para todas las personas:
 - **Tipos de dato:** por ejemplo, números de expediente o referencias propias de la organización. Hay plantillas para los habituales en la Administración. Se pueden probar con un texto de ejemplo antes de guardarlos.
 - **Listas de excepciones:** términos que no se ocultan nunca, como los nombres de los organismos o los cargos públicos. Se pueden importar desde un fichero de texto o CSV.
 - **Perfiles:** configuraciones habituales, como «Resoluciones para publicar».
+- **Logos permitidos:** los logos que no se ocultan aunque se elija «Anonimizar los logos», como el de la propia organización. Sube cada versión que uses, recortada al logo, en PNG, JPEG o WebP. Solo se guardan una miniatura y una huella de su aspecto: se reconoce aunque cambie de tamaño o de calidad, no si cambia de color o de forma.
 
 Cada persona puede además tener los suyos en «Mis ajustes».
 

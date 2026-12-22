@@ -1,3 +1,5 @@
+import base64
+
 from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
 from django.core.exceptions import ValidationError
@@ -17,7 +19,7 @@ from usuarios.roles import Permiso
 from . import entorno as configurado
 from . import imagenes
 from .comprobaciones import COMPROBACIONES, Atencion, comprobar
-from .models import Imagen
+from .models import Imagen, LogoPermitido
 from .navegacion import lateral
 from .secciones import SECCIONES
 from .valores import guardar, leer
@@ -175,3 +177,36 @@ def entorno(request):
             "lateral": lateral(request, True),
         },
     )
+
+
+@administrador
+@require_http_methods(["GET", "HEAD", "POST"])
+def logos_permitidos(request):
+    """Logos que no se ocultan aunque se pida anonimizar los logos (#170)."""
+    if request.method == "POST":
+        if pk := request.POST.get("quitar"):
+            if LogoPermitido.objects.filter(pk=pk if pk.isdigit() else 0).delete()[0]:
+                messages.success(request, _("Se ha quitado el logo."))
+        else:
+            nombre = " ".join(request.POST.get("nombre", "").split())[:100]
+            fichero = request.FILES.get("imagen")
+            try:
+                if not nombre:
+                    raise ValidationError(_("Escribe un nombre para reconocer el logo."))
+                if fichero is None:
+                    raise ValidationError(_("Elige una imagen."))
+                if fichero.size > imagenes.MAXIMO_LOGO:
+                    raise ValidationError(_("La imagen ocupa más de 2 MB."))
+                huella, miniatura = imagenes.logo_permitido(fichero.read())
+            except ValidationError as e:
+                messages.error(request, e.messages[0])
+                return redirect("logos_permitidos")
+            LogoPermitido.objects.create(nombre=nombre, huella=huella, miniatura=miniatura, por=request.user)
+            messages.success(request, _("Se ha añadido el logo."))
+        registrar(Operacion.CAMBIAR_CONFIGURACION, request=request, parametros=["logos_permitidos"])
+        return redirect("logos_permitidos")
+    logos = [
+        (logo, "data:image/png;base64," + base64.b64encode(logo.miniatura).decode())
+        for logo in LogoPermitido.objects.all()
+    ]
+    return render(request, "parametros/logos.html", {"logos": logos, "lateral": lateral(request, True)})

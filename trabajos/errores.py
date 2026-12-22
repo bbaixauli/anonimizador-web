@@ -75,7 +75,19 @@ AVISOS = {
         "usarlo. En lo leído con OCR puede ser un falso aviso, por un texto parecido."
     ),
     "firmado": _("El documento original estaba firmado electrónicamente. El resultado ya no lleva la firma."),
-    "graficos_ocultos": _("Se han ocultado firmas del documento como zonas en negro."),
+    "graficos_ocultos": _("Se han ocultado firmas, logos o sellos del documento como zonas en negro."),
+    "graficos_sin_vision": _(
+        "No se han buscado firmas manuscritas, logos ni sellos en las imágenes: la aplicación no tiene "
+        "configurado el modelo con visión. Revísalas tú."
+    ),
+    "graficos_fallo": _(
+        "El modelo con visión ha fallado y no se han revisado todas las imágenes en busca de firmas, logos o "
+        "sellos. Revisa el resultado con atención."
+    ),
+    "graficos_omitidos": _(
+        "El documento tiene demasiadas imágenes distintas: solo se han revisado las primeras en busca de firmas, "
+        "logos o sellos. Revisa el resultado con atención."
+    ),
     "sustituto_pequeno": _(
         "Algún dato ocupaba tan poco espacio que su sustituto se ha escrito con una letra muy pequeña."
     ),

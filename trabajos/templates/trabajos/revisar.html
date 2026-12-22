@@ -44,10 +44,10 @@
 {% endif %}
 
 {% if graficos %}
-<h2 id="titulo-graficos">{% translate "Firmas" %}</h2>
+<h2 id="titulo-graficos">{% translate "Firmas, logos y sellos" %}</h2>
 <fieldset class="dato-revision">
-  <legend>{% blocktranslate count n=graficos|length %}{{ n }} detectada{% plural %}{{ n }} detectadas{% endblocktranslate %}</legend>
-  <p class="ayuda">{% translate "Marcada: se oculta todo lo que hay en su recuadro. Desmarca las que deban quedar a la vista." %}</p>
+  <legend>{% blocktranslate count n=graficos|length %}{{ n }} detectado{% plural %}{{ n }} detectados{% endblocktranslate %}</legend>
+  <p class="ayuda">{% translate "Marcado: se oculta todo lo que hay en su recuadro. Desmarca los que deban quedar a la vista." %}</p>
   <ul class="apariciones">{% for g, nombre in graficos %}
     <li><input type="hidden" name="grafico-presente-{{ g.indice }}" value="1"><input type="checkbox" id="grafico-{{ g.indice }}" name="grafico-{{ g.indice }}" value="1"{% if g.oculta %} checked{% endif %}> <label for="grafico-{{ g.indice }}">{% blocktranslate with n=g.pagina|add:1 %}{{ nombre }} en la página {{ n }}{% endblocktranslate %}</label></li>
   {% endfor %}</ul>

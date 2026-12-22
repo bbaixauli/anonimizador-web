@@ -108,3 +108,35 @@ def _atributo(nombre: str, valor: str) -> bool:
     if q.namespace is not None or q.localname not in ATRIBUTOS:
         return False
     return not PELIGROSO.search(valor)
+
+
+# --- Logos permitidos (#170)
+
+MAXIMO_LOGO = 2 * 1024 * 1024
+MINIATURA = 160
+
+
+def logo_permitido(datos: bytes) -> tuple[str, bytes]:
+    """La huella perceptiva y una miniatura en PNG de un logo en PNG, JPEG o WebP."""
+    from motor.graficos import huella
+
+    if len(datos) > MAXIMO_LOGO:
+        raise ValidationError(_("La imagen ocupa más de 2 MB."))
+    try:
+        with Image.open(io.BytesIO(datos)) as img:
+            if img.format not in ("PNG", "JPEG", "WEBP"):
+                raise ValidationError(_("La imagen debe estar en formato PNG, JPEG o WebP."))
+            if max(img.size) > LADO_MAXIMO:
+                raise ValidationError(
+                    _("La imagen mide más de %(lado)s píxeles de lado.") % {"lado": LADO_MAXIMO}
+                )
+            img.load()
+            h = huella(img)
+            img.thumbnail((MINIATURA, MINIATURA))
+            if img.mode not in ("RGB", "RGBA", "L", "LA"):
+                img = img.convert("RGBA")
+            b = io.BytesIO()
+            img.save(b, "PNG", optimize=True)
+    except (OSError, ValueError, Image.DecompressionBombError) as e:
+        raise ValidationError(_("No se puede leer la imagen.")) from e
+    return h, b.getvalue()

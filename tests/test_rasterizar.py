@@ -89,6 +89,8 @@ def test_salida_opcional():
         "capa_texto": False,
         "conservar_codigos": False,
         "anonimizar_firmas": False,
+        "anonimizar_logos": False,
+        "anonimizar_sellos": False,
     }
     f = Salida({"modo_seguro": "on", "capa_texto": "on"})
     assert f.is_valid() and f.cleaned_data["modo_seguro"] and f.cleaned_data["capa_texto"]

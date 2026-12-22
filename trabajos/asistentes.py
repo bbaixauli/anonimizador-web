@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.http import Http404
@@ -254,7 +255,8 @@ class AsistenteDocumento(AsistenteTrabajo):
     def opciones(self, paso, anteriores) -> dict:
         proceso = leer("proceso")
         revision = proceso.revision if self.tipo == Trabajo.Tipo.DOCUMENTO else "desactivada"
-        return {"obligatorio": proceso.modo_seguro == "obligatorio", "revision": revision}
+        vision = bool(leer("modelo").vision) and bool(settings.LITELLM_BASE_URL)
+        return {"obligatorio": proceso.modo_seguro == "obligatorio", "revision": revision, "vision": vision}
 
     def ficheros(self, *datos) -> Ficheros:
         subidos = self.subidos()
