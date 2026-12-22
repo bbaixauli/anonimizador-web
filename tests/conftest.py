@@ -20,6 +20,20 @@ def certificado(tmp_path_factory):
     return str(ruta)
 
 
+CUENTA_PRUEBA = "anonimizador_app_prueba"
+
+
+@pytest.fixture(autouse=True)
+def cuenta_de_prueba(monkeypatch):
+    """`permisos_bd` usa otra cuenta de base de datos. Las cuentas son de todo el servidor PostgreSQL, que en local es
+    el mismo de la aplicación de Docker Compose: con la de verdad, cambiaría su contraseña y la dejaría sin acceso
+    (#179)."""
+    from nucleo.management.commands import permisos_bd
+
+    monkeypatch.setattr(permisos_bd, "CUENTA", CUENTA_PRUEBA)
+    return CUENTA_PRUEBA
+
+
 @pytest.fixture(autouse=True)
 def comprobar_al_momento(monkeypatch):
     """La comprobación de los ficheros subidos se ejecuta al confirmar la transacción, sin Celery."""

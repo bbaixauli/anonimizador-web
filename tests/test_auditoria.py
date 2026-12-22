@@ -85,12 +85,13 @@ def test_no_admite_contenido(detalle):
 
 
 @pytest.mark.django_db
-def test_la_cuenta_de_la_aplicacion_solo_puede_insertar_y_consultar(monkeypatch):
+def test_la_cuenta_de_la_aplicacion_solo_puede_insertar_y_consultar(monkeypatch, cuenta_de_prueba):
+    # Con otra cuenta (ver `cuenta_de_prueba`). La transacción de la prueba se deshace: también la cuenta.
     monkeypatch.setenv("POSTGRES_CLAVE_APP", "con 'comillas'")
     call_command("permisos_bd", verbosity=0)
     call_command("permisos_bd", verbosity=0)  # se repite en cada despliegue
     with connection.cursor() as c:
-        c.execute("SET LOCAL ROLE anonimizador_app")
+        c.execute(f"SET LOCAL ROLE {cuenta_de_prueba}")
         registrar(Operacion.ENTRAR, usuario="ana")
         assert Registro.objects.count() == 1
         for orden in (
@@ -99,7 +100,7 @@ def test_la_cuenta_de_la_aplicacion_solo_puede_insertar_y_consultar(monkeypatch)
             "TRUNCATE auditoria_registro",
             "DROP TABLE auditoria_registro",
             "ALTER TABLE auditoria_registro DISABLE TRIGGER ALL",
-            "GRANT ALL ON auditoria_registro TO anonimizador_app",
+            f"GRANT ALL ON auditoria_registro TO {cuenta_de_prueba}",
             "DELETE FROM django_migrations",
             "CREATE TABLE otra (x int)",
         ):
@@ -171,7 +172,7 @@ def test_filtro_de_los_logs(mensaje, esperado):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_prepara_la_base_de_datos_de_keycloak(monkeypatch):
+def test_prepara_la_base_de_datos_de_keycloak(monkeypatch, cuenta_de_prueba):
     from nucleo.management.commands import permisos_bd
 
     monkeypatch.setattr(permisos_bd, "KEYCLOAK", "keycloak_prueba")
@@ -191,3 +192,29 @@ def test_prepara_la_base_de_datos_de_keycloak(monkeypatch):
         with connection.cursor() as c:
             c.execute("DROP DATABASE IF EXISTS keycloak_prueba")
             c.execute("DROP ROLE IF EXISTS keycloak_prueba")
+            # Esta prueba confirma sus cambios: la cuenta de la aplicación de prueba se borra con sus permisos.
+            c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [cuenta_de_prueba])
+            if c.fetchone():
+                c.execute(f"DROP OWNED BY {cuenta_de_prueba}")
+                c.execute(f"DROP ROLE {cuenta_de_prueba}")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_las_pruebas_no_tocan_la_cuenta_de_la_aplicacion(monkeypatch):
+    """La contraseña de `anonimizador_app` del PostgreSQL local, que puede ser el de Docker Compose, no cambia (#179)."""
+    from nucleo.management.commands import permisos_bd
+
+    def huella():
+        with connection.cursor() as c:
+            c.execute("SELECT rolpassword FROM pg_authid WHERE rolname = 'anonimizador_app'")
+            return c.fetchone()
+
+    antes = huella()
+    monkeypatch.setenv("POSTGRES_CLAVE_APP", "otra")
+    try:
+        call_command("permisos_bd", verbosity=0)
+        assert permisos_bd.CUENTA != "anonimizador_app" and huella() == antes
+    finally:
+        with connection.cursor() as c:
+            c.execute(f"DROP OWNED BY {permisos_bd.CUENTA}")
+            c.execute(f"DROP ROLE {permisos_bd.CUENTA}")
