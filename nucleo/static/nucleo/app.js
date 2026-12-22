@@ -229,8 +229,13 @@
     }
   });
 
-  // Una zona dibujada con el ratón rellena los campos de la zona y se añade.
+  // Una zona dibujada con el ratón rellena los campos de la zona y se añade. Con la herramienta «Zona en
+  // negro»; sin JavaScript no hay herramientas.
   var dibujo = null;
+  function herramienta() {
+    var vista = document.querySelector(".revision-vista");
+    return vista ? vista.dataset.herramienta : "zona";
+  }
   function fraccion(svg, e) {
     var r = svg.getBoundingClientRect();
     return {
@@ -243,7 +248,7 @@
   }
   document.addEventListener("pointerdown", function (e) {
     var svg = e.target.closest && e.target.closest("svg[data-pagina]");
-    if (!svg || e.button !== 0 || !document.getElementById("anadir-zona")) {
+    if (!svg || e.button !== 0 || !document.getElementById("anadir-zona") || herramienta() !== "zona") {
       return;
     }
     e.preventDefault();
@@ -251,7 +256,7 @@
     var rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     rect.setAttribute("class", "zona-nueva");
     svg.appendChild(rect);
-    dibujo = {svg: svg, rect: rect, inicio: fraccion(svg, e), objetivo: e.target};
+    dibujo = {svg: svg, rect: rect, inicio: fraccion(svg, e)};
   });
   document.addEventListener("pointermove", function (e) {
     if (!dibujo) {
@@ -272,8 +277,7 @@
     dibujo = null;
     var c = caja(d.inicio, fraccion(d.svg, e));
     if (c.w < 0.005 || c.h < 0.005) {
-      d.rect.remove();
-      mostrarMarca(d.objetivo); // un clic, no una zona
+      d.rect.remove(); // un clic, no una zona
       return;
     }
     var valores = {pagina: d.svg.dataset.pagina, x: c.x, y: c.y, ancho: c.w, alto: c.h};
@@ -339,6 +343,9 @@
       });
       if (enfocar) {
         pestana.focus();
+      }
+      if (revision.ventana) {
+        revision.ventana.cerrar(false);
       }
       revision.estado.pestana = pestana.id;
       revision.guardar();
@@ -586,28 +593,239 @@
     };
   }
 
-  // Un clic en una marca, en la página o en el texto, abre su dato en la lista.
-  function mostrarMarca(objetivo) {
-    if (!revision || !objetivo || !objetivo.closest) {
+  // Herramientas sobre el resultado (#171): «Seleccionar», por defecto, o «Zona en negro» para dibujar.
+  function prepararHerramientas() {
+    var grupo = document.querySelector(".herramientas");
+    if (!grupo) {
       return;
     }
-    var marca = objetivo.closest("[data-clave], [data-grafico]");
-    if (!marca || marca.tagName.toLowerCase() === "li") {
-      return;
+    var vista = grupo.closest(".revision-vista");
+    var guardada = document.getElementById("herramienta-" + revision.estado.herramienta);
+    if (guardada) {
+      guardada.checked = true;
     }
-    if (marca.dataset.clave && revision.abrir) {
-      revision.abrir(marca.dataset.clave);
-    } else if (marca.dataset.grafico !== undefined) {
-      document.getElementById("bloque-graficos").open = true;
-      document.getElementById("grafico-" + marca.dataset.grafico).focus();
-    }
+    grupo.hidden = false;
+    vista.dataset.herramienta = grupo.querySelector("input:checked").value;
+    grupo.addEventListener("change", function (e) {
+      vista.dataset.herramienta = e.target.value;
+      revision.estado.herramienta = e.target.value;
+      revision.guardar();
+      if (revision.ventana) {
+        revision.ventana.cerrar(false);
+      }
+    });
   }
-  document.addEventListener("click", function (e) {
-    var previa = document.getElementById("previa");
-    if (previa && previa.contains(e.target) && window.getSelection().isCollapsed) {
-      mostrarMarca(e.target);
+
+  // Ventana de una marca (#171): al pinchar un dato en la página o en el texto, lo que se sabe de él y los
+  // botones para decidir, que cambian los mismos campos del formulario que la lista.
+  function prepararVentana(form) {
+    var v = document.getElementById("ventana-marca");
+    if (!v) {
+      return;
     }
-  });
+    var vista = v.parentNode;
+    var titulo = document.getElementById("ventana-titulo");
+    var estado = v.querySelector(".ventana-estado");
+    var campoTipo = v.querySelector(".ventana-tipo");
+    var selTipo = document.getElementById("ventana-infotipo");
+    var contexto = v.querySelector(".ventana-contexto");
+    var acciones = v.querySelector(".ventana-acciones");
+    var textos = v.dataset;
+    var actual = null;
+
+    function copia(origen) {
+      return Array.prototype.map.call(origen.childNodes, function (n) {
+        return n.cloneNode(true);
+      });
+    }
+    function avisar(campo) {
+      campo.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+    function decidir(clave, valor) {
+      var opcion = document.getElementById("grupo-" + clave + "-" + valor);
+      opcion.checked = true;
+      avisar(opcion);
+    }
+    function decisionDe(clave) {
+      var marcada = form.querySelector('input[name="grupo-' + clave + '"]:checked');
+      return marcada ? marcada.value : "todas";
+    }
+    // Una aparición: se pasa a «Elegir dónde se oculta» con las demás como estaban.
+    function marcarAparicion(clave, id, oculta) {
+      var casillas = Array.prototype.slice.call(
+        document.querySelectorAll("#dato-" + clave + ' input[id^="aparicion-"]')
+      );
+      var antes = decisionDe(clave);
+      if (antes !== "elegir") {
+        casillas.forEach(function (c) {
+          c.checked = antes === "todas";
+        });
+      }
+      document.getElementById("aparicion-" + id).checked = oculta;
+      var marcadas = casillas.filter(function (c) { return c.checked; }).length;
+      decidir(clave, marcadas === casillas.length ? "todas" : marcadas === 0 ? "ninguna" : "elegir");
+    }
+    function boton(texto, accion, sigue) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "secundario";
+      b.textContent = texto;
+      b.addEventListener("click", function () {
+        accion();
+        if (sigue !== false) {
+          pintar();
+          colocar();
+          var primero = acciones.querySelector("button");
+          if (primero) {
+            primero.focus();
+          }
+        }
+      });
+      acciones.appendChild(b);
+    }
+    function oculta(marca) {
+      return marca.classList.contains("zona-oculta") || marca.classList.contains("oculta");
+    }
+
+    function pintar() {
+      acciones.textContent = "";
+      if (actual.dataset.grafico !== undefined) {
+        var casilla = document.getElementById("grafico-" + actual.dataset.grafico);
+        titulo.textContent = document.querySelector('label[for="' + casilla.id + '"]').textContent;
+        campoTipo.hidden = contexto.hidden = true;
+        estado.textContent = casilla.checked ? textos.oculta : textos.queda;
+        boton(casilla.checked ? textos.no : textos.si, function () {
+          casilla.checked = !casilla.checked;
+          avisar(casilla);
+        });
+        boton(textos.lista, function () {
+          cerrar(false);
+          document.getElementById("bloque-graficos").open = true;
+          casilla.focus();
+        }, false);
+        return;
+      }
+      var clave = actual.dataset.clave;
+      var id = actual.dataset.aparicion;
+      var li = form.querySelector('#lista-datos > li[data-clave="' + clave + '"]');
+      var veces = Number(li.dataset.veces);
+      var seOculta = oculta(actual);
+      titulo.textContent = li.querySelector(".valor").textContent;
+      estado.textContent = (veces === 1 ? textos.unaVez : formato(textos.veces, {s: veces})) + " · " +
+        (seOculta ? textos.oculta : textos.queda);
+      var select = document.getElementById("infotipo-" + clave);
+      selTipo.replaceChildren.apply(selTipo, copia(select));
+      selTipo.value = select.value;
+      selTipo.dataset.clave = clave;
+      campoTipo.hidden = false;
+      var etiqueta = document.querySelector('label[for="aparicion-' + id + '"]') || li.querySelector(".contexto");
+      contexto.hidden = !etiqueta;
+      if (etiqueta) {
+        contexto.replaceChildren.apply(contexto, copia(etiqueta));
+      }
+      var decision = decisionDe(clave);
+      if (veces > 1) {
+        boton(seOculta ? textos.estaNo : textos.estaSi, function () {
+          marcarAparicion(clave, id, !seOculta);
+        });
+        if (decision !== "ninguna") {
+          boton(textos.ninguna, function () { decidir(clave, "ninguna"); });
+        }
+        if (decision !== "todas") {
+          boton(textos.todas, function () { decidir(clave, "todas"); });
+        }
+      } else {
+        boton(seOculta ? textos.no : textos.si, function () {
+          decidir(clave, seOculta ? "ninguna" : "todas");
+        });
+      }
+      boton(textos.lista, function () {
+        cerrar(false);
+        revision.abrir(clave);
+      }, false);
+    }
+    function colocar() {
+      var r = actual.getBoundingClientRect();
+      var base = vista.getBoundingClientRect();
+      // Debajo de la marca; encima si debajo no cabe y encima sí (abajo puede estar la barra de botones).
+      var barra = document.querySelector(".barra-revision");
+      var limite = barra && getComputedStyle(barra).position === "sticky" ?
+        barra.getBoundingClientRect().top : window.innerHeight;
+      var encima = r.bottom + 6 + v.offsetHeight > limite && r.top - 6 - v.offsetHeight > 0;
+      v.style.top = (encima ? r.top - base.top - 6 - v.offsetHeight : r.bottom - base.top + 6) + "px";
+      var izquierda = Math.min(r.left - base.left, vista.clientWidth - v.offsetWidth);
+      v.style.left = Math.max(0, izquierda) + "px";
+      // Si no cabe ni debajo ni encima, se desplaza la página lo justo para verla entera.
+      var caja = v.getBoundingClientRect();
+      var sobra = caja.bottom + 8 - limite;
+      if (sobra > 0) {
+        window.scrollBy(0, Math.min(sobra, caja.top - 8));
+      }
+    }
+    function abrir(marca) {
+      if (actual) {
+        actual.classList.remove("elegida");
+      }
+      actual = marca;
+      marca.classList.add("elegida");
+      pintar();
+      v.hidden = false;
+      colocar();
+      v.focus({preventScroll: true});
+    }
+    function cerrar(volver) {
+      if (v.hidden) {
+        return;
+      }
+      v.hidden = true;
+      var marca = actual;
+      actual = null;
+      if (marca) {
+        marca.classList.remove("elegida");
+      }
+      if (volver) {
+        var foco = vista.querySelector(".herramientas:not([hidden]) input:checked") ||
+          (marca && marca.closest("#previa")) || vista;
+        foco.focus({preventScroll: true});
+      }
+    }
+
+    selTipo.addEventListener("change", function () {
+      var select = document.getElementById("infotipo-" + selTipo.dataset.clave);
+      select.value = selTipo.value;
+      avisar(select);
+    });
+    v.addEventListener("click", function (e) {
+      if (e.target.closest("[data-cerrar]")) {
+        cerrar(true);
+      }
+    });
+    v.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cerrar(true);
+      }
+    });
+    document.addEventListener("click", function (e) {
+      // Por la ruta del evento: un botón de la ventana ya se ha redibujado cuando llega aquí.
+      if (!e.target.closest || e.composedPath().indexOf(v) >= 0) {
+        return;
+      }
+      var marca = e.target.closest("svg [data-clave], svg [data-grafico], #previa [data-clave]");
+      var enTexto = marca && marca.closest("#previa");
+      if (marca && (enTexto || herramienta() === "seleccionar") && window.getSelection().isCollapsed) {
+        abrir(marca);
+      } else {
+        cerrar(false);
+      }
+    });
+    window.addEventListener("resize", function () {
+      if (actual) {
+        colocar();
+      }
+    });
+    revision.ventana = {cerrar: cerrar};
+  }
 
   function prepararRevision() {
     var form = document.getElementById("revision");
@@ -623,6 +841,8 @@
     };
     prepararPestanas();
     prepararLista();
+    prepararHerramientas();
+    prepararVentana(form);
     // Los apartados que estaban abiertos lo siguen estando. Los que abre la propia página no se cierran.
     (revision.estado.abiertos || []).forEach(function (id) {
       var d = document.getElementById(id);

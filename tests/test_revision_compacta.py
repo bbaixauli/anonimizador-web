@@ -109,9 +109,7 @@ def test_sin_javascript_esta_todo(client, cola):
     assert '<details class="bloque-revision" id="bloque-anadir" open>' in html
 
 
-@pytest.mark.parametrize("ancho", [1280, 320])
-def test_con_navegador(web, cola, tmp_path, ancho):
-    p = web
+def abrir_revision(p, cola, tmp_path, ancho):
     p.set_viewport_size({"width": ancho, "height": 800})
     fichero = tmp_path / "expediente.pdf"
     fichero.write_bytes(pdf())
@@ -128,6 +126,12 @@ def test_con_navegador(web, cola, tmp_path, ancho):
     p.get_by_role("link", name="Revisar lo detectado").click()
     expect(p.locator(".pagina-revision img").first).to_have_js_property("complete", True)
     revisar(p)
+
+
+@pytest.mark.parametrize("ancho", [1280, 320])
+def test_con_navegador(web, cola, tmp_path, ancho):
+    p = web
+    abrir_revision(p, cola, tmp_path, ancho)
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     datos = p.locator("#lista-datos > li:not([hidden])")
     estado = p.locator("#cuantos-datos")
@@ -196,12 +200,14 @@ def test_con_navegador(web, cola, tmp_path, ancho):
     revisar(p)
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
-    # Un clic en una marca de la página abre su dato en la lista, aunque el filtro lo esconda.
+    # Desde la ventana de una marca de la página se abre su dato en la lista, aunque el filtro lo esconda.
     p.get_by_label("Buscar").fill("persona aa")
     marca = p.locator("svg rect[data-aparicion]").nth(5)
     clave = marca.get_attribute("data-clave")
     marca.scroll_into_view_if_needed()
     marca.click()
+    p.get_by_role("dialog").get_by_role("button", name="Ver en la lista").click()
+    expect(p.get_by_role("dialog")).to_be_hidden()
     elegido = p.locator(f'#lista-datos > li[data-clave="{clave}"]')
     expect(elegido.locator("details")).to_have_attribute("open", "")
     expect(elegido.locator("summary")).to_be_focused()
@@ -217,4 +223,83 @@ def test_con_navegador(web, cola, tmp_path, ancho):
     expect(p.locator("#previa .oculta").filter(has_text="Ciudad Zz").first).to_have_text(
         "Ciudad Zz[se oculta: Nombres y apellidos]"
     )
+    revisar(p)
+
+
+@pytest.mark.parametrize("ancho", [1280, 320])
+def test_ventana_de_una_marca(web, cola, tmp_path, ancho):
+    """Fase 2a: al pinchar una marca se decide desde una ventana, sin ir a la lista."""
+    p = web
+    abrir_revision(p, cola, tmp_path, ancho)
+    ventana = p.get_by_role("dialog")
+    ciudad = p.locator("#lista-datos > li").filter(
+        has=p.locator(".valor", has_text=re.compile("^Ciudad Zz$"))
+    )
+    clave = ciudad.get_attribute("data-clave")
+    marcas = p.locator(f'svg rect[data-clave="{clave}"]')
+    expect(p.get_by_label("Seleccionar", exact=True)).to_be_checked()
+
+    # La ventana: el dato, cuántas veces aparece, si se oculta y su contexto.
+    marcas.nth(1).scroll_into_view_if_needed()
+    marcas.nth(1).click()
+    expect(ventana).to_be_visible()
+    expect(ventana).to_be_focused()
+    expect(ventana.get_by_role("heading")).to_have_text("Ciudad Zz")
+    expect(ventana.get_by_role("status")).to_have_text("3 veces · Esta aparición se oculta.")
+    expect(ventana.locator(".ventana-contexto")).to_contain_text("Persona Au vive en Ciudad Zz")
+    expect(ventana.get_by_label("Tipo de dato")).to_have_value("LUGAR")
+    revisar(p)
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # No ocultar solo esta: pasa a «Elegir dónde se oculta», con las demás ocultas.
+    ventana.get_by_role("button", name="No ocultar esta aparición").click()
+    expect(ventana.get_by_role("status")).to_have_text("3 veces · Esta aparición se deja a la vista.")
+    expect(marcas.nth(1)).to_have_class(re.compile(r"\bzona-queda\b"))
+    expect(marcas.nth(0)).to_have_class(re.compile(r"\bzona-oculta\b"))
+    expect(ciudad.locator(".estado-dato")).to_have_text("se oculta en parte")
+    expect(p.locator(f"#grupo-{clave}-elegir")).to_be_checked()
+    expect(ventana.locator(".ventana-acciones button").first).to_be_focused()
+    # Y volver a ocultarla: todas ocultas otra vez.
+    ventana.get_by_role("button", name="Ocultar esta aparición").click()
+    expect(p.locator(f"#grupo-{clave}-todas")).to_be_checked()
+    expect(ciudad.locator(".estado-dato")).to_have_text("se oculta")
+    # En ninguna, y cambiar el tipo desde la ventana.
+    ventana.get_by_role("button", name="No ocultarlo en ninguna").click()
+    for i in range(3):
+        expect(marcas.nth(i)).to_have_class(re.compile(r"\bzona-queda\b"))
+    ventana.get_by_label("Tipo de dato").select_option(label="Nombres y apellidos")
+    expect(ciudad.locator(".tipo")).to_have_text("Nombres y apellidos")
+    # Escape la cierra y el foco vuelve a la herramienta.
+    p.keyboard.press("Escape")
+    expect(ventana).to_be_hidden()
+    expect(p.get_by_label("Seleccionar", exact=True)).to_be_focused()
+
+    # Un dato que aparece una vez: un solo botón.
+    persona = p.locator("svg rect[data-clave]").first
+    persona.click()
+    expect(ventana.get_by_role("status")).to_have_text("1 vez · Esta aparición se oculta.")
+    expect(ventana.get_by_role("button", name="No ocultar esta aparición")).to_have_count(0)
+    ventana.get_by_role("button", name="No ocultarlo", exact=True).click()
+    expect(persona).to_have_class(re.compile(r"\bzona-queda\b"))
+    # Un clic fuera la cierra.
+    p.get_by_role("heading", level=1).click()
+    expect(ventana).to_be_hidden()
+
+    # También desde el texto.
+    p.get_by_role("tab", name="Texto").click()
+    p.locator(f'#previa [data-clave="{clave}"]').first.click()
+    expect(ventana.get_by_role("heading")).to_have_text("Ciudad Zz")
+    p.keyboard.press("Escape")
+
+    # Con «Zona en negro», un clic en una marca no abre la ventana.
+    p.get_by_role("tab", name="Resultado").click()
+    p.get_by_label("Zona en negro").check()
+    marcas.first.click()
+    expect(ventana).to_be_hidden()
+
+    # Lo decidido en la ventana es lo que se envía.
+    p.get_by_role("button", name="Vista previa", exact=True).click()
+    expect(p.locator(f"#grupo-{clave}-ninguna")).to_be_checked()
+    expect(p.locator(f"#infotipo-{clave}")).to_have_value("PERSONA")
+    expect(p.get_by_label("Zona en negro")).to_be_checked()  # se recuerda la herramienta
     revisar(p)

@@ -355,6 +355,7 @@ def test_con_navegador(web, cola, tmp_path):
     expect(p.get_by_text("Dato «Sello oficial»", exact=False)).to_be_visible()
     # Dibujar una zona con el ratón sobre la firma.
     p.get_by_role("tab", name="Resultado").click()
+    p.get_by_label("Zona en negro").check()
     lienzo = p.locator(".pagina-revision svg")
     p.locator(".pagina-revision img").scroll_into_view_if_needed()
     expect(p.locator(".pagina-revision img")).to_have_js_property("complete", True)
