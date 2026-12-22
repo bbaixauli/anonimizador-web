@@ -2,117 +2,153 @@
 {% block titulo %}{% translate "Revisar lo detectado" %}{% endblock %}
 {% block contenido %}
 <h1>{% translate "Revisar lo detectado" %}</h1>
-<p>{% translate "Decide qué datos se ocultan y de qué tipo son, y añade lo que falte. El resultado no se genera hasta que confirmes la revisión." %}</p>
-<p>{% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}Si no la confirmas antes del {{ fecha }}, el trabajo se borrará con el original.{% endblocktranslate %}</p>
+<p>{% translate "Decide qué datos se ocultan y de qué tipo son, y añade lo que falte. El resultado no se genera hasta que confirmes la revisión." %} {% blocktranslate with fecha=trabajo.caduca|date:"j \d\e F, H:i" %}Si no la confirmas antes del {{ fecha }}, el trabajo se borrará con el original.{% endblocktranslate %}</p>
 {% if previa %}<div class="aviso aviso-info" role="status"><p>{% translate "Vista previa actualizada. Todavía no se ha guardado nada." %}</p></div>{% endif %}
-<form method="post" class="revision" id="revision">{% csrf_token %}
+<form method="post" class="revision" id="revision" data-trabajo="{{ trabajo.pk }}">{% csrf_token %}
 <input type="hidden" name="anadidos" value="{{ anadidos_json }}">
 <input type="hidden" name="deshechos" value="{{ deshechos_json }}">
-{% if grupos %}
-<h2>{% blocktranslate count n=grupos|length %}{{ n }} dato{% plural %}{{ n }} datos{% endblocktranslate %}</h2>
-{% for g in grupos %}
-<fieldset class="dato-revision">
-  <legend><span class="valor">{{ g.valor }}</span> <span class="veces">({% blocktranslate count n=g.apariciones|length %}{{ n }} vez{% plural %}{{ n }} veces{% endblocktranslate %}{% if g.manual %}, {% translate "añadido a mano" %}{% endif %})</span></legend>
-  <div class="campo">
-    <label for="infotipo-{{ g.clave }}">{% translate "Tipo de dato" %}</label>
-    <select id="infotipo-{{ g.clave }}" name="infotipo-{{ g.clave }}">{% for codigo, nombre in nombres %}<option value="{{ codigo }}"{% if codigo == g.nuevo_infotipo %} selected{% endif %}>{{ nombre }}</option>{% endfor %}</select>
-  </div>
-  <fieldset class="grupo">
-    <legend>{% translate "Qué hacer" %}</legend>
-    <div class="opciones">
-      <div><input type="radio" id="grupo-{{ g.clave }}-todas" name="grupo-{{ g.clave }}" value="todas"{% if g.decision == "todas" %} checked{% endif %}> <label for="grupo-{{ g.clave }}-todas">{% translate "Ocultarlo siempre" %}</label></div>
-      {% if g.apariciones|length > 1 %}<div><input type="radio" id="grupo-{{ g.clave }}-elegir" name="grupo-{{ g.clave }}" value="elegir"{% if g.decision == "elegir" %} checked{% endif %}> <label for="grupo-{{ g.clave }}-elegir">{% translate "Elegir dónde se oculta" %}</label></div>{% endif %}
-      <div><input type="radio" id="grupo-{{ g.clave }}-ninguna" name="grupo-{{ g.clave }}" value="ninguna"{% if g.decision == "ninguna" %} checked{% endif %}> <label for="grupo-{{ g.clave }}-ninguna">{% translate "No ocultarlo: no es un dato que deba ocultarse" %}</label></div>
+<div class="revision-columnas">
+
+<section class="revision-vista" aria-label="{% translate 'Vista previa' %}">
+  {% if paginas %}<div class="pestanas" role="tablist" aria-label="{% translate 'Vista previa' %}" hidden>
+    <button type="button" role="tab" id="pestana-resultado" aria-controls="panel-resultado">{% translate "Resultado" %}</button>
+    <button type="button" role="tab" id="pestana-texto" aria-controls="panel-texto">{% translate "Texto" %}</button>
+  </div>{% endif %}
+
+  {% if paginas %}
+  <div class="panel-vista" id="panel-resultado">
+  <h2 id="titulo-paginas">{% translate "Resultado" %}</h2>
+  <p class="ayuda">{% translate "Lo que se oculta aparece sombreado; lo que se deja, con un recuadro discontinuo, y las zonas añadidas, en negro. Pincha en un recuadro para ver su dato o arrastra para dibujar una zona que hay que eliminar." %}</p>
+  {% localize off %}{% for p in paginas %}
+  <figure class="pagina-revision" id="pagina-{{ p.numero|add:1 }}">
+    <div class="lienzo">
+      <img src="{% url 'pagina_revision' trabajo.pk p.numero %}" alt="{% blocktranslate with n=p.numero|add:1 %}Página {{ n }} del documento{% endblocktranslate %}" loading="lazy">
+      <svg viewBox="0 0 {{ p.ancho }} {{ p.alto }}" preserveAspectRatio="none" aria-hidden="true" focusable="false" data-pagina="{{ p.numero|add:1 }}">{% for z in p.zonas %}<rect x="{{ z.x }}" y="{{ z.y }}" width="{{ z.ancho }}" height="{{ z.alto }}" class="zona-{{ z.estado }}"{% if z.clave %} data-clave="{{ z.clave }}" data-aparicion="{{ z.aparicion }}"{% elif z.grafico is not None %} data-grafico="{{ z.grafico }}"{% endif %}>{% if z.nombre %}<title>{{ z.nombre }}</title>{% endif %}</rect>{% endfor %}</svg>
     </div>
-  </fieldset>
-  <div><input type="checkbox" id="excepcion-{{ g.clave }}" name="excepcion-{{ g.clave }}" value="1"{% if g.excepcion %} checked{% endif %}> <label for="excepcion-{{ g.clave }}">{% translate "Si no se oculta, guardarlo en mis excepciones para los próximos trabajos" %}</label></div>
-  {% if g.apariciones|length > 1 %}
-  <details{% if g.decision == "elegir" %} open{% endif %}>
-    <summary>{% translate "Dónde aparece" %}</summary>
-    <p class="ayuda">{% translate "Las casillas solo se tienen en cuenta con «Elegir dónde se oculta». Marcada: se oculta." %}</p>
-    <ul class="apariciones">{% for a in g.apariciones %}
-      <li><input type="hidden" name="presente-{{ a.id }}" value="1"><input type="checkbox" id="aparicion-{{ a.id }}" name="aparicion-{{ a.id }}" value="1"{% if a.id in g.elegidas %} checked{% endif %}> <label for="aparicion-{{ a.id }}">{% if a.pagina is not None %}{% blocktranslate with n=a.pagina|add:1 %}Página {{ n }}:{% endblocktranslate %} {% endif %}…{{ a.antes }}<strong>{{ a.valor }}</strong>{{ a.despues }}…</label></li>
+    <figcaption>{% blocktranslate with n=p.numero|add:1 count z=p.zonas|length %}Página {{ n }}: {{ z }} zona marcada{% plural %}Página {{ n }}: {{ z }} zonas marcadas{% endblocktranslate %}</figcaption>
+  </figure>
+  {% endfor %}{% endlocalize %}
+  </div>
+  {% endif %}
+
+  <div class="panel-vista" id="panel-texto">
+  <h2 id="titulo-previa">{% translate "Texto" %}</h2>
+  <p class="ayuda">{% translate "Cada dato lleva detrás su tipo y si se oculta o se deja a la vista. Puedes seleccionar aquí un dato que falte para añadirlo." %}</p>
+  <div class="resultado previa" id="previa" tabindex="0" role="region" aria-labelledby="titulo-previa" data-oculta="{% translate 'se oculta: %s' %}" data-queda="{% translate 'se deja' %}">{% for t in partes %}{% if t.estado %}<span class="{{ t.estado }}" data-clave="{{ t.clave }}" data-aparicion="{{ t.aparicion }}">{{ t.texto }}<span class="etiqueta">[{% if t.estado == "oculta" %}{% blocktranslate with nombre=t.nombre %}se oculta: {{ nombre }}{% endblocktranslate %}{% else %}{% translate "se deja" %}{% endif %}]</span></span>{% else %}{{ t.texto }}{% endif %}{% endfor %}</div>
+  </div>
+</section>
+
+<section class="revision-datos" aria-labelledby="titulo-datos">
+  <h2 id="titulo-datos">{% blocktranslate count n=grupos|length %}{{ n }} dato{% plural %}{{ n }} datos{% endblocktranslate %}</h2>
+  {% if grupos %}
+  <div class="filtros-datos" hidden>
+    <div class="campo"><label for="buscar-dato">{% translate "Buscar" %}</label><input type="search" id="buscar-dato" autocomplete="off"></div>
+    <div class="campo"><label for="tipo-dato">{% translate "Tipo" %}</label><select id="tipo-dato"><option value="">{% translate "Todos" %}</option>{% for codigo, nombre, n in tipos %}<option value="{{ codigo }}">{{ nombre }} ({{ n }})</option>{% endfor %}</select></div>
+    <div class="campo"><label for="orden-datos">{% translate "Orden" %}</label><select id="orden-datos">
+      <option value="aparicion">{% translate "Por aparición" %}</option>
+      <option value="tipo">{% translate "Por tipo" %}</option>
+      <option value="veces">{% translate "Más repetidos primero" %}</option>
+      <option value="valor">{% translate "Alfabético" %}</option>
+    </select></div>
+  </div>
+  <ul class="lista-datos" id="lista-datos" data-maximo="50" data-oculta="{% translate 'se oculta' %}" data-queda="{% translate 'se deja' %}" data-parte="{% translate 'se oculta en parte' %}">
+  {% for g in grupos %}
+  <li data-clave="{{ g.clave }}" data-tipo="{{ g.nuevo_infotipo }}" data-orden="{{ forloop.counter }}" data-veces="{{ g.apariciones|length }}">
+  <details class="dato" id="dato-{{ g.clave }}">
+    <summary><span class="valor">{{ g.valor }}</span> <span class="resumen-dato"><span class="tipo">{% for codigo, nombre in nombres %}{% if codigo == g.nuevo_infotipo %}{{ nombre }}{% endif %}{% endfor %}</span> · {% blocktranslate count n=g.apariciones|length %}{{ n }} vez{% plural %}{{ n }} veces{% endblocktranslate %}{% if g.manual %} · {% translate "añadido a mano" %}{% endif %} · <span class="estado-dato" data-estado="{{ g.estado }}">{% if g.estado == "oculta" %}{% translate "se oculta" %}{% elif g.estado == "queda" %}{% translate "se deja" %}{% else %}{% translate "se oculta en parte" %}{% endif %}</span></span></summary>
+    <fieldset class="dato-revision">
+      <legend class="oculto">{{ g.valor }}</legend>
+      <div class="campo">
+        <label for="infotipo-{{ g.clave }}">{% translate "Tipo de dato" %}</label>
+        <select id="infotipo-{{ g.clave }}" name="infotipo-{{ g.clave }}">{% for codigo, nombre in nombres %}<option value="{{ codigo }}"{% if codigo == g.nuevo_infotipo %} selected{% endif %}>{{ nombre }}</option>{% endfor %}</select>
+      </div>
+      <fieldset class="grupo">
+        <legend>{% translate "Qué hacer" %}</legend>
+        <div class="opciones">
+          <div><input type="radio" id="grupo-{{ g.clave }}-todas" name="grupo-{{ g.clave }}" value="todas"{% if g.decision == "todas" %} checked{% endif %}> <label for="grupo-{{ g.clave }}-todas">{% translate "Ocultarlo siempre" %}</label></div>
+          {% if g.apariciones|length > 1 %}<div><input type="radio" id="grupo-{{ g.clave }}-elegir" name="grupo-{{ g.clave }}" value="elegir"{% if g.decision == "elegir" %} checked{% endif %}> <label for="grupo-{{ g.clave }}-elegir">{% translate "Elegir dónde se oculta" %}</label></div>{% endif %}
+          <div><input type="radio" id="grupo-{{ g.clave }}-ninguna" name="grupo-{{ g.clave }}" value="ninguna"{% if g.decision == "ninguna" %} checked{% endif %}> <label for="grupo-{{ g.clave }}-ninguna">{% translate "No ocultarlo: no es un dato que deba ocultarse" %}</label></div>
+        </div>
+      </fieldset>
+      <div><input type="checkbox" id="excepcion-{{ g.clave }}" name="excepcion-{{ g.clave }}" value="1"{% if g.excepcion %} checked{% endif %}> <label for="excepcion-{{ g.clave }}">{% translate "Si no se oculta, guardarlo en mis excepciones para los próximos trabajos" %}</label></div>
+      {% if g.apariciones|length > 1 %}
+      <fieldset class="grupo">
+        <legend>{% translate "Dónde aparece" %}</legend>
+        <p class="ayuda">{% translate "Las casillas solo se tienen en cuenta con «Elegir dónde se oculta». Marcada: se oculta." %}</p>
+        <ul class="apariciones">{% for a in g.apariciones %}
+          <li><input type="hidden" name="presente-{{ a.id }}" value="1"><input type="checkbox" id="aparicion-{{ a.id }}" name="aparicion-{{ a.id }}" value="1"{% if a.id in g.elegidas %} checked{% endif %}> <label for="aparicion-{{ a.id }}">{% if a.pagina is not None %}{% blocktranslate with n=a.pagina|add:1 %}Página {{ n }}:{% endblocktranslate %} {% endif %}…{{ a.antes }}<strong>{{ a.valor }}</strong>{{ a.despues }}…</label></li>
+        {% endfor %}</ul>
+      </fieldset>
+      {% else %}
+      <p class="contexto">{% with a=g.apariciones.0 %}{% if a.pagina is not None %}{% blocktranslate with n=a.pagina|add:1 %}Página {{ n }}:{% endblocktranslate %} {% endif %}…{{ a.antes }}<strong>{{ a.valor }}</strong>{{ a.despues }}…{% endwith %}</p>
+      {% endif %}
+    </fieldset>
+  </details>
+  </li>
+  {% endfor %}
+  </ul>
+  <p class="cuantos-datos" id="cuantos-datos" role="status" data-texto="{% translate 'Se muestran %(n)s de %(total)s.' %}" data-ninguno="{% translate 'Ningún dato coincide con la búsqueda.' %}" hidden></p>
+  <button type="button" class="secundario" id="mas-datos" hidden>{% translate "Mostrar más" %}</button>
+  {% else %}
+  <p>{% translate "No se ha detectado ningún dato. Puedes añadirlos tú." %}</p>
+  {% endif %}
+
+  {% if graficos %}
+  <details class="bloque-revision" id="bloque-graficos">
+    <summary>{% translate "Firmas, logos y sellos" %} ({{ graficos|length }})</summary>
+    <p class="ayuda">{% translate "Marcada: se oculta todo lo que hay en su recuadro. Desmarca las que deban quedar a la vista." %}</p>
+    <ul class="apariciones">{% for g, nombre in graficos %}
+      <li><input type="hidden" name="grafico-presente-{{ g.indice }}" value="1"><input type="checkbox" id="grafico-{{ g.indice }}" name="grafico-{{ g.indice }}" value="1"{% if g.oculta %} checked{% endif %}> <label for="grafico-{{ g.indice }}">{% blocktranslate with n=g.pagina|add:1 %}{{ nombre }} en la página {{ n }}{% endblocktranslate %}</label></li>
     {% endfor %}</ul>
   </details>
-  {% else %}
-  <p class="contexto">{% with a=g.apariciones.0 %}{% if a.pagina is not None %}{% blocktranslate with n=a.pagina|add:1 %}Página {{ n }}:{% endblocktranslate %} {% endif %}…{{ a.antes }}<strong>{{ a.valor }}</strong>{{ a.despues }}…{% endwith %}</p>
   {% endif %}
-</fieldset>
-{% endfor %}
-{% else %}
-<p>{% translate "No se ha detectado ningún dato. Puedes añadirlos tú." %}</p>
-{% endif %}
 
-{% if graficos %}
-<h2 id="titulo-graficos">{% translate "Firmas, logos y sellos" %}</h2>
-<fieldset class="dato-revision">
-  <legend>{% blocktranslate count n=graficos|length %}{{ n }} detectado{% plural %}{{ n }} detectados{% endblocktranslate %}</legend>
-  <p class="ayuda">{% translate "Marcado: se oculta todo lo que hay en su recuadro. Desmarca los que deban quedar a la vista." %}</p>
-  <ul class="apariciones">{% for g, nombre in graficos %}
-    <li><input type="hidden" name="grafico-presente-{{ g.indice }}" value="1"><input type="checkbox" id="grafico-{{ g.indice }}" name="grafico-{{ g.indice }}" value="1"{% if g.oculta %} checked{% endif %}> <label for="grafico-{{ g.indice }}">{% blocktranslate with n=g.pagina|add:1 %}{{ nombre }} en la página {{ n }}{% endblocktranslate %}</label></li>
-  {% endfor %}</ul>
-</fieldset>
-{% endif %}
+  <details class="bloque-revision" id="bloque-anadir"{% if abierta == "anadir" %} open{% endif %}>
+    <summary>{% translate "Añadir un dato que no se ha detectado" %}</summary>
+    <p class="ayuda">{% translate "Se oculta en todas sus apariciones, como palabras completas. También puedes seleccionarlo en el texto." %}</p>
+    <div class="campo">
+      <label for="nuevo-texto">{% translate "Dato" %}</label>
+      <input type="text" id="nuevo-texto" name="nuevo-texto" maxlength="200" autocomplete="off">
+      <button type="button" class="secundario" id="usar-seleccion" hidden>{% translate "Usar lo seleccionado en el texto" %}</button>
+    </div>
+    <div class="campo">
+      <label for="nuevo-infotipo">{% translate "Tipo de dato" %}</label>
+      <select id="nuevo-infotipo" name="nuevo-infotipo">{% for codigo, nombre in nombres %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}</select>
+    </div>
+    <button name="accion" value="anadir_termino" class="secundario" id="anadir-termino">{% translate "Añadir el dato" %}</button>
+  </details>
 
-<h2>{% translate "Añadir lo que falta" %}</h2>
-<fieldset class="dato-revision">
-  <legend>{% translate "Un dato que no se ha detectado" %}</legend>
-  <p class="ayuda">{% translate "Se oculta en todas sus apariciones, como palabras completas. También puedes seleccionarlo en la vista previa del texto." %}</p>
-  <div class="campo">
-    <label for="nuevo-texto">{% translate "Dato" %}</label>
-    <input type="text" id="nuevo-texto" name="nuevo-texto" maxlength="200" autocomplete="off">
-    <button type="button" class="secundario" id="usar-seleccion" hidden>{% translate "Usar lo seleccionado en la vista previa" %}</button>
+  {% if paginas %}
+  <details class="bloque-revision" id="bloque-zona"{% if abierta == "zona" %} open{% endif %}>
+    <summary>{% translate "Añadir una zona que hay que eliminar" %}</summary>
+    <p class="ayuda">{% translate "Para firmas manuscritas, sellos, fotografías o texto ilegible. Se elimina todo lo que toca la zona, incluidas las líneas que la atraviesan, como el borde de una tabla. Puedes dibujarla con el ratón sobre la página o indicarla aquí, en porcentajes del ancho y del alto de la página medidos desde su esquina superior izquierda." %}</p>
+    <div class="campos-zona">
+      <div class="campo"><label for="zona-pagina">{% translate "Página" %}</label><input type="number" id="zona-pagina" name="zona-pagina" min="1" max="{{ paginas|length }}" value="1" inputmode="numeric"></div>
+      <div class="campo"><label for="zona-x">{% translate "Desde la izquierda (%)" %}</label><input type="number" id="zona-x" name="zona-x" min="0" max="100" step="any"></div>
+      <div class="campo"><label for="zona-y">{% translate "Desde arriba (%)" %}</label><input type="number" id="zona-y" name="zona-y" min="0" max="100" step="any"></div>
+      <div class="campo"><label for="zona-ancho">{% translate "Ancho (%)" %}</label><input type="number" id="zona-ancho" name="zona-ancho" min="0" max="100" step="any"></div>
+      <div class="campo"><label for="zona-alto">{% translate "Alto (%)" %}</label><input type="number" id="zona-alto" name="zona-alto" min="0" max="100" step="any"></div>
+    </div>
+    <button name="accion" value="anadir_zona" class="secundario" id="anadir-zona">{% translate "Añadir la zona" %}</button>
+  </details>
+  {% endif %}
+
+  {% if anadidos or deshechos %}
+  <div class="bloque-revision">
+  <h3 id="titulo-anadidos">{% translate "Lo añadido" %}</h3>
+  {% if anadidos %}<ol aria-labelledby="titulo-anadidos">{% for e, nombre in anadidos %}<li>{% if e.tipo == "termino" %}{% blocktranslate with texto=e.texto %}Dato «{{ texto }}»: {{ nombre }}{% endblocktranslate %}{% else %}{% blocktranslate with n=e.pagina|add:1 %}Zona en la página {{ n }}{% endblocktranslate %}{% endif %}</li>{% endfor %}</ol>{% else %}<p>{% translate "Nada: lo has deshecho todo." %}</p>{% endif %}
+  <div class="acciones">
+    <button name="accion" value="deshacer" class="secundario"{% if not anadidos %} disabled{% endif %}>{% translate "Deshacer lo último" %}</button>
+    <button name="accion" value="rehacer" class="secundario"{% if not deshechos %} disabled{% endif %}>{% translate "Rehacer" %}</button>
   </div>
-  <div class="campo">
-    <label for="nuevo-infotipo">{% translate "Tipo de dato" %}</label>
-    <select id="nuevo-infotipo" name="nuevo-infotipo">{% for codigo, nombre in nombres %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}</select>
   </div>
-  <button name="accion" value="anadir_termino" class="secundario" id="anadir-termino">{% translate "Añadir el dato" %}</button>
-</fieldset>
-{% if paginas %}
-<fieldset class="dato-revision">
-  <legend>{% translate "Una zona que hay que eliminar" %}</legend>
-  <p class="ayuda">{% translate "Para firmas manuscritas, sellos, fotografías o texto ilegible. Se elimina todo lo que toca la zona, incluidas las líneas que la atraviesan, como el borde de una tabla. Puedes dibujarla con el ratón sobre la página o indicarla aquí, en porcentajes del ancho y del alto de la página medidos desde su esquina superior izquierda." %}</p>
-  <div class="campos-zona">
-    <div class="campo"><label for="zona-pagina">{% translate "Página" %}</label><input type="number" id="zona-pagina" name="zona-pagina" min="1" max="{{ paginas|length }}" value="1" inputmode="numeric"></div>
-    <div class="campo"><label for="zona-x">{% translate "Desde la izquierda (%)" %}</label><input type="number" id="zona-x" name="zona-x" min="0" max="100" step="any"></div>
-    <div class="campo"><label for="zona-y">{% translate "Desde arriba (%)" %}</label><input type="number" id="zona-y" name="zona-y" min="0" max="100" step="any"></div>
-    <div class="campo"><label for="zona-ancho">{% translate "Ancho (%)" %}</label><input type="number" id="zona-ancho" name="zona-ancho" min="0" max="100" step="any"></div>
-    <div class="campo"><label for="zona-alto">{% translate "Alto (%)" %}</label><input type="number" id="zona-alto" name="zona-alto" min="0" max="100" step="any"></div>
-  </div>
-  <button name="accion" value="anadir_zona" class="secundario" id="anadir-zona">{% translate "Añadir la zona" %}</button>
-</fieldset>
-{% endif %}
-{% if anadidos or deshechos %}
-<h3 id="titulo-anadidos">{% translate "Lo añadido" %}</h3>
-{% if anadidos %}<ol aria-labelledby="titulo-anadidos">{% for e, nombre in anadidos %}<li>{% if e.tipo == "termino" %}{% blocktranslate with texto=e.texto %}Dato «{{ texto }}»: {{ nombre }}{% endblocktranslate %}{% else %}{% blocktranslate with n=e.pagina|add:1 %}Zona en la página {{ n }}{% endblocktranslate %}{% endif %}</li>{% endfor %}</ol>{% else %}<p>{% translate "Nada: lo has deshecho todo." %}</p>{% endif %}
-<div class="acciones">
-  <button name="accion" value="deshacer" class="secundario"{% if not anadidos %} disabled{% endif %}>{% translate "Deshacer lo último" %}</button>
-  <button name="accion" value="rehacer" class="secundario"{% if not deshechos %} disabled{% endif %}>{% translate "Rehacer" %}</button>
+  {% endif %}
+</section>
 </div>
-{% endif %}
 
-<div class="acciones">
+<div class="acciones barra-revision">
   <button name="accion" value="previa" class="secundario">{% translate "Vista previa" %}</button>
   <button name="accion" value="confirmar">{% translate "Confirmar y generar el resultado" %}</button>
 </div>
 </form>
-
-<h2 id="titulo-previa">{% translate "Vista previa" %}</h2>
-<p>{% translate "Cada dato lleva detrás su tipo y si se oculta o se deja a la vista." %}</p>
-<div class="resultado previa" id="previa" tabindex="0" role="region" aria-labelledby="titulo-previa">{% for texto, estado, nombre in partes %}{% if estado == "oculta" %}<mark class="oculta">{{ texto }}<span class="etiqueta">[{% blocktranslate %}se oculta: {{ nombre }}{% endblocktranslate %}]</span></mark>{% elif estado == "queda" %}<span class="queda">{{ texto }}<span class="etiqueta">[{% translate "se deja" %}]</span></span>{% else %}{{ texto }}{% endif %}{% endfor %}</div>
-
-{% if paginas %}
-<h2>{% translate "Páginas" %}</h2>
-<p>{% translate "Lo que se oculta aparece sombreado; lo que se deja, con un recuadro discontinuo, y las zonas añadidas, en negro. La vista previa del texto y la lista de lo añadido contienen lo mismo." %}</p>
-{% localize off %}{% for p in paginas %}
-<figure class="pagina-revision" id="pagina-{{ p.numero|add:1 }}">
-  <div class="lienzo">
-    <img src="{% url 'pagina_revision' trabajo.pk p.numero %}" alt="{% blocktranslate with n=p.numero|add:1 %}Página {{ n }} del documento{% endblocktranslate %}" loading="lazy">
-    <svg viewBox="0 0 {{ p.ancho }} {{ p.alto }}" preserveAspectRatio="none" aria-hidden="true" focusable="false" data-pagina="{{ p.numero|add:1 }}">{% for z in p.zonas %}<rect x="{{ z.x }}" y="{{ z.y }}" width="{{ z.ancho }}" height="{{ z.alto }}" class="zona-{{ z.estado }}">{% if z.nombre %}<title>{{ z.nombre }}</title>{% endif %}</rect>{% endfor %}</svg>
-  </div>
-  <figcaption>{% blocktranslate with n=p.numero|add:1 count z=p.zonas|length %}Página {{ n }}: {{ z }} zona marcada{% plural %}Página {{ n }}: {{ z }} zonas marcadas{% endblocktranslate %}</figcaption>
-</figure>
-{% endfor %}{% endlocalize %}
-{% endif %}
 {% endblock %}

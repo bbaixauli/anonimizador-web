@@ -332,7 +332,9 @@ def test_con_navegador(web, cola, tmp_path):
     procesar(cola.pop())
     p.get_by_role("link", name="Revisar lo detectado").click()
     revisar(p)
-    # Seleccionar en la vista previa y usarlo como dato.
+    # Seleccionar en el texto y usarlo como dato.
+    p.get_by_role("tab", name="Texto").click()
+    p.get_by_text("Añadir un dato que no se ha detectado").click()
     previa = p.locator("#previa")
     previa.evaluate(
         """e => {
@@ -345,13 +347,14 @@ def test_con_navegador(web, cola, tmp_path):
         getSelection().addRange(r);
     }"""
     )
-    p.get_by_role("button", name="Usar lo seleccionado en la vista previa").click()
+    p.get_by_role("button", name="Usar lo seleccionado en el texto").click()
     expect(p.get_by_label("Dato", exact=True)).to_have_value("Sello oficial")
     expect(p.get_by_label("Tipo de dato").last).to_be_focused()
     p.get_by_label("Dato", exact=True).focus()
     p.keyboard.press("Enter")
     expect(p.get_by_text("Dato «Sello oficial»", exact=False)).to_be_visible()
     # Dibujar una zona con el ratón sobre la firma.
+    p.get_by_role("tab", name="Resultado").click()
     lienzo = p.locator(".pagina-revision svg")
     p.locator(".pagina-revision img").scroll_into_view_if_needed()
     expect(p.locator(".pagina-revision img")).to_have_js_property("complete", True)
