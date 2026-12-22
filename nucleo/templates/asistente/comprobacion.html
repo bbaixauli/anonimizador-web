@@ -1,4 +1,6 @@
 {% load i18n %}
+{# Se consulta de nuevo mientras se comprueban los documentos: el aviso cambia o desaparece al terminar (#183). #}
+<div id="comprobacion"{% if sondear %} hx-get="{{ request.path }}" hx-trigger="every {{ sondeo.espera }}s" hx-select="#comprobacion" hx-swap="outerHTML" hx-headers='{"X-Sondeo": "1", "X-Sondeo-Huella": "{{ sondeo.huella }}", "X-Sondeo-Espera": "{{ sondeo.espera }}"}'{% endif %}>
 {% if rechazados %}
 <div class="aviso aviso-error" role="alert">
   <p class="aviso-titulo">{% blocktranslate count n=rechazados|length %}Un documento no se admite{% plural %}{{ n }} documentos no se admiten{% endblocktranslate %}</p>
@@ -6,5 +8,6 @@
   <p><a href="{{ primer_paso }}">{% translate "Vuelve al primer paso para quitarlos o sustituirlos." %}</a></p>
 </div>
 {% elif comprobando %}
-<div class="aviso aviso-info"><p>{% blocktranslate count n=comprobando %}Se está comprobando {{ n }} documento con el antivirus. Puedes continuar: el trabajo empezará cuando termine.{% plural %}Se están comprobando {{ n }} documentos con el antivirus. Puedes continuar: el trabajo empezará cuando terminen.{% endblocktranslate %}</p></div>
+<div class="aviso aviso-info"><p>{% if antivirus %}{% blocktranslate count n=comprobando %}Se está comprobando {{ n }} documento con el antivirus. Puedes continuar: el trabajo empezará cuando termine.{% plural %}Se están comprobando {{ n }} documentos con el antivirus. Puedes continuar: el trabajo empezará cuando terminen.{% endblocktranslate %}{% else %}{% blocktranslate count n=comprobando %}Se está comprobando que {{ n }} documento se puede tratar. Puedes continuar: el trabajo empezará cuando termine.{% plural %}Se está comprobando que {{ n }} documentos se pueden tratar. Puedes continuar: el trabajo empezará cuando terminen.{% endblocktranslate %}{% endif %}</p></div>
 {% endif %}
+</div>

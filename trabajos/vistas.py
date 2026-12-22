@@ -23,7 +23,7 @@ from nucleo.sondeo import sondeo
 from nucleo.tablas import Columna, Tabla
 from usuarios.roles import Permiso
 
-from . import avisos, consumo, empaquetado, revision
+from . import antivirus, avisos, consumo, empaquetado, revision
 from . import correspondencias as tabla
 from .asistentes import ASISTENTES, limites_superados, repetir_lote
 from .formularios import Ficheros
@@ -221,6 +221,7 @@ def detalle(request, pk):
         "tabla_hasta": tabla_hasta,
         "datos": _recuento(documentos, nombres),
         "con_restantes": any(d.restantes for d in documentos),
+        "antivirus": antivirus.activo(),
         "sondeo": sondeo(request, (t.estado, [(d.estado, d.progreso) for d in documentos])),
     }
     asistente = ASISTENTES.get(t.tipo)

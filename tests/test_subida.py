@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -356,3 +357,36 @@ def test_recuperar_vuelve_a_pedir_la_comprobacion_perdida(ana, monkeypatch):
     Documento.objects.filter(pk=d.pk).update(encolado=timezone.now() - timedelta(hours=1))
     tareas.recuperar()
     assert Documento.objects.get(pk=d.pk).encolado > timezone.now() - timedelta(minutes=1)
+
+
+# --- Aviso de la comprobación en los pasos siguientes (#183)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("ldap_de_prueba")
+@pytest.mark.parametrize("con_antivirus", [False, True])
+def test_el_aviso_de_la_comprobacion_dice_lo_que_se_hace_y_se_actualiza(
+    client, monkeypatch, settings, con_antivirus
+):
+    from ayuda_ldap import entrar
+
+    settings.CLAMAV = "127.0.0.1:3310" if con_antivirus else ""
+    monkeypatch.setattr(tareas.validar, "apply_async", lambda args: None)  # se comprueba a mano, después
+    entrar(client, "usuario")
+    r = client.post("/documento/", {"ficheros": fichero(pdf(), "e.pdf")})
+    paso = r["Location"]
+    html = client.get(paso).content.decode()
+    aviso = re.search(r'<div id="comprobacion"([^>]*)>(.*?)</div>\s*</div>', html, re.DOTALL)
+    assert (
+        aviso and 'hx-trigger="every 2s"' in aviso.group(1) and 'hx-select="#comprobacion"' in aviso.group(1)
+    )
+    if con_antivirus:
+        assert "Se está comprobando 1 documento con el antivirus." in aviso.group(2)
+    else:
+        assert "Se está comprobando que 1 documento se puede tratar." in aviso.group(2)
+        assert "antivirus" not in aviso.group(2)
+    # Al terminar, la consulta siguiente ya no muestra el aviso ni sigue preguntando.
+    settings.CLAMAV = ""
+    tareas.validar(str(Documento.objects.get().pk))
+    html = client.get(paso, headers={"X-Sondeo": "1"}).content.decode()
+    assert '<div id="comprobacion">\n\n</div>' in html
