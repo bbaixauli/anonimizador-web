@@ -136,8 +136,31 @@ def _firmado(datos: bytes) -> bool:
         return any(c.get("/FT") == Name.Sig and "/V" in c for c in formulario.get("/Fields", Array()))
 
 
+OCULTO, NO_SE_VE = 2, 32  # indicadores de una anotación que no se muestra
+
+
+def _campos_de_firma(pdf: pymupdf.Document) -> list[list[float]]:
+    """Los recuadros visibles de los campos de firma, `[página, x0, y0, x1, y1]` en la página sin girar.
+
+    Al preparar, su aspecto pasa a ser contenido de la página y ya no se distinguen: se leen antes.
+    """
+    salida = []
+    for pag in pdf:
+        ancho, alto = pag.rect.width, pag.rect.height
+        pagina = pymupdf.Rect(0, 0, alto, ancho) if pag.rotation % 180 else pymupdf.Rect(0, 0, ancho, alto)
+        for w in pag.widgets(types=[pymupdf.PDF_WIDGET_TYPE_SIGNATURE]):
+            tipo, valor = pdf.xref_get_key(w.xref, "F")
+            indicadores = int(valor) if tipo == "int" else 0
+            r = w.rect & pagina
+            if indicadores & (OCULTO | NO_SE_VE) or r.is_empty or r.width < 1 or r.height < 1:
+                continue
+            salida.append([pag.number, *(round(v, 2) for v in r)])
+    return salida
+
+
 def preparar(datos: bytes) -> tuple[dict, bytes]:
-    """Devuelve el número de capas ocultas que se han activado, si estaba firmado, y el documento preparado."""
+    """Devuelve el número de capas ocultas que se han activado, si estaba firmado, los recuadros de firma
+    (`_campos_de_firma`) y el documento preparado."""
     try:
         apagadas = _capas_apagadas(datos)
         firmado = _firmado(datos)
@@ -147,6 +170,7 @@ def preparar(datos: bytes) -> tuple[dict, bytes]:
         if pdf.needs_pass or pdf.page_count == 0:
             raise ErrorRedaccion("el PDF está protegido o no tiene páginas")
         capas = pdf.get_ocgs()
+        firmas = _campos_de_firma(pdf)
         # Los nombres de capa pueden contener datos; además, el nombre nuevo recuerda si estaba oculta.
         for n, xref in enumerate(capas, 1):
             nombre = f"{OCULTA if xref in apagadas else 'Capa'} {n}"
@@ -170,7 +194,8 @@ def preparar(datos: bytes) -> tuple[dict, bytes]:
         for obj in pdf.objects:
             if isinstance(obj, pikepdf.Stream) and obj.get("/Subtype") == Name.Form:
                 _neutralizar(pdf, obj, obj)
-        return {"capas_ocultas": sum(1 for x in capas if x in apagadas), "firmado": firmado}, _guardar(pdf)
+        ocultas = sum(1 for x in capas if x in apagadas)
+        return {"capas_ocultas": ocultas, "firmado": firmado, "firmas": firmas}, _guardar(pdf)
 
 
 # --- 2. Tachado

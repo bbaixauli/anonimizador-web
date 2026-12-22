@@ -19,6 +19,7 @@ from parametros.valores import leer
 
 from . import consumo, subida
 from .formularios import (
+    OPCIONES_DE_SALIDA,
     ConfiguracionDocumento,
     ConfiguracionLote,
     Ficheros,
@@ -319,7 +320,7 @@ class AsistenteDocumento(AsistenteTrabajo):
 
     def configuracion(self, limpios):
         datos = limpios["datos"]
-        salida = {k: datos[k] for k in ("modo_seguro", "capa_texto", "conservar_codigos")}
+        salida = {k: datos[k] for k in OPCIONES_DE_SALIDA}
         return super().configuracion(limpios) | {"salida": salida, "revisar": datos.get("revisar", False)}
 
 

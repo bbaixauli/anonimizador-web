@@ -28,6 +28,7 @@ class Revisado:
     descartados: list[str] = field(default_factory=list)
     extra: dict = field(default_factory=dict)
     zonas: list[list] = field(default_factory=list)  # dibujadas: [página, x0, y0, x1, y1], sin girar
+    graficos: int = 0  # firmas, logos y sellos que se ocultan, ya incluidos en `zonas`
 
 
 def pide_revision(documento: Documento) -> bool:
@@ -71,6 +72,7 @@ def revisado(documento: Documento) -> Revisado | None:
         descartados=decision["descartados"],
         extra=d["extra"],
         zonas=decision.get("zonas", []),
+        graficos=decision.get("graficos", 0),
     )
 
 
@@ -272,7 +274,34 @@ def con_anadidos(d: dict, anadidos: list[dict]) -> dict:
     return d | {"hallazgos": hallazgos}
 
 
-def decision(d: dict, lista: list[Grupo], anadidos=()) -> tuple[dict, dict]:
+# --- Firmas, logos y sellos detectados (#170)
+#
+# Se proponen marcados: el propietario desmarca los que no hay que ocultar. Como en las apariciones, cada casilla
+# va con un campo oculto que dice que estaba en el formulario: si no llega, se oculta.
+
+
+@dataclass
+class Grafico:
+    indice: int
+    clase: str
+    pagina: int
+    caja: list[float]  # en la página sin girar
+    oculta: bool = True
+
+
+def graficos(d: dict) -> list[Grafico]:
+    return [
+        Grafico(i, g["clase"], g["pagina"], g["caja"]) for i, g in enumerate(d["extra"].get("graficos", []))
+    ]
+
+
+def leer_graficos(lista: list[Grafico], datos) -> list[Grafico]:
+    for g in lista:
+        g.oculta = bool(datos.get(f"grafico-{g.indice}")) or not datos.get(f"grafico-presente-{g.indice}")
+    return lista
+
+
+def decision(d: dict, lista: list[Grupo], anadidos=(), graficos_=()) -> tuple[dict, dict]:
     """Lo que se guarda para la segunda vez y los recuentos para la auditoría."""
     hallazgos, descartados = [], []
     aplicadas = descartadas = cambiadas = anadidas = 0
@@ -294,9 +323,20 @@ def decision(d: dict, lista: list[Grupo], anadidos=()) -> tuple[dict, dict]:
     zonas_ = [
         [e["pagina"], *desgirar(e["caja"], paginas[e["pagina"]])] for e in anadidos if e["tipo"] == "zona"
     ]
-    guardado = {"hallazgos": hallazgos, "descartados": list(dict.fromkeys(descartados)), "zonas": zonas_}
+    dibujadas = len(zonas_)
+    ocultos = [g for g in graficos_ if g.oculta]
+    zonas_ += [[g.pagina, *g.caja] for g in ocultos]
+    guardado = {
+        "hallazgos": hallazgos,
+        "descartados": list(dict.fromkeys(descartados)),
+        "zonas": zonas_,
+        "graficos": len(ocultos),
+    }
     cuentas = {"aplicadas": aplicadas, "descartadas": descartadas, "cambiadas": cambiadas}
-    return guardado, cuentas | {"anadidas": anadidas, "dibujadas": len(zonas_)}
+    cuentas |= {"anadidas": anadidas, "dibujadas": dibujadas}
+    if graficos_:
+        cuentas |= {"graficos_ocultos": len(ocultos), "graficos_dejados": len(graficos_) - len(ocultos)}
+    return guardado, cuentas
 
 
 def excepciones(lista: list[Grupo]) -> list[str]:
@@ -357,10 +397,12 @@ def _rectangulo(caja, **extra) -> dict:
     } | extra
 
 
-def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str], anadidos=()) -> list[dict]:
+def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str], anadidos=(), graficos_=()) -> list[dict]:
     """Por cada página, su tamaño y los rectángulos de lo detectado y de lo dibujado, para verlos sobre su
     imagen, en las coordenadas de la página como se ve."""
     from motor.extraccion import Extraido
+
+    from .graficos import NOMBRES
 
     extraido = Extraido(d["extra"]["extraido"])
     paginas = [{"numero": n, **p, "zonas": []} for n, p in enumerate(extraido.paginas)]
@@ -377,6 +419,12 @@ def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str], anadidos=()) -> 
     for e in anadidos:
         if e["tipo"] == "zona":
             paginas[e["pagina"]]["zonas"].append(_rectangulo(e["caja"], estado="dibujada", nombre=""))
+    for g in graficos_:
+        p = paginas[g.pagina]
+        estado = "oculta" if g.oculta else "queda"
+        p["zonas"].append(
+            _rectangulo(girar(g.caja, p), estado=estado, nombre=str(NOMBRES.get(g.clase, g.clase)))
+        )
     return paginas
 
 

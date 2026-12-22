@@ -27,6 +27,7 @@ from . import avisos, consumo, empaquetado, revision
 from . import correspondencias as tabla
 from .asistentes import ASISTENTES, limites_superados, repetir_lote
 from .formularios import Ficheros
+from .graficos import NOMBRES as NOMBRES_GRAFICOS
 from .models import Contenido, Correspondencias, Documento, Trabajo
 
 usuario = permission_required(Permiso.CREAR_TRABAJOS, raise_exception=True)
@@ -292,8 +293,9 @@ def revisar(request, pk):
         anadidos, deshechos = [*anadidos, deshechos[-1]], deshechos[:-1]
     completo = revision.con_anadidos(d, anadidos)
     lista = revision.leer_decisiones(revision.grupos(completo), datos, nombres)
+    graficos = revision.leer_graficos(revision.graficos(d), datos)
     if accion == "confirmar" and request.method == "POST":
-        guardado, cuentas = revision.decision(completo, lista, anadidos)
+        guardado, cuentas = revision.decision(completo, lista, anadidos, graficos)
         if revision.confirmar(documento, guardado):
             registrar(Operacion.REVISAR_TRABAJO, request=request, trabajo=t.pk, tipo=t.tipo, **cuentas)
             if valores := revision.excepciones(lista):
@@ -302,10 +304,13 @@ def revisar(request, pk):
         else:
             messages.info(request, _("El trabajo ya no está pendiente de revisión."))
         return redirect("trabajo", t.pk)
-    paginas = revision.zonas(completo, lista, nombres, anadidos) if "extraido" in d["extra"] else None
+    paginas = (
+        revision.zonas(completo, lista, nombres, anadidos, graficos) if "extraido" in d["extra"] else None
+    )
     contexto = {
         "trabajo": t,
         "grupos": lista,
+        "graficos": [(g, NOMBRES_GRAFICOS.get(g.clase, g.clase)) for g in graficos],
         "nombres": sorted(nombres.items(), key=lambda n: n[1]),
         "partes": revision.partes(completo, lista, nombres),
         "paginas": paginas,

@@ -22,6 +22,8 @@ CLAVES = {
     "cambiadas",  # número de detecciones cuyo tipo se ha cambiado al revisar
     "anadidas",  # número de apariciones de datos añadidos a mano al revisar
     "dibujadas",  # número de zonas dibujadas a mano al revisar
+    "graficos_ocultos",  # firmas, logos y sellos propuestos que se ocultan al revisar
+    "graficos_dejados",  # los que se dejan a la vista
     "registros",  # número de registros afectados
     "hasta",  # fecha
     "amenaza",  # nombre de la firma del antivirus
