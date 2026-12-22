@@ -18,7 +18,7 @@ from nucleo.asistente import Asistente, Paso
 from nucleo.sondeo import sondeo
 from parametros.valores import leer
 
-from . import consumo, subida
+from . import antivirus, consumo, subida
 from .formularios import (
     OPCIONES_DE_SALIDA,
     ConfiguracionDocumento,
@@ -297,14 +297,13 @@ class AsistenteDocumento(AsistenteTrabajo):
         contexto = {
             "rechazados": [d for d in documentos if d.estado == Documento.Estado.RECHAZADO],
             "comprobando": sum(d.estado == Documento.Estado.VALIDANDO for d in documentos),
+            "antivirus": antivirus.activo(),
+            # También en los pasos siguientes: el aviso se actualiza solo cuando termina la comprobación (#183).
+            "sondeo": sondeo(self.request, [(d.pk, d.estado) for d in documentos]),
+            "sondear": Documento.Estado.VALIDANDO in estados,
         }
         if self.paso.formulario is Ficheros:
-            contexto |= {
-                "subidos": documentos,
-                "anadir": self.anadir,
-                "sondeo": sondeo(self.request, [(d.pk, d.estado) for d in documentos]),
-                "sondear": Documento.Estado.VALIDANDO in estados,
-            }
+            contexto |= {"subidos": documentos, "anadir": self.anadir}
             return contexto
         return super().contexto() | contexto | {"primer_paso": self.url(self.pasos[0].clave)}
 

@@ -18,15 +18,37 @@ jobs:
   pruebas:
     name: Linter y tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Unos 15 minutos si todo va bien; el resto, para reintentar la instalación de paquetes (#184).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # El espejo de Ubuntu a veces deja una descarga parada, y apt espera sin límite (#184): que corte la
+      # conexión y reintente. Vale también para lo que instala Playwright.
+      - name: Reintentos de apt
+        run: |
+          printf '%s\n' 'Acquire::Retries "5";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/80-reintentos
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-osd libldap-dev libsasl2-dev
+      # Primero se descarga, con un tiempo máximo y reintentos: cortar una descarga no deja nada a medias, y lo
+      # ya descargado se aprovecha en el siguiente intento. Después se instala.
       - name: LibreOffice, para abrir los resultados de Office
-        run: sudo apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui
+        timeout-minutes: 15
+        run: |
+          paquetes="libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui"
+          for intento in 1 2 3; do
+            if sudo timeout 240 apt-get install -y --no-install-recommends --download-only $paquetes; then
+              break
+            fi
+            if [ "$intento" = 3 ]; then
+              echo "::error::No se ha podido descargar LibreOffice tras $intento intentos."
+              exit 1
+            fi
+            echo "::warning::La descarga de LibreOffice no ha terminado (intento $intento); se vuelve a intentar."
+          done
+          sudo apt-get install -y --no-install-recommends $paquetes
       - run: docker compose --profile identidad up --build --detach --wait --wait-timeout 300 postgres redis ldap rustfs keycloak
       # El Keycloak de desarrollo se llama keycloak.localhost, como lo ve el navegador.
       - run: grep -q keycloak.localhost /etc/hosts || echo "127.0.0.1 keycloak.localhost" | sudo tee -a /etc/hosts

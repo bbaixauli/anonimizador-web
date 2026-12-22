@@ -8,7 +8,7 @@
 <p class="estado-trabajo"><span class="estado" data-estado="{{ trabajo.estado }}">{{ trabajo.get_estado_display }}</span></p>
 {% if trabajo.activo %}
 <div class="panel en-proceso">
-<p>{% if trabajo.estado == "validando" %}{% translate "Se están comprobando los ficheros con el antivirus y analizando. Después, el trabajo entrará en la cola." %}{% elif trabajo.estado == "en_cola" %}{% translate "El trabajo está en la cola y empezará en cuanto haya un hueco." %}{% else %}{% translate "Se están buscando y ocultando los datos personales. Según el tamaño, puede tardar unos minutos." %}{% endif %}</p>
+<p>{% if trabajo.estado == "validando" %}{% if antivirus %}{% translate "Se están comprobando los ficheros con el antivirus y analizando. Después, el trabajo entrará en la cola." %}{% else %}{% translate "Se está comprobando que los ficheros se pueden tratar. Después, el trabajo entrará en la cola." %}{% endif %}{% elif trabajo.estado == "en_cola" %}{% translate "El trabajo está en la cola y empezará en cuanto haya un hueco." %}{% else %}{% translate "Se están buscando y ocultando los datos personales. Según el tamaño, puede tardar unos minutos." %}{% endif %}</p>
 <p><progress max="100" value="{{ trabajo.progreso }}" aria-label="{% translate 'Progreso' %}"></progress> <span class="porcentaje" aria-hidden="true">{{ trabajo.progreso }} %</span></p>
 <p>{% translate "Puedes cerrar esta página: el trabajo continúa y lo encontrarás en «Mis trabajos»." %}</p>
 <form method="post" action="{% url 'cancelar' trabajo.pk %}">{% csrf_token %}<button class="peligro-secundario">{% translate "Cancelar el trabajo" %}</button></form>
