@@ -24,7 +24,154 @@
     for (var i = 0; i < botones.length; i++) {
       botones[i].hidden = false;
     }
+    prepararSecciones();
   }
+
+  // Qué datos ocultar (#172): secciones que recuerdan si se dejaron plegadas, con un resumen al día, y casillas
+  // para marcar o desmarcar un grupo entero. Sin este código, las secciones se pliegan igual y cada tipo de dato
+  // se marca por separado.
+  var SECCION = "anonimizador.seccion.";
+
+  function leerEstado(clave) {
+    try {
+      return window.localStorage.getItem(SECCION + clave);
+    } catch (e) {
+      return null; // almacenamiento desactivado
+    }
+  }
+
+  function guardarEstado(clave, abierta) {
+    try {
+      window.localStorage.setItem(SECCION + clave, abierta ? "abierta" : "plegada");
+    } catch (e) {
+      // sin almacenamiento, no se recuerda
+    }
+  }
+
+  function casillas(raiz, selector) {
+    return Array.prototype.slice.call(raiz.querySelectorAll(selector || 'input[type="checkbox"]:not([data-todos])'));
+  }
+
+  function marcadas(lista) {
+    return lista.filter(function (c) { return c.checked; });
+  }
+
+  function actualizarSecciones(raiz) {
+    casillas(raiz, "[data-todos]").forEach(function (todos) {
+      var grupo = casillas(todos.closest("fieldset"));
+      var n = marcadas(grupo).length;
+      todos.checked = n === grupo.length;
+      todos.indeterminate = n > 0 && n < grupo.length;
+    });
+    var datos = raiz.querySelector('[data-seccion="datos"]');
+    if (datos) {
+      var tipos = casillas(datos);
+      datos.querySelector("[data-resumen]").textContent = datos.dataset.formato
+        .replace("{n}", marcadas(tipos).length).replace("{total}", tipos.length);
+    }
+    var excepciones = raiz.querySelector('[data-seccion="excepciones"]');
+    if (excepciones) {
+      var listas = marcadas(casillas(excepciones)).length;
+      var texto = excepciones.querySelector("textarea");
+      var terminos = texto ? texto.value.split("\n").filter(function (l) { return l.trim(); }).length : 0;
+      excepciones.querySelector("[data-resumen]").textContent = listas || terminos
+        ? excepciones.dataset.formato.replace("{listas}", listas).replace("{terminos}", terminos)
+        : excepciones.dataset.vacio;
+    }
+    var opciones = raiz.querySelector('[data-seccion="opciones"]');
+    if (opciones) {
+      var nombres = marcadas(casillas(opciones)).map(function (c) {
+        var etiqueta = opciones.querySelector('label[for="' + c.id + '"]');
+        return etiqueta ? etiqueta.textContent.split(":")[0].trim() : "";
+      });
+      opciones.querySelector("[data-resumen]").textContent = nombres.length
+        ? opciones.dataset.formato.replace("{lista}", nombres.join(", "))
+        : opciones.dataset.vacio;
+    }
+  }
+
+  function prepararSecciones() {
+    var raiz = document.querySelector(".secciones:not([data-preparada])");
+    if (!raiz) {
+      return;
+    }
+    raiz.setAttribute("data-preparada", "");
+    casillas(raiz, "details[data-seccion]").forEach(function (seccion) {
+      var estado = leerEstado(seccion.dataset.seccion);
+      if (estado && !seccion.hasAttribute("data-error")) {
+        seccion.open = estado === "abierta";
+      }
+      seccion.addEventListener("toggle", function () {
+        guardarEstado(seccion.dataset.seccion, seccion.open);
+      });
+    });
+    casillas(raiz, "fieldset.grupo").forEach(function (grupo) {
+      if (!casillas(grupo).length) {
+        return;
+      }
+      var etiqueta = document.createElement("label");
+      var todos = document.createElement("input");
+      var oculto = document.createElement("span");
+      etiqueta.className = "todos";
+      todos.type = "checkbox";
+      todos.setAttribute("data-todos", "");
+      oculto.className = "oculto";
+      oculto.textContent = " (" + grupo.querySelector("legend").textContent.trim() + ")";
+      etiqueta.append(todos, " " + raiz.dataset.todos, oculto);
+      grupo.querySelector("legend").after(etiqueta);
+    });
+    var datos = raiz.querySelector('[data-seccion="datos"] .opciones');
+    if (datos) {
+      var botones = document.createElement("div");
+      botones.className = "marcar-todos";
+      [["marcar", true], ["desmarcar", false]].forEach(function (b) {
+        var boton = document.createElement("button");
+        boton.type = "button";
+        boton.className = "secundario";
+        boton.textContent = raiz.dataset[b[0]];
+        boton.setAttribute("data-marcar-todos", b[1] ? "1" : "");
+        botones.append(boton);
+      });
+      datos.before(botones);
+    }
+    actualizarSecciones(raiz);
+  }
+
+  document.addEventListener("change", function (e) {
+    var raiz = e.target.closest(".secciones");
+    if (!raiz) {
+      return;
+    }
+    if (e.target.matches("[data-todos]")) {
+      casillas(e.target.closest("fieldset")).forEach(function (c) {
+        if (!c.disabled) {
+          c.checked = e.target.checked;
+        }
+      });
+    }
+    actualizarSecciones(raiz);
+  });
+
+  document.addEventListener("input", function (e) {
+    var raiz = e.target.closest(".secciones");
+    if (raiz && e.target.matches("textarea")) {
+      actualizarSecciones(raiz);
+    }
+  });
+
+  document.addEventListener("click", function (e) {
+    var boton = e.target.closest("[data-marcar-todos]");
+    if (!boton) {
+      return;
+    }
+    var seccion = boton.closest("[data-seccion]");
+    casillas(seccion).forEach(function (c) {
+      if (!c.disabled) {
+        c.checked = Boolean(boton.dataset.marcarTodos);
+      }
+    });
+    actualizarSecciones(boton.closest(".secciones"));
+  });
 
   function copiar(origen) {
     if (navigator.clipboard) {

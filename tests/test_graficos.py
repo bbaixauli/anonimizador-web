@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import re
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
@@ -25,7 +26,7 @@ from pyhanko.sign import fields, signers
 
 from auditoria.models import Registro
 from motor.deteccion import Deteccion
-from motor.graficos import huella
+from motor.graficos import LOCALIZAR, huella
 from motor.llm import Uso
 from motor.redaccion import preparar
 from parametros.models import LogoPermitido
@@ -36,6 +37,7 @@ from trabajos.tareas import procesar
 
 CAJA = (300, 100, 500, 160)  # del campo de firma, en puntos PDF: origen abajo a la izquierda
 FIRMANTE = "Ana Pérez - 12345678Z"
+con_tesseract = pytest.mark.skipif(not shutil.which("tesseract"), reason="sin Tesseract")
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("ldap_de_prueba")]
 
 
@@ -263,9 +265,18 @@ def vision(monkeypatch, settings):
         cuerpo = json.loads(peticion.content)
         if respuestas == ["fallo"]:
             return httpx.Response(400)
-        clase = clase_de(cuerpo)
-        respuestas.append(clase)
-        contenido = json.dumps({"clase": clase})
+        if cuerpo["messages"][0]["content"][0]["text"] == LOCALIZAR:
+            respuestas.append("pagina")
+            clase, caja = (
+                ("firma", RUBRICA_ESCANEADA)
+                if LOCALIZADA["toda"] is None
+                else (clase_de(cuerpo), [20, 20, 980, 980])
+            )
+            contenido = json.dumps({"elementos": [{"clase": clase, "caja": caja}]})
+        else:
+            clase = clase_de(cuerpo)
+            respuestas.append(clase)
+            contenido = json.dumps({"clase": clase})
         uso = {"prompt_tokens": 500, "completion_tokens": 5}
         return httpx.Response(200, json={"choices": [{"message": {"content": contenido}}], "usage": uso})
 
@@ -323,6 +334,56 @@ def test_si_el_modelo_falla_se_avisa_y_se_entrega(client, cola, vision):
     t, _texto, imagen = procesado(client, cola, anonimizar_logos=True)
     assert not negro(imagen, LOGO)
     assert "graficos_fallo" in t.documentos.get().avisos
+
+
+# En las imágenes de Office, el modelo responde con la imagen entera y su clase.
+LOCALIZADA = {"toda": None}
+
+
+@pytest.fixture
+def imagenes_enteras(monkeypatch):
+    monkeypatch.setitem(LOCALIZADA, "toda", True)
+
+
+# La rúbrica de la página escaneada, en puntos, y lo que responde el modelo: solo su centro, en milésimas.
+TRAZO = (300, 620, 480, 700)
+RUBRICA_ESCANEADA = [
+    (300 + 40) / 595 * 1000,
+    (620 + 15) / 842 * 1000,
+    (480 - 40) / 595 * 1000,
+    (700 - 15) / 842 * 1000,
+]
+
+
+def escaneado() -> bytes:
+    escala = 150 / 72
+    img = Image.new("RGB", (int(595 * escala), int(842 * escala)), "white")
+    d = ImageDraw.Draw(img)
+    d.text((72 * escala, 100 * escala), "Contrato de arrendamiento", fill="black", font_size=int(14 * escala))
+    x0, y0, x1, y1 = (v * escala for v in TRAZO)
+    d.line([(x0, y1 - 10), ((x0 + x1) / 2, y0), (x1, y1 - 20), (x1, y0 + 10)], fill="black", width=6)
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_image(p.rect, stream=png(img))
+    return doc.tobytes()
+
+
+@con_tesseract
+def test_en_una_pagina_escaneada_se_tapa_con_margen(client, cola, vision):
+    guardar("lectura", {"vision": "desactivado"})
+    entrar(client, "usuario")
+    t = enviar(client, escaneado(), anonimizar_firmas=True)
+    procesar(cola.pop())
+    t.refresh_from_db()
+    d = t.documentos.get()
+    assert t.estado == "terminado", d.error
+    assert vision == ["pagina"]
+    _texto, imagen = resultado(t)
+    x0, y0, x1, y1 = TRAZO
+    # Toda la rúbrica, aunque el modelo solo diera su centro.
+    for x, y in [(x0 + 2, y1 - 6), ((x0 + x1) / 2, y0 + 2), (x1 - 2, y0 + 6), (x1 - 2, y1 - 10)]:
+        assert imagen.pixel(int(x), int(y)) == (0, 0, 0), (x, y)
+    assert "graficos_ocultos" in d.avisos
 
 
 def test_al_revisar_se_proponen_los_de_imagen(client, cola, vision):
@@ -415,3 +476,76 @@ def test_logos_permitidos_con_navegador(web, tmp_path):
     revisar(p)
     p.get_by_role("button", name="Quitar Ayuntamiento").click()
     expect(p.get_by_text("No hay ningún logo permitido")).to_be_visible()
+
+
+# --- Documentos de Office (fase 4)
+
+
+def oscura(datos: bytes) -> bool:
+    """La imagen está casi toda en negro."""
+    img = Image.open(io.BytesIO(datos)).convert("L")
+    return sum(img.getdata()) / (img.width * img.height) < 40
+
+
+def docx_con_imagenes() -> bytes:
+    from ayuda_ooxml import docx, imagen, p, r
+
+    return docx(
+        p(r("Contrato de arrendamiento."))
+        + p(imagen("rIdLogo", nombre="Logo"))
+        + p(imagen("rIdFirma", nombre="Firma")),
+        partes={"word/media/logo.png": png(imagen_logo()), "word/media/firma.png": png(imagen_rubrica())},
+        relaciones=[("rIdLogo", "image", "media/logo.png"), ("rIdFirma", "image", "media/firma.png")],
+    )
+
+
+def enviar_docx(client, **opciones) -> Trabajo:
+    r = client.post("/documento/", {"ficheros": SimpleUploadedFile("c.docx", docx_con_imagenes())})
+    base = r["Location"].removesuffix("modo/")
+    client.post(f"{base}modo/", {"modo": "anonimizar:enmascarar:barra"})
+    r = client.post(f"{base}datos/", {"infotipos": ["LUGAR"]} | {k: "on" for k, v in opciones.items() if v})
+    return Trabajo.objects.get(pk=r["Location"].split("/")[2])
+
+
+@con_tesseract
+@pytest.mark.usefixtures("imagenes_enteras")
+def test_en_word_se_tapan_las_imagenes_elegidas(client, cola, vision):
+    from ayuda_ooxml import partes_de
+
+    guardar("lectura", {"vision": "desactivado"})
+    entrar(client, "usuario")
+    t = enviar_docx(client, anonimizar_logos=True)
+    procesar(cola.pop())
+    t.refresh_from_db()
+    d = t.documentos.get()
+    assert t.estado == "terminado", d.error
+    partes = partes_de(d.abrir(Contenido.Tipo.RESULTADO))
+    assert oscura(partes["word/media/logo.png"]) and not oscura(partes["word/media/firma.png"])
+    assert "graficos_ocultos" in d.avisos and sorted(vision) == ["pagina", "pagina"]
+
+
+@con_tesseract
+@pytest.mark.usefixtures("imagenes_enteras")
+def test_en_word_al_revisar(client, cola, vision):
+    from ayuda_ooxml import partes_de
+
+    guardar("lectura", {"vision": "desactivado"})
+    entrar(client, "usuario")
+    t = enviar_docx(client, anonimizar_logos=True, anonimizar_firmas=True, revisar=True)
+    procesar(cola.pop())
+    t.refresh_from_db()
+    assert t.estado == "revision"
+    html = client.get(f"/trabajos/{t.pk}/revisar/").content.decode()
+    # En el orden del paquete: firma.png, logo.png.
+    assert "Firma en la imagen 1" in html and "Logo en la imagen 2" in html
+    # Se deja el logo y se oculta la firma.
+    client.post(
+        f"/trabajos/{t.pk}/revisar/",
+        {"accion": "confirmar", "grafico-presente-0": "1", "grafico-presente-1": "1", "grafico-0": "1"},
+    )
+    procesar(cola.pop())
+    d = t.documentos.get()
+    assert d.estado == "terminado", d.error
+    partes = partes_de(d.abrir(Contenido.Tipo.RESULTADO))
+    assert not oscura(partes["word/media/logo.png"]) and oscura(partes["word/media/firma.png"])
+    assert len(vision) == 2  # no se vuelve a preguntar al modelo

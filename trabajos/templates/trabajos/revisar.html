@@ -96,9 +96,9 @@
   {% if graficos %}
   <details class="bloque-revision" id="bloque-graficos">
     <summary>{% translate "Firmas, logos y sellos" %} ({{ graficos|length }})</summary>
-    <p class="ayuda">{% translate "Marcada: se oculta todo lo que hay en su recuadro. Desmarca las que deban quedar a la vista." %}</p>
+    <p class="ayuda">{% translate "Marcado: se oculta todo lo que hay en su recuadro. Desmarca los que deban quedar a la vista." %}</p>
     <ul class="apariciones">{% for g, nombre in graficos %}
-      <li><input type="hidden" name="grafico-presente-{{ g.indice }}" value="1"><input type="checkbox" id="grafico-{{ g.indice }}" name="grafico-{{ g.indice }}" value="1"{% if g.oculta %} checked{% endif %}> <label for="grafico-{{ g.indice }}">{% blocktranslate with n=g.pagina|add:1 %}{{ nombre }} en la página {{ n }}{% endblocktranslate %}</label></li>
+      <li><input type="hidden" name="grafico-presente-{{ g.indice }}" value="1"><input type="checkbox" id="grafico-{{ g.indice }}" name="grafico-{{ g.indice }}" value="1"{% if g.oculta %} checked{% endif %}> <label for="grafico-{{ g.indice }}">{% if g.en == "imagen" %}{% blocktranslate with n=g.pagina|add:1 %}{{ nombre }} en la imagen {{ n }}{% endblocktranslate %}{% else %}{% blocktranslate with n=g.pagina|add:1 %}{{ nombre }} en la página {{ n }}{% endblocktranslate %}{% endif %}</label></li>
     {% endfor %}</ul>
   </details>
   {% endif %}

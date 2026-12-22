@@ -31,6 +31,9 @@ Formas de ocultar los datos:
 1. En el menú, elige «Anonimizar» y después la tarjeta «Un texto».
 2. Pega el texto y elige la forma de ocultar los datos.
 3. Elige qué tipos de dato ocultar y, si quieres, excepciones: palabras que no se deben ocultar, como el nombre del organismo.
+
+   La pantalla está en secciones que se pliegan y muestran un resumen de lo elegido: los datos que se ocultan, las excepciones (plegadas al empezar) y las opciones. La aplicación recuerda en tu navegador cómo las dejas. Cada grupo de tipos de dato tiene una casilla «Todos» para marcarlo o desmarcarlo entero, y arriba están «Marcar todos» y «Desmarcar todos».
+
 4. Al terminar, revisa el resultado. Puedes copiarlo o descargarlo.
 
 ## Un documento PDF
@@ -46,7 +49,7 @@ Formas de ocultar los datos:
      - los logos: logotipos y escudos, salvo los que la administración haya permitido, como el de tu organización;
      - los sellos: de registro, de entrada o de empresa.
 
-     Las imágenes las reconoce el modelo con visión: si la aplicación no lo tiene, solo se tapan las firmas electrónicas. Comprueba el resultado, porque el modelo puede equivocarse.
+     Las imágenes las reconoce el modelo con visión: si la aplicación no lo tiene, solo se tapan las firmas electrónicas. En una página escaneada, el modelo indica dónde están de forma aproximada: el recuadro se ajusta a los trazos y se amplía con un margen, así que puede tapar algo de lo que hay alrededor. Comprueba el resultado, porque el modelo puede equivocarse; si pides revisar lo detectado, podrás desmarcar los que no deban ocultarse.
 5. Cuando termine, descarga el resultado: `documento-001-anonimizado.pdf` (o `-pseudonimizado`).
 
 Las páginas escaneadas se leen con reconocimiento de texto. Si alguna se lee con poca confianza, el resultado lo avisa: revísala con especial cuidado.
@@ -107,7 +110,7 @@ Además de PDF, los asistentes de documento y de lote, y la API, admiten estos f
 | Excel (XLSX) | Se lee hoja a hoja, con su nombre, sus celdas fila a fila y, como contexto de cada valor, la **cabecera de su columna**. Las celdas numéricas se leen como se ven (una fecha, como fecha) y, si contienen un dato, pasan a ser texto. Se tratan también los encabezados y pies de página, las formas, los gráficos y los SmartArt. Las **fórmulas se cambian por su último resultado**, para que no permitan recuperar los datos: se avisa siempre, y aparte si el resultado de alguna contenía datos. Se quitan las **hojas ocultas**, los nombres definidos, las validaciones, el formato condicional, los comentarios, las **tablas dinámicas y sus cachés**, los vínculos a otros libros, las conexiones externas, los hipervínculos y los objetos incrustados; las filas y columnas ocultas se muestran. Los gráficos se quedan con sus datos fijos, sin referencias a las hojas. Los nombres de hoja se ajustan a lo que admite Excel. No se admiten libros con macros (XLSM), binarios (XLSB), con contraseña ni en el formato antiguo (XLS) |
 | JPG, PNG y TIFF (de varias páginas) | Se lee el texto con OCR y los datos se tapan **en los píxeles**. La imagen se rehace desde cero: no conserva ningún metadato (EXIF, XMP, comentarios ni miniaturas) y se verifica tal como se entrega. La calidad puede bajar un poco |
 
-Las opciones de modo seguro y de capa de texto no se aplican a estos formatos: una imagen se trata siempre en modo seguro. Al revisar lo detectado, las zonas solo se pueden dibujar en un PDF o una imagen.
+Las opciones de modo seguro y de capa de texto no se aplican a estos formatos: una imagen se trata siempre en modo seguro. Anonimizar las firmas, los logos y los sellos sí: en Word, Excel y PowerPoint, cada imagen del documento se revisa como una página escaneada. Al revisar lo detectado, las zonas solo se pueden dibujar en un PDF o una imagen.
 
 ## Varios documentos: lotes
 

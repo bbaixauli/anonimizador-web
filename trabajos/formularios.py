@@ -178,7 +178,7 @@ class QueOcultar(forms.Form):
         label=_("Otras excepciones"),
         required=False,
         max_length=20_000,
-        widget=forms.Textarea(attrs={"rows": 5}),
+        widget=forms.Textarea(attrs={"rows": 3}),
         help_text=_(
             "Palabras o expresiones que no se deben ocultar, una por línea. Solo se aplican si coinciden con el "
             "dato completo, sin distinguir mayúsculas ni tildes."
@@ -197,6 +197,60 @@ class QueOcultar(forms.Form):
             (g, [(c, d["nombre"]) for c, d in infotipos.items()]) for g, infotipos in disponibles
         ]
         campo.initial = [c for _g, infotipos in disponibles for c in infotipos]
+
+    def secciones(self) -> list[dict]:
+        """El formulario en secciones plegables (#172): qué se oculta, las excepciones y el resto de opciones.
+
+        Cada una lleva un resumen de lo elegido, que se ve aunque esté plegada. Solo las excepciones empiezan
+        plegadas, salvo que tengan un error. `app.js` recuerda en el navegador cómo las deja cada persona y
+        actualiza el resumen al cambiar algo; el formato va en la sección para que use los mismos textos.
+        """
+        propios = {"perfil", "infotipos", "listas", "excepciones"}
+        total = sum(len(opciones) for _grupo, opciones in self.fields["infotipos"].choices)
+        formato = str(_("Marcados: {n} de {total}"))
+        datos = {
+            "clave": "datos",
+            "titulo": _("Datos que se deben ocultar"),
+            "campos": [self["infotipos"]],
+            "formato": formato,
+            "resumen": formato.format(n=len(self["infotipos"].value() or []), total=total),
+        }
+        listas = len(self["listas"].value() or []) if "listas" in self.fields else 0
+        valor = self["excepciones"].value() or ""
+        terminos = len([x for x in (valor if isinstance(valor, list) else valor.splitlines()) if x.strip()])
+        formato, vacio = str(_("Listas: {listas} · Términos: {terminos}")), str(_("Ninguna"))
+        excepciones = {
+            "clave": "excepciones",
+            "titulo": _("Excepciones"),
+            "campos": [self[n] for n in ("listas", "excepciones") if n in self.fields],
+            "formato": formato,
+            "vacio": vacio,
+            "resumen": formato.format(listas=listas, terminos=terminos) if listas or terminos else vacio,
+            "plegada": True,
+        }
+        resto = [c for c in self.visible_fields() if c.name not in propios]
+        salida = [datos, excepciones]
+        if resto:
+            marcadas = [
+                str(c.label).split(":")[0]
+                for c in resto
+                if isinstance(c.field, forms.BooleanField) and c.value()
+            ]
+            formato, vacio = str(_("Marcadas: {lista}")), str(_("Ninguna marcada"))
+            salida.append(
+                {
+                    "clave": "opciones",
+                    "titulo": _("Opciones del resultado") if "modo_seguro" in self.fields else _("Opciones"),
+                    "campos": resto,
+                    "formato": formato,
+                    "vacio": vacio,
+                    "resumen": formato.format(lista=", ".join(marcadas)) if marcadas else vacio,
+                }
+            )
+        for seccion in salida:
+            seccion["error"] = any(c.errors for c in seccion["campos"])
+            seccion["abierta"] = seccion["error"] or not seccion.get("plegada")
+        return salida
 
     def clean_excepciones(self) -> list[str]:
         lineas = (" ".join(x.split()) for x in self.cleaned_data["excepciones"].splitlines())

@@ -9,7 +9,7 @@
 {% if subidos %}{% include "asistente/subidos.html" %}{% endif %}{% if not subidos and primer_paso %}{% include "asistente/comprobacion.html" %}{% endif %}
 <form method="post" class="asistente" novalidate hx-post="{{ request.path }}" hx-target="#contenido" hx-select="#contenido" hx-swap="outerHTML" hx-push-url="true" hx-disabled-elt="find button"{% if form.is_multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}>
   {% csrf_token %}
-  {% block campos %}{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}{% for campo in form.visible_fields %}{{ campo.as_field_group }}{% endfor %}{% endblock %}
+  {% block campos %}{% if form.secciones %}{% include "asistente/secciones.html" %}{% else %}{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}{% for campo in form.visible_fields %}{{ campo.as_field_group }}{% endfor %}{% endif %}{% endblock %}
   <div class="acciones">
     <button class="principal">{% if ultimo %}{{ boton_final }}{% else %}{% translate "Continuar" %}{% endif %}</button>
     {% if anadir %}<button class="secundario" name="anadir" value="1">{% translate "Subir y elegir más" %}</button>{% endif %}
