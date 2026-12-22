@@ -44,6 +44,7 @@ Formas de ocultar los datos:
 4. Opciones del resultado:
    - **Modo seguro.** Convierte cada página en una imagen. Reduce al mínimo los restos ocultos, pero el documento pierde calidad y deja de ser accesible con un lector de pantalla. Puede añadir una capa de texto para buscar y seleccionar. Úsalo si la limpieza normal falla. La administración puede haberlo hecho obligatorio.
    - **Conservar los códigos QR y de barras.** Por defecto se tapan, porque pueden contener datos personales que no se ven.
+   - **Anonimizar las firmas.** Tapa en negro los recuadros visibles de las firmas electrónicas, con todo lo que hay dentro: el nombre del firmante, la fecha y la imagen de la firma. Desmarcada por defecto.
 5. Cuando termine, descarga el resultado: `documento-001-anonimizado.pdf` (o `-pseudonimizado`).
 
 Las páginas escaneadas se leen con reconocimiento de texto. Si alguna se lee con poca confianza, el resultado lo avisa: revísala con especial cuidado.
@@ -72,6 +73,8 @@ En un texto o en un documento puedes marcar «Revisar lo detectado antes de gene
    - **No ocultarlo**, si no es un dato que deba ocultarse.
 
    También puedes cambiar su tipo, por ejemplo de «Lugar» a «Nombres y apellidos».
+
+   Si elegiste anonimizar las firmas, aparecen en «Firmas», marcadas: desmarca las que deban quedar a la vista.
 4. En «Añadir lo que falta» puedes:
    - **añadir un dato** que no se ha detectado: escríbelo, o selecciónalo en la vista previa del texto y pulsa «Usar lo seleccionado», y elige su tipo. Se oculta en todas sus apariciones como palabras completas, sin distinguir mayúsculas, y después puedes decidir sobre él como sobre los demás;
    - en un documento, **añadir una zona** para eliminar una firma manuscrita, un sello, una fotografía o texto ilegible. Dibújala con el ratón sobre la página o, con el teclado, indica la página y la zona en porcentajes del ancho y del alto, desde la esquina superior izquierda. Se elimina todo lo que toca la zona, no solo se tapa: el texto, los trazos y los píxeles de las imágenes. Una línea que la atraviesa, como el borde de una tabla, desaparece entera.

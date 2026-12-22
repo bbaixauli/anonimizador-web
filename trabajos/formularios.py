@@ -82,6 +82,15 @@ class FormaDeOcultar(forms.Form):
         return {"procedimiento": procedimiento, "modo": modo, "mascara": mascara or "asteriscos"}
 
 
+# Las opciones del resultado que se guardan en la configuración del trabajo, con su valor si no se eligieron.
+OPCIONES_DE_SALIDA = {
+    "modo_seguro": False,
+    "capa_texto": False,
+    "conservar_codigos": False,
+    "anonimizar_firmas": False,
+}
+
+
 class Salida(forms.Form):
     """Cómo se genera el PDF resultante. El modo seguro puede ser obligatorio por decisión del administrador."""
 
@@ -103,6 +112,11 @@ class Salida(forms.Form):
         label=_("Conservar los códigos QR y de barras"),
         required=False,
         help_text=_("Por defecto se tapan: pueden contener datos personales que no se ven a simple vista."),
+    )
+    anonimizar_firmas = forms.BooleanField(
+        label=_("Anonimizar las firmas"),
+        required=False,
+        help_text=_("Tapa los recuadros visibles de las firmas electrónicas del documento."),
     )
 
     def __init__(self, *args, obligatorio: bool = False, **kw):
@@ -362,6 +376,7 @@ class ConfiguracionDocumento(ConRevision, QueOcultar, Salida):
         "modo_seguro",
         "capa_texto",
         "conservar_codigos",
+        "anonimizar_firmas",
         "revisar",
     )
 
