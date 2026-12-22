@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
 from django.db import transaction
 from django.db.models import Count
-from django.http import Http404, HttpResponse, StreamingHttpResponse
+from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -269,6 +269,7 @@ def revisar(request, pk):
     anadidos = revision.leer_anadidos(datos.get("anadidos"), d, nombres)
     deshechos = revision.leer_anadidos(datos.get("deshechos"), d, nombres)
     accion = datos.get("accion", "")
+    antes = (len(anadidos), len(deshechos))
     if accion == "anadir_termino":
         texto, infotipo = datos.get("nuevo-texto", "").strip(), datos.get("nuevo-infotipo")
         if not texto or len(texto) > revision.MAXIMO_TERMINO or infotipo not in nombres:
@@ -281,6 +282,22 @@ def revisar(request, pk):
             messages.error(request, _("Ese texto no aparece en el documento como palabras completas."))
         elif len(anadidos) < revision.MAXIMO_ANADIDOS:
             anadidos, deshechos = [*anadidos, {"tipo": "termino", "texto": texto, "infotipo": infotipo}], []
+    elif accion == "anadir_aparicion":  # lo seleccionado en la vista previa, solo ahí (#171)
+        try:
+            inicio, fin = int(datos.get("nuevo-inicio", "")), int(datos.get("nuevo-fin", ""))
+        except ValueError:
+            inicio = fin = None
+        tramo = revision.aparicion_valida(d["texto"], inicio, fin)
+        infotipo = datos.get("nuevo-infotipo")
+        if not tramo or infotipo not in nombres:
+            messages.error(
+                request,
+                _("Selecciona el dato, de %(n)s caracteres como mucho, y elige su tipo.")
+                % {"n": revision.MAXIMO_TERMINO},
+            )
+        elif len(anadidos) < revision.MAXIMO_ANADIDOS:
+            elemento = {"tipo": "aparicion", "inicio": tramo[0], "fin": tramo[1], "infotipo": infotipo}
+            anadidos, deshechos = [*anadidos, elemento], []
     elif accion == "anadir_zona":
         if zona := revision.zona_en_porcentaje(datos, d):
             if len(anadidos) < revision.MAXIMO_ANADIDOS:
@@ -291,6 +308,21 @@ def revisar(request, pk):
         anadidos, deshechos = anadidos[:-1], [*deshechos, anadidos[-1]]
     elif accion == "rehacer" and deshechos:
         anadidos, deshechos = [*anadidos, deshechos[-1]], deshechos[:-1]
+    # Lo que se anuncia al lector de pantalla cuando la página cambia sin recargarse.
+    cambiado = (len(anadidos), len(deshechos)) != antes
+    anuncio = (
+        {
+            "anadir_termino": _("Dato añadido."),
+            "anadir_aparicion": _("Dato añadido."),
+            "anadir_zona": _("Zona añadida."),
+            "deshacer": _("Deshecho lo último."),
+            "rehacer": _("Rehecho."),
+        }.get(accion)
+        if cambiado
+        else _("Vista previa actualizada.")
+        if accion == "previa"
+        else ""
+    )
     completo = revision.con_anadidos(d, anadidos)
     lista = revision.leer_decisiones(revision.grupos(completo), datos, nombres)
     graficos = revision.leer_graficos(revision.graficos(d), datos)
@@ -318,11 +350,18 @@ def revisar(request, pk):
         "nombres": sorted(nombres.items(), key=lambda n: n[1]),
         "partes": revision.partes(completo, lista, nombres),
         "paginas": paginas,
-        "anadidos": [(e, nombres.get(e.get("infotipo"), "")) for e in anadidos],
+        "anadidos": [
+            (
+                e | ({"texto": d["texto"][e["inicio"] : e["fin"]]} if e["tipo"] == "aparicion" else {}),
+                nombres.get(e.get("infotipo"), ""),
+            )
+            for e in anadidos
+        ],
         "anadidos_json": json.dumps(anadidos, ensure_ascii=False),
         "deshechos_json": json.dumps(deshechos, ensure_ascii=False),
         "deshechos": len(deshechos),
         "previa": request.method == "POST",
+        "anuncio": anuncio,
     }
     return render(request, "trabajos/revisar.html", contexto)
 
@@ -356,6 +395,19 @@ def _guardar_excepciones(request, valores: list[str]) -> None:
         _("Los datos que no se ocultan se han guardado en tu lista de excepciones «%(lista)s».")
         % {"lista": nombre},
     )
+
+
+@usuario
+@require_safe
+def palabras_revision(request, pk, numero):
+    """Las palabras de una página del documento pendiente de revisión y dónde están, para seleccionar texto
+    sobre su imagen (#171)."""
+    _t, _documento, d = _en_revision(request, pk)
+    if "extraido" not in d["extra"] or not 0 <= numero < len(d["extra"]["extraido"]["paginas"]):
+        raise Http404
+    respuesta = JsonResponse({"palabras": revision.palabras(d, numero)})
+    respuesta["Cache-Control"] = "private, no-store"
+    return respuesta
 
 
 @usuario

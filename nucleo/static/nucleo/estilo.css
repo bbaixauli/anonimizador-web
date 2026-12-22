@@ -396,6 +396,8 @@ table.barras svg { display: block; width: 100%; height: .75rem; }
 .zona-nueva { fill-opacity: .4; }
 .revision-vista { position: relative; }
 .revision-vista[data-herramienta="zona"] .pagina-revision svg[data-pagina] { cursor: crosshair; touch-action: none; }
+.revision-vista[data-herramienta="texto"] .pagina-revision svg[data-pagina] { cursor: text; touch-action: none; }
+.seleccion-texto rect { fill: color-mix(in srgb, var(--color-foco) 30%, transparent); stroke: var(--color-foco); stroke-width: 1; }
 .herramientas { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; margin: 0 0 .75rem; padding: 0; border: 0; }
 .herramientas legend { float: left; margin-right: .5rem; font-weight: 700; padding: 0; }
 .herramientas > div { display: flex; align-items: center; gap: .375rem; }
@@ -469,6 +471,7 @@ table.barras svg { display: block; width: 100%; height: .75rem; }
   .zona-queda { stroke: CanvasText; }
   .zona-dibujada, .zona-nueva { fill: CanvasText; }
   .pagina-revision rect.resaltada, .pagina-revision rect.elegida { stroke: Highlight; }
+  .seleccion-texto rect { fill: Highlight; stroke: Highlight; }
   .pestanas [role="tab"][aria-selected="true"] { border-bottom-color: Highlight; }
 }
 

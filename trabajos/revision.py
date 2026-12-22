@@ -181,8 +181,9 @@ def leer_decisiones(lista: list[Grupo], datos, infotipos) -> list[Grupo]:
 # --- Datos y zonas añadidos a mano (#39)
 #
 # Mientras se revisa, lo añadido viaja en el formulario, en orden, para poder deshacerlo y rehacerlo sin guardar
-# nada. Cada elemento es `{"tipo": "termino", "texto": ..., "infotipo": ...}` o
-# `{"tipo": "zona", "pagina": n, "caja": [x0, y0, x1, y1]}`, con la caja en puntos de la página como se ve.
+# nada. Cada elemento es `{"tipo": "termino", "texto": ..., "infotipo": ...}`, que se oculta en todas sus
+# apariciones; `{"tipo": "aparicion", "inicio": a, "fin": b, "infotipo": ...}`, solo ese tramo del texto (#171),
+# o `{"tipo": "zona", "pagina": n, "caja": [x0, y0, x1, y1]}`, con la caja en puntos de la página como se ve.
 
 
 def buscar(texto: str, termino: str) -> list[tuple[int, int]]:
@@ -209,9 +210,28 @@ def leer_anadidos(valor: str, d: dict, infotipos) -> list[dict]:
             texto, infotipo = e.get("texto"), e.get("infotipo")
             if isinstance(texto, str) and 0 < len(texto.strip()) <= MAXIMO_TERMINO and infotipo in infotipos:
                 salida.append({"tipo": "termino", "texto": texto.strip(), "infotipo": infotipo})
+        elif e.get("tipo") == "aparicion" and (
+            tramo := aparicion_valida(d["texto"], e.get("inicio"), e.get("fin"))
+        ):
+            if e.get("infotipo") in infotipos:
+                a, b = tramo
+                salida.append({"tipo": "aparicion", "inicio": a, "fin": b, "infotipo": e["infotipo"]})
         elif e.get("tipo") == "zona" and (caja := _caja_valida(e.get("pagina"), e.get("caja"), paginas)):
             salida.append({"tipo": "zona", "pagina": e["pagina"], "caja": caja})
     return salida
+
+
+def _entero(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def aparicion_valida(texto: str, inicio, fin) -> tuple[int, int] | None:
+    """El tramo de una aparición añadida, sin los espacios de los extremos, si es válido."""
+    if not (_entero(inicio) and _entero(fin) and 0 <= inicio < fin <= len(texto)):
+        return None
+    tramo = texto[inicio:fin]
+    inicio, fin = inicio + len(tramo) - len(tramo.lstrip()), fin - len(tramo) + len(tramo.rstrip())
+    return (inicio, fin) if 0 < fin - inicio <= MAXIMO_TERMINO else None
 
 
 def _caja_valida(pagina, caja, paginas: list[dict]) -> list[float] | None:
@@ -257,9 +277,13 @@ def con_anadidos(d: dict, anadidos: list[dict]) -> dict:
     el resultado ocupa los dos, con el tipo elegido a mano."""
     hallazgos = [dict(h) for h in d["hallazgos"]]
     for e in anadidos:
-        if e["tipo"] != "termino":
+        if e["tipo"] == "termino":
+            tramos, valor = buscar(d["texto"], e["texto"]), e["texto"]
+        elif e["tipo"] == "aparicion":
+            tramos, valor = [(e["inicio"], e["fin"])], d["texto"][e["inicio"] : e["fin"]]
+        else:
             continue
-        for a, b in buscar(d["texto"], e["texto"]):
+        for a, b in tramos:
             solapados = [h for h in hallazgos if h["inicio"] < b and a < h["fin"]]
             if any(h["inicio"] <= a and b <= h["fin"] and h.get("origen") == "manual" for h in solapados):
                 continue  # ya lo cubre otro término añadido
@@ -271,7 +295,7 @@ def con_anadidos(d: dict, anadidos: list[dict]) -> dict:
                     "inicio": a,
                     "fin": b,
                     "infotipo": e["infotipo"],
-                    "entidad": f"manual:{_normalizar(e['texto'])}",
+                    "entidad": f"manual:{_normalizar(valor)}",
                     "confianza": 1.0,
                     "origen": "manual",
                 }
@@ -451,6 +475,26 @@ def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str], anadidos=(), gra
             )
         )
     return paginas
+
+
+def palabras(d: dict, numero: int) -> list[list]:
+    """Las palabras de una página, `[inicio, fin, x, y, ancho, alto]`, en las coordenadas de la página como se ve,
+    para seleccionar texto sobre su imagen (#171). Una palabra partida entre dos líneas da un rectángulo por línea."""
+    from motor.extraccion import Extraido
+
+    extraido = Extraido(d["extra"]["extraido"])
+    pagina = extraido.paginas[numero]
+    posiciones = extraido.posiciones
+    salida = []
+    for m in re.finditer(r"\w+", d["texto"]):
+        a, b = m.span()
+        if not any(p and p[0] == numero for p in posiciones[a:b]):
+            continue
+        for z in extraido.zonas(a, b):
+            if z.pagina == numero:
+                r = _rectangulo(girar(z.caja, pagina))
+                salida.append([a, b, r["x"], r["y"], r["ancho"], r["alto"]])
+    return salida
 
 
 def confirmar(documento: Documento, guardado: dict) -> bool:

@@ -367,7 +367,7 @@ def test_con_navegador(web, cola, tmp_path):
     p.mouse.move(x + caja["width"] * 0.5, y + caja["height"] * 0.12, steps=5)
     p.mouse.up()
     expect(p.get_by_text("Zona en la página 1")).to_be_visible()
-    assert p.evaluate("location.hash") == "#pagina-1"
+    assert p.evaluate("window.scrollY") > 0  # sin recargar: la vista sigue en la página
     expect(p.locator(".zona-dibujada")).to_have_count(1)
     revisar(p)
     p.get_by_role("button", name="Deshacer lo último").click()
