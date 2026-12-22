@@ -287,11 +287,13 @@ class Grafico:
     pagina: int
     caja: list[float]  # en la página sin girar
     oculta: bool = True
+    en: str = "pagina"  # o «imagen», en un documento de Office: `pagina` es entonces el número de la imagen
 
 
 def graficos(d: dict) -> list[Grafico]:
     return [
-        Grafico(i, g["clase"], g["pagina"], g["caja"]) for i, g in enumerate(d["extra"].get("graficos", []))
+        Grafico(i, g["clase"], g["pagina"], g["caja"], en=g.get("en", "pagina"))
+        for i, g in enumerate(d["extra"].get("graficos", []))
     ]
 
 
@@ -419,7 +421,7 @@ def zonas(d: dict, lista: list[Grupo], nombres: dict[str, str], anadidos=(), gra
     for e in anadidos:
         if e["tipo"] == "zona":
             paginas[e["pagina"]]["zonas"].append(_rectangulo(e["caja"], estado="dibujada", nombre=""))
-    for g in graficos_:
+    for g in (g for g in graficos_ if g.en == "pagina"):
         p = paginas[g.pagina]
         estado = "oculta" if g.oculta else "queda"
         p["zonas"].append(

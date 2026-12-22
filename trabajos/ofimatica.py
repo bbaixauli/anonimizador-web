@@ -18,9 +18,11 @@ from dataclasses import replace
 from motor import verificacion
 from motor.aislado import Limite, ejecutar
 from motor.extraccion import Extraido, tachaduras
+from motor.redaccion import ZONA
 
-from . import consumo, restantes, tiempos
+from . import consumo, graficos, restantes, tiempos
 from .errores import ErrorProceso
+from .formularios import OPCIONES_DE_SALIDA
 from .lectura import leer_escaneadas
 from .models import Contenido, Documento
 from .procesadores import Salida
@@ -40,7 +42,8 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
     trabajo = documento.trabajo
     configuracion = trabajo.configuracion
     proceso, idiomas = configuracion["proceso"], configuracion["lectura"]["idiomas"]
-    conservar_codigos = configuracion.get("salida", {}).get("conservar_codigos", False)
+    salida = OPCIONES_DE_SALIDA | configuracion.get("salida", {})
+    conservar_codigos = salida["conservar_codigos"]
 
     def aislado(funcion: str, datos: bytes, fallo: str, **argumentos):
         try:
@@ -81,11 +84,21 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
 
     if rev:
         hallazgos, avisos, uso, descartados = rev.hallazgos, list(rev.avisos), rev.uso, rev.descartados
+        zonas, ocultos = rev.zonas, rev.graficos
     else:
         hallazgos, avisos_deteccion, uso_deteccion = detectar(
             texto, trabajo, lambda parte: avanzar(30 + int(40 * parte))
         )
         avisos += avisos_deteccion
+        # Firmas, logos y sellos: cada imagen, como una página escaneada. Su página es el número de la imagen.
+        detectados = []
+        for i, img in enumerate(imagenes):
+            encontrados, avisos_graficos, uso_graficos = graficos.detectar(
+                img["pdf"], {}, salida, configuracion, aislado
+            )
+            detectados += [g | {"pagina": i, "en": "imagen"} for g in encontrados]
+            avisos += avisos_graficos
+            uso_vision.append(uso_graficos)
         uso, descartados = consumo.de_uso(uso_deteccion, *uso_vision), []
         if pide_revision(documento):
             return pendiente(
@@ -95,7 +108,9 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
                 avisos=avisos,
                 uso=uso,
                 imagenes={img["nombre"]: vars(img["extraido"]) for img in imagenes},
+                graficos=detectados,
             )
+        zonas, ocultos = graficos.zonas(detectados), len(detectados)
     transformado = transformar(texto, hallazgos, trabajo, documento)
     valores = list(dict.fromkeys(texto[h.inicio : h.fin] for h in hallazgos))
     sustitutos = [s for s in transformado.sustitutos if s and not set(s) <= {"█"}]
@@ -110,7 +125,7 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
         if h.inicio < fin_documento
     ]
     nuevas = {}
-    for img, inicio in zip(imagenes, desde, strict=True):
+    for i, (img, inicio) in enumerate(zip(imagenes, desde, strict=True)):
         fin = inicio + len(img["extraido"].texto)
         locales = [
             replace(h, inicio=max(h.inicio, inicio) - inicio, fin=min(h.fin, fin) - inicio)
@@ -122,6 +137,7 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
                 aislado,
                 img,
                 locales,
+                [z[1:] for z in zonas if z[0] == i],
                 valores,
                 verificados,
                 sustitutos,
@@ -157,6 +173,8 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
     restantes.anotar(fugas, verificados, tipos, trabajo)
     if info.get("firmado"):
         avisos.append("firmado")
+    if ocultos:
+        avisos.append("graficos_ocultos")
     return Salida(
         {Contenido.Tipo.RESULTADO: resultado},
         dict(Counter(h.infotipo for h in hallazgos)),
@@ -165,13 +183,15 @@ def procesar_ofimatica(documento: Documento, avanzar: Callable[[int], None]) -> 
     )
 
 
-def _tratar_imagen(aislado, img, hallazgos, valores, verificados, sustitutos, trabajo, descartados,
+def _tratar_imagen(aislado, img, hallazgos, zonas, valores, verificados, sustitutos, trabajo, descartados,
                    conservar_codigos, idiomas, tipos) -> bytes:  # fmt: skip
-    """La imagen tachada, en su formato y sin metadatos, verificada tal como se entrega."""
+    """La imagen tachada, en su formato y sin metadatos, verificada tal como se entrega. `zonas`: las de las
+    firmas, logos y sellos que se ocultan, en su página."""
     try:
         lista = tachaduras(img["extraido"], hallazgos, [""] * len(hallazgos))
     except ValueError:
         raise ErrorProceso("dato_sin_situar") from None
+    lista += [{"zonas": [[0, *z, ZONA]], "sustituto": ""} for z in zonas]
     _informe, pdf = aislado("motor.redaccion:tachar", img["pdf"], "redaccion_fallo", tachaduras=lista)
     try:
         _limpieza, pdf = aislado(
