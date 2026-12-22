@@ -9,7 +9,7 @@
 <input type="hidden" name="deshechos" value="{{ deshechos_json }}">
 <div class="revision-columnas">
 
-<section class="revision-vista" aria-label="{% translate 'Vista previa' %}">
+<section class="revision-vista" aria-label="{% translate 'Vista previa' %}" data-herramienta="seleccionar">
   {% if paginas %}<div class="pestanas" role="tablist" aria-label="{% translate 'Vista previa' %}" hidden>
     <button type="button" role="tab" id="pestana-resultado" aria-controls="panel-resultado">{% translate "Resultado" %}</button>
     <button type="button" role="tab" id="pestana-texto" aria-controls="panel-texto">{% translate "Texto" %}</button>
@@ -18,7 +18,12 @@
   {% if paginas %}
   <div class="panel-vista" id="panel-resultado">
   <h2 id="titulo-paginas">{% translate "Resultado" %}</h2>
-  <p class="ayuda">{% translate "Lo que se oculta aparece sombreado; lo que se deja, con un recuadro discontinuo, y las zonas añadidas, en negro. Pincha en un recuadro para ver su dato o arrastra para dibujar una zona que hay que eliminar." %}</p>
+  <fieldset class="herramientas" hidden>
+    <legend>{% translate "Herramienta" %}</legend>
+    <div><input type="radio" name="herramienta" id="herramienta-seleccionar" value="seleccionar" checked> <label for="herramienta-seleccionar">{% translate "Seleccionar" %}</label></div>
+    <div><input type="radio" name="herramienta" id="herramienta-zona" value="zona"> <label for="herramienta-zona">{% translate "Zona en negro" %}</label></div>
+  </fieldset>
+  <p class="ayuda">{% translate "Lo que se oculta aparece sombreado; lo que se deja, con un recuadro discontinuo, y las zonas añadidas, en negro. Pincha en un recuadro para ver su dato y decidir. Con «Zona en negro», arrastra para dibujar una zona que hay que eliminar." %}</p>
   {% localize off %}{% for p in paginas %}
   <figure class="pagina-revision" id="pagina-{{ p.numero|add:1 }}">
     <div class="lienzo">
@@ -35,6 +40,22 @@
   <h2 id="titulo-previa">{% translate "Texto" %}</h2>
   <p class="ayuda">{% translate "Cada dato lleva detrás su tipo y si se oculta o se deja a la vista. Puedes seleccionar aquí un dato que falte para añadirlo." %}</p>
   <div class="resultado previa" id="previa" tabindex="0" role="region" aria-labelledby="titulo-previa" data-oculta="{% translate 'se oculta: %s' %}" data-queda="{% translate 'se deja' %}">{% for t in partes %}{% if t.estado %}<span class="{{ t.estado }}" data-clave="{{ t.clave }}" data-aparicion="{{ t.aparicion }}">{{ t.texto }}<span class="etiqueta">[{% if t.estado == "oculta" %}{% blocktranslate with nombre=t.nombre %}se oculta: {{ nombre }}{% endblocktranslate %}{% else %}{% translate "se deja" %}{% endif %}]</span></span>{% else %}{{ t.texto }}{% endif %}{% endfor %}</div>
+  </div>
+
+  <div class="ventana-marca" id="ventana-marca" role="dialog" aria-labelledby="ventana-titulo" tabindex="-1" hidden
+    data-una-vez="{% translate '1 vez' %}" data-veces="{% translate '%s veces' %}"
+    data-oculta="{% translate 'Esta aparición se oculta.' %}" data-queda="{% translate 'Esta aparición se deja a la vista.' %}"
+    data-esta-no="{% translate 'No ocultar esta aparición' %}" data-esta-si="{% translate 'Ocultar esta aparición' %}"
+    data-ninguna="{% translate 'No ocultarlo en ninguna' %}" data-todas="{% translate 'Ocultarlo en todas' %}"
+    data-no="{% translate 'No ocultarlo' %}" data-si="{% translate 'Ocultarlo' %}" data-lista="{% translate 'Ver en la lista' %}">
+    <div class="ventana-cabecera">
+      <h3 id="ventana-titulo"></h3>
+      <button type="button" class="secundario cerrar" data-cerrar aria-label="{% translate 'Cerrar' %}">×</button>
+    </div>
+    <p class="ventana-estado" role="status"></p>
+    <div class="campo ventana-tipo"><label for="ventana-infotipo">{% translate "Tipo de dato" %}</label><select id="ventana-infotipo"></select></div>
+    <p class="ventana-contexto"></p>
+    <div class="ventana-acciones"></div>
   </div>
 </section>
 

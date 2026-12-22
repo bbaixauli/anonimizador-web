@@ -394,7 +394,26 @@ table.barras svg { display: block; width: 100%; height: .75rem; }
 /* Las zonas dibujadas representan la tachadura del resultado: siempre negras, como quedarán. */
 .zona-dibujada, .zona-nueva { fill: #000000; stroke: #000000; stroke-width: 1; }
 .zona-nueva { fill-opacity: .4; }
-.pagina-revision svg[data-pagina] { cursor: crosshair; touch-action: none; }
+.revision-vista { position: relative; }
+.revision-vista[data-herramienta="zona"] .pagina-revision svg[data-pagina] { cursor: crosshair; touch-action: none; }
+.herramientas { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; margin: 0 0 .75rem; padding: 0; border: 0; }
+.herramientas legend { float: left; margin-right: .5rem; font-weight: 700; padding: 0; }
+.herramientas > div { display: flex; align-items: center; gap: .375rem; }
+.ventana-marca { position: absolute; z-index: 2; width: min(24rem, 100%); padding: .75rem 1rem 1rem; background: var(--color-fondo); border: 1px solid var(--color-borde-control); border-radius: var(--radio-tarjeta); box-shadow: 0 .25rem 1rem color-mix(in srgb, var(--color-texto) 20%, transparent); display: grid; gap: .5rem; }
+.ventana-marca[hidden] { display: none; }
+.ventana-marca:focus-visible { outline: 3px solid var(--color-foco); outline-offset: 2px; }
+.ventana-cabecera { display: flex; align-items: start; justify-content: space-between; gap: .5rem; }
+.ventana-cabecera h3 { margin: 0; overflow-wrap: anywhere; font-size: 1.125rem; }
+.ventana-cabecera .cerrar { min-height: 2.25rem; min-width: 2.25rem; padding: 0; line-height: 1; font-size: 1.25rem; }
+.ventana-marca p { margin: 0; }
+.ventana-estado { color: var(--color-texto-secundario); font-size: .875rem; }
+.ventana-contexto { font-size: .9375rem; overflow-wrap: anywhere; }
+.ventana-marca .campo { margin: 0; }
+.ventana-marca select { width: 100%; max-width: none; }
+.ventana-acciones { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ventana-acciones button { min-height: 2.5rem; padding: .375rem .75rem; font-size: .9375rem; }
+.pagina-revision rect.elegida { stroke: var(--color-foco); stroke-width: 3; stroke-dasharray: none; }
+.previa .elegida { outline: 3px solid var(--color-foco); outline-offset: 1px; }
 .campos-zona { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; }
 .campos-zona input { width: 100%; }
 /* En dos columnas (#171): el resultado y el texto, y al lado la lista de datos, que se desplaza sola. */
@@ -449,7 +468,7 @@ table.barras svg { display: block; width: 100%; height: .75rem; }
   .zona-oculta { fill: Highlight; }
   .zona-queda { stroke: CanvasText; }
   .zona-dibujada, .zona-nueva { fill: CanvasText; }
-  .pagina-revision rect.resaltada { stroke: Highlight; }
+  .pagina-revision rect.resaltada, .pagina-revision rect.elegida { stroke: Highlight; }
   .pestanas [role="tab"][aria-selected="true"] { border-bottom-color: Highlight; }
 }
 
