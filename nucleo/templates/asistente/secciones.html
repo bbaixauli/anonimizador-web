@@ -1,0 +1,9 @@
+{% load i18n %}{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
+<div class="secciones" data-todos="{% translate 'Todos' %}" data-marcar="{% translate 'Marcar todos' %}" data-desmarcar="{% translate 'Desmarcar todos' %}">
+{% for s in form.secciones %}
+<details class="seccion seccion-{{ s.clave }}{% if s.campos|length == 1 %} seccion-unica{% endif %}" id="seccion-{{ s.clave }}" data-seccion="{{ s.clave }}" data-formato="{{ s.formato }}"{% if s.vacio %} data-vacio="{{ s.vacio }}"{% endif %}{% if s.error %} data-error{% endif %}{% if s.abierta %} open{% endif %}>
+  <summary><span class="titulo-seccion">{{ s.titulo }}</span> <span class="resumen" data-resumen>{{ s.resumen }}</span></summary>
+  <div class="contenido-seccion">{% for campo in s.campos %}{{ campo.as_field_group }}{% endfor %}</div>
+</details>
+{% endfor %}
+</div>

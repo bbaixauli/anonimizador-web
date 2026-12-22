@@ -31,6 +31,9 @@ Formas de ocultar los datos:
 1. En el menú, elige «Anonimizar» y después la tarjeta «Un texto».
 2. Pega el texto y elige la forma de ocultar los datos.
 3. Elige qué tipos de dato ocultar y, si quieres, excepciones: palabras que no se deben ocultar, como el nombre del organismo.
+
+   La pantalla está en secciones que se pliegan y muestran un resumen de lo elegido: los datos que se ocultan, las excepciones (plegadas al empezar) y las opciones. La aplicación recuerda en tu navegador cómo las dejas. Cada grupo de tipos de dato tiene una casilla «Todos» para marcarlo o desmarcarlo entero, y arriba están «Marcar todos» y «Desmarcar todos».
+
 4. Al terminar, revisa el resultado. Puedes copiarlo o descargarlo.
 
 ## Un documento PDF
