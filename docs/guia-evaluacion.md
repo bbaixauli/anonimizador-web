@@ -38,6 +38,8 @@ Si no lista los modelos, el mensaje indica la causa (DNS, conexión, certificado
 
 ## 1. Detección (#2 y #14)
 
+Las pruebas paso a paso, con qué anotar y cómo decidir en cada una, están en [pruebas-deteccion.md](pruebas-deteccion.md). Aquí, el resumen:
+
 ```sh
 # Prueba rápida, un caso, para ver que el modelo responde bien
 uv run python -m evaluacion.deteccion --modelos MODELO --limite 1 --informe /tmp/prueba.md
